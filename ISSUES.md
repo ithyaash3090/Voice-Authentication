@@ -23,6 +23,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ### Days 1 and 2
 - [ ] **Issue 01: Audio Preprocessing and VAD Ingestion Pipeline**
   - Assignee: @rohitravi24
+  - Branch: issue-01-audio-preprocessing
   - Directory: core_engine/audio_capture.py
   - Phase: Phase 1
   - Objectives:
@@ -33,6 +34,7 @@ This document defines the 14-day task backlog for developing and testing the off
 
 - [ ] **Issue 02: Enrollment GUI Shell and Audio Device Selector**
   - Assignee: @ithyaash3090
+  - Branch: issue-02-enrollment-gui
   - Directory: enrollment_app/app.py
   - Phase: Phase 4
   - Objectives:
