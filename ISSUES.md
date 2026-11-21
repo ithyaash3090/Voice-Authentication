@@ -13,7 +13,7 @@ This roadmap details the exact step-by-step issue backlog required to build, tes
 ## Week 1: Core Subsystems & Isolated Testing (Days 1 – 7)
 
 ### Day 1 – Day 2: Audio Foundation & UI Scaffolding
-- [ ] **Issue #01: Audio Preprocessing & VAD Ingestion Pipeline**
+- [x] **Issue #01: Audio Preprocessing & VAD Ingestion Pipeline**
   - **Assignee**: `@rohitravi24`
   - **Directory**: `core_engine/audio_capture.py`
   - **Goal**: Read 16 kHz 16-bit mono PCM microphone streams. Integrate WebRTC VAD to isolate voice segments from background silence.
