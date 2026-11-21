@@ -1,121 +1,200 @@
-# 14-Day Sprint Issue Tracker (2-Week Deliverable Plan)
+# 14-Day Sprint Issue Tracker
 
-This roadmap details the exact step-by-step issue backlog required to build, test, and ship the offline Windows 11 Voice Authentication System within a strict 2-week window.
-
----
-
-## Assignee Index
-- **Member A (`@ithyaash3090`)**: Windows Credential Provider DLL (C++ COM), Enrollment Desktop GUI, System Integration.
-- **Member B (`@rohitravi24`)**: AI Core Engine (ASR + ECAPA-TDNN), Windows Background Service (WASAPI + Named Pipe), Security.
+This document defines the 14-day task backlog for developing and testing the offline Windows 11 Voice Authentication System.
 
 ---
 
-## Week 1: Core Subsystems & Isolated Testing (Days 1 – 7)
+## Work Division Overview
 
-### Day 1 – Day 2: Audio Foundation & UI Scaffolding
-- [x] **Issue #01: Audio Preprocessing & VAD Ingestion Pipeline**
-  - **Assignee**: `@rohitravi24`
-  - **Directory**: `core_engine/audio_capture.py`
-  - **Goal**: Read 16 kHz 16-bit mono PCM microphone streams. Integrate WebRTC VAD to isolate voice segments from background silence.
-  - **Acceptance Criteria**: Pass test recording; output clean `.wav` or numpy buffer with leading/trailing silence trimmed.
+### Rohit (2.5 Phases)
+- Phase 1: Biometric and AI Core Engine (ASR and ECAPA-TDNN ONNX Runtime)
+- Phase 2: Windows Background Service and Session 0 Audio Capture
+- Phase 5A: Anti-Spoofing and Spectral Liveness Detection
 
-- [ ] **Issue #02: Enrollment GUI Shell & Audio Device Selector**
-  - **Assignee**: `@ithyaash3090`
-  - **Directory**: `enrollment_app/`
-  - **Goal**: Create the dark-mode desktop window (CustomTkinter/WPF). Add audio device dropdown, volume slider, and real-time live VU level meter.
-  - **Acceptance Criteria**: App displays microphone input levels in real-time without UI freezing.
+### Ithyaash (2.5 Phases)
+- Phase 3: Windows Credential Provider DLL (Win32 COM, Lock Screen UI, and LSA Integration)
+- Phase 4: Desktop Voice Enrollment and Sensitivity Calibration Wizard
+- Phase 5B: Credential Vault, DPAPI Encryption, and System Security Hardening
 
 ---
 
-### Day 3 – Day 4: Biometric Matching & Enrollment Wizard
-- [ ] **Issue #03: ECAPA-TDNN ONNX Speaker Embedding Extractor**
-  - **Assignee**: `@rohitravi24`
-  - **Directory**: `core_engine/speaker_verifier.py`
-  - **Goal**: Download and run quantized INT8 ECAPA-TDNN ONNX model. Extract 192-dim vector from voice buffer; compute cosine similarity.
-  - **Acceptance Criteria**: Run inference in < 80ms on CPU; return cosine similarity score between 0.0 and 1.0.
+## Week 1: Core Subsystems and Standalone Modules (Days 1 to 7)
 
-- [ ] **Issue #04: Offline Passphrase Recognition (Keyword Spotting)**
-  - **Assignee**: `@rohitravi24`
-  - **Directory**: `core_engine/phrase_recognizer.py`
-  - **Goal**: Load Sherpa-ONNX / Vosk offline ASR. Verify user-spoken passphrase matches enrolled phrase string.
-  - **Acceptance Criteria**: Match passphrase offline with > 95% accuracy in < 250ms on CPU.
+### Days 1 and 2
+- [x] **Issue 01: Audio Preprocessing and VAD Ingestion Pipeline**
+  - Assignee: @rohitravi24
+  - Branch: issue-01-audio-preprocessing
+  - Directory: core_engine/audio_capture.py
+  - Phase: Phase 1
+  - Objectives:
+    - Capture 16 kHz, 16-bit mono PCM microphone streams.
+    - Implement WebRTC Voice Activity Detection (VAD) to isolate voice segments.
+    - Strip leading and trailing silence.
+  - Acceptance Criteria: Standalone script runs and writes clean PCM or WAV audio buffer without frame drops.
 
-- [ ] **Issue #05: Multi-Take Voice Enrollment & Voiceprint Serialization**
-  - **Assignee**: `@ithyaash3090`
-  - **Directory**: `enrollment_app/enrollment_wizard.py`
-  - **Goal**: Wizard prompting the user to repeat phrase 3 to 5 times. Verify consistency between takes and save `user_voiceprint.dat`.
-  - **Acceptance Criteria**: Output structured JSON/binary containing averaged embedding vector and user credentials.
-
----
-
-### Day 5 – Day 6: Windows Service Daemon & Lock Screen COM Shell
-- [ ] **Issue #06: Windows Background Service & Named Pipe Server**
-  - **Assignee**: `@rohitravi24`
-  - **Directory**: `service/`
-  - **Goal**: Win32 / C# service running under `LocalSystem`. Setup IPC Named Pipe `\\.\pipe\VoiceAuthPipe` supporting commands `CMD:START_LISTEN` and `CMD:CANCEL`.
-  - **Acceptance Criteria**: Service starts, accepts pipe client connection, and returns status ping within 5ms.
-
-- [ ] **Issue #07: Windows 11 Credential Provider COM Scaffolding**
-  - **Assignee**: `@ithyaash3090`
-  - **Directory**: `credential_provider/`
-  - **Goal**: Implement Win32 COM interfaces `ICredentialProvider` and `ICredentialProviderCredential2`. Register custom DLL under `CLSID`.
-  - **Acceptance Criteria**: Custom "Voice Recognition" tile appears on Windows 11 lock screen with icon and label.
+- [ ] **Issue 02: Enrollment GUI Shell and Audio Device Selector**
+  - Assignee: @ithyaash3090
+  - Branch: issue-02-enrollment-gui
+  - Directory: enrollment_app/app.py
+  - Phase: Phase 4
+  - Objectives:
+    - Build desktop application shell using CustomTkinter.
+    - Enumerate available recording endpoints using sounddevice.
+    - Build real-time visual VU volume meter.
+  - Acceptance Criteria: GUI launches, populates microphone choices, and displays responsive volume level when speaking.
 
 ---
 
-### Day 7: Week 1 Integration Milestone
-- [ ] **Issue #08: Milestone 1 Component Review & Integration Checkpoint**
-  - **Assignees**: `@ithyaash3090` & `@rohitravi24`
-  - **Goal**: Joint review: verify AI engine runs stand-alone, GUI records voiceprints properly, and Credential Provider DLL loads without crash in test harness.
-  - **Acceptance Criteria**: All Week 1 modules pass isolated unit tests.
+### Days 3 and 4
+- [ ] **Issue 03: ECAPA-TDNN ONNX Speaker Verifier**
+  - Assignee: @rohitravi24
+  - Directory: core_engine/speaker_verifier.py
+  - Phase: Phase 1
+  - Objectives:
+    - Load quantized INT8 ECAPA-TDNN ONNX model.
+    - Extract 192-dimensional voiceprint embeddings from processed audio.
+    - Calculate cosine similarity against stored reference embeddings.
+  - Acceptance Criteria: Embedding extraction executes in under 80 ms on CPU; cosine similarity correctly distinguishes speakers.
+
+- [ ] **Issue 04: Offline Passphrase Recognition Engine**
+  - Assignee: @rohitravi24
+  - Directory: core_engine/phrase_recognizer.py
+  - Phase: Phase 1
+  - Objectives:
+    - Integrate offline speech spotter (Sherpa-ONNX or Vosk).
+    - Match user-spoken phrase against enrolled target text.
+  - Acceptance Criteria: Spoken phrase matches offline with over 95 percent accuracy in under 250 ms.
+
+- [ ] **Issue 05: Multi-Take Voice Enrollment Wizard and Feature Averaging**
+  - Assignee: @ithyaash3090
+  - Directory: enrollment_app/enrollment_wizard.py
+  - Phase: Phase 4
+  - Objectives:
+    - Guide user through repeating the chosen passphrase 3 to 5 times.
+    - Validate consistency across takes by calculating cross-embedding cosine distance.
+    - Average valid embeddings and serialize to user_voiceprint.dat.
+  - Acceptance Criteria: Wizard rejects inconsistent takes and successfully exports structured voiceprint profile.
 
 ---
 
-## Week 2: Integration, Security & Field Testing (Days 8 – 14)
+### Days 5 and 6
+- [ ] **Issue 06: Windows Background Service Daemon and Named Pipe Server**
+  - Assignee: @rohitravi24
+  - Directory: service/VoiceAuthService.cs
+  - Phase: Phase 2
+  - Objectives:
+    - Build Windows Service running under NT AUTHORITY/LocalSystem.
+    - Create Named Pipe IPC server (\\\\.\\pipe\\VoiceAuthPipe).
+    - Implement command protocol for CMD:START_LISTEN and CMD:CANCEL.
+  - Acceptance Criteria: Service starts automatically on boot and accepts client pipe connections within 5 ms.
 
-### Day 8 – Day 9: IPC Plumbing & Windows DPAPI Vault
-- [ ] **Issue #09: Named Pipe Client-Server IPC Integration**
-  - **Assignees**: `@ithyaash3090` & `@rohitravi24`
-  - **Goal**: Connect Credential Provider DLL to Windows Service. Tile click triggers `CMD:START_LISTEN`; service executes biometric pipeline and returns `AUTH:SUCCESS` or `AUTH:FAILED`.
-  - **Acceptance Criteria**: Lock screen tile displays real-time status transitions (`Listening...`, `Verifying...`, `Matched`).
+- [ ] **Issue 07: Session 0 Pre-Logon WASAPI Audio Ingestion**
+  - Assignee: @rohitravi24
+  - Directory: service/AudioSessionCapture.cs
+  - Phase: Phase 2
+  - Objectives:
+    - Implement WASAPI loop to capture microphone streams before user login in Session 0.
+    - Handle device disconnects and fallback endpoints.
+  - Acceptance Criteria: Clean PCM stream captured in Session 0 environment without active user desktop.
 
-- [ ] **Issue #10: Secure Credential Custody with Windows DPAPI & LSA**
-  - **Assignee**: `@rohitravi24` (Service vault) & `@ithyaash3090` (LSA package)
-  - **Goal**: Encrypt Windows user password with DPAPI (`CryptProtectData`). Upon `AUTH:SUCCESS`, provide credentials to LSA via `MSV1_0_INTERACTIVE_LOGON`.
-  - **Acceptance Criteria**: Test machine automatically unlocks to desktop upon valid spoken passphrase.
-
----
-
-### Day 10 – Day 11: Anti-Spoofing & Security Policy
-- [ ] **Issue #11: Anti-Replay Spectral Liveness Filter**
-  - **Assignee**: `@rohitravi24`
-  - **Directory**: `core_engine/anti_spoofing.py`
-  - **Goal**: Add spectral roll-off and high-frequency jitter analysis to reject playback recordings from phone or desktop speakers.
-  - **Acceptance Criteria**: Replay of recorded voice on phone speaker triggers `AUTH:FAILED:SPOOF_DETECTED`.
-
-- [ ] **Issue #12: Sensitivity Presets & 3-Attempt Lockout Mechanism**
-  - **Assignee**: `@ithyaash3090`
-  - **Goal**: Add sensitivity presets (Relaxed: 0.70, Balanced: 0.78, Strict: 0.85). Implement fallback to Windows PIN/Password after 3 failed voice attempts.
-  - **Acceptance Criteria**: Lockout enforces PIN/Password prompt after 3 failures; prevents brute-force audio attempts.
-
----
-
-### Day 12 – Day 13: End-to-End Field Testing & Calibration
-- [ ] **Issue #13: Live Hardware Testing & Environmental Calibration**
-  - **Assignees**: `@ithyaash3090` & `@rohitravi24`
-  - **Goal**: Test authentication across diverse conditions:
-    1. Quiet room vs. background fan/typing noise.
-    2. Built-in laptop microphone vs. USB headset.
-    3. Impostor voice rejection testing (different speakers saying the same phrase).
-  - **Acceptance Criteria**: False Acceptance Rate (FAR) < 1%, False Rejection Rate (FRR) < 5%.
+- [ ] **Issue 08: Windows Credential Provider COM Scaffolding and Tile Interface**
+  - Assignee: @ithyaash3090
+  - Directory: credential_provider/
+  - Phase: Phase 3
+  - Objectives:
+    - Implement Win32 COM interfaces ICredentialProvider and ICredentialProviderCredential2.
+    - Register DLL under CLSID in Windows Registry.
+    - Construct custom logon tile with microphone icon and dynamic feedback text.
+  - Acceptance Criteria: Custom Voice Recognition tile renders on Windows 11 lock screen and responds to selection.
 
 ---
 
-### Day 14: Polishing, Packaging & Open-Source Release
-- [ ] **Issue #14: Automated Model Downloader & Final Release Checklist**
-  - **Assignees**: `@ithyaash3090` & `@rohitravi24`
-  - **Goal**:
-    - Finalize `download_models.py` to pull INT8 ONNX weights from release mirror.
-    - Write installation script (`install_service.bat` / `register_provider.bat`).
-    - Update `README.md` with demonstration GIF/video, test metrics, and quickstart commands.
-  - **Acceptance Criteria**: Clean clone on a fresh Windows 11 machine can install and run within 10 minutes.
+### Day 7
+- [ ] **Issue 09: Milestone 1 Verification and Standalone Component Check**
+  - Assignees: @ithyaash3090 and @rohitravi24
+  - Objectives:
+    - Verify AI engine inference runs standalone within resource budget.
+    - Verify enrollment app generates valid voiceprint files.
+    - Verify credential provider loads inside test container without memory leaks.
+  - Acceptance Criteria: All Week 1 standalone components pass individual unit verification.
+
+---
+
+## Week 2: Integration, Security Hardening, and Field Testing (Days 8 to 14)
+
+### Days 8 and 9
+- [ ] **Issue 10: Named Pipe Client and Credential Provider IPC Integration**
+  - Assignee: @ithyaash3090
+  - Directory: credential_provider/NamedPipeClient.cpp
+  - Phase: Phase 3
+  - Objectives:
+    - Implement Named Pipe client inside C++ Credential Provider DLL.
+    - Send CMD:START_LISTEN upon tile focus.
+    - Handle asynchronous responses (STATUS:LISTENING, AUTH:SUCCESS, AUTH:FAILED).
+    - Update lock screen status label smoothly during authentication steps.
+  - Acceptance Criteria: Tile state updates dynamically based on pipe events from the background service.
+
+- [ ] **Issue 11: LSA Authentication Package and MSV1_0 Logon Submission**
+  - Assignee: @ithyaash3090
+  - Directory: credential_provider/VoiceCredential.cpp
+  - Phase: Phase 3
+  - Objectives:
+    - Construct MSV1_0_INTERACTIVE_LOGON authentication package.
+    - Submit serialized credentials to Local Security Authority (LSA).
+    - Handle KERB_INTERACTIVE_UNLOCK_LOGON for workstation unlock.
+  - Acceptance Criteria: Successful biometric match triggers LSA to unlock the desktop session.
+
+---
+
+### Days 10 and 11
+- [ ] **Issue 12: Anti-Spoofing and Spectral Liveness Filter**
+  - Assignee: @rohitravi24
+  - Directory: core_engine/anti_spoofing.py
+  - Phase: Phase 5A
+  - Objectives:
+    - Implement high-frequency roll-off and phase jitter analysis.
+    - Filter replay attacks played back from mobile phone or desktop speakers.
+  - Acceptance Criteria: Audio replays from external speakers return AUTH:FAILED:SPOOF_DETECTED.
+
+- [ ] **Issue 13: DPAPI Hardware Credential Encryption and Secure Storage**
+  - Assignee: @ithyaash3090
+  - Directory: service/CredentialVault.cs
+  - Phase: Phase 5B
+  - Objectives:
+    - Encrypt Windows user secrets using Windows DPAPI (CryptProtectData).
+    - Isolate cryptographic keys using machine-level local system entropy.
+    - Decrypt payload strictly upon verified biometric match.
+  - Acceptance Criteria: User secrets cannot be recovered in plaintext without biometric authentication approval.
+
+- [ ] **Issue 14: Multi-Factor Authentication Fallback and Lockout Policy**
+  - Assignee: @ithyaash3090
+  - Directory: credential_provider/VoiceCredentialProvider.cpp
+  - Phase: Phase 5B
+  - Objectives:
+    - Track consecutive verification failures.
+    - Enforce automatic lockout after 3 failed attempts, switching UI to standard Windows PIN or Password.
+    - Expose sensitivity profile switching (Relaxed 0.70, Balanced 0.78, Strict 0.85).
+  - Acceptance Criteria: Lockout triggers reliably after 3 failures; prevents brute-force audio attempts.
+
+---
+
+### Days 12 and 13
+- [ ] **Issue 15: End-to-End System Integration and Noise Robustness Testing**
+  - Assignees: @ithyaash3090 and @rohitravi24
+  - Objectives:
+    - Validate end-to-end pipeline from lock screen tile selection to desktop unlock.
+    - Benchmark performance against ambient background noise and different microphones.
+    - Conduct impostor rejection tests (unauthorized speakers speaking the target phrase).
+  - Acceptance Criteria: False Acceptance Rate (FAR) under 1 percent; False Rejection Rate (FRR) under 5 percent.
+
+---
+
+### Day 14
+- [ ] **Issue 16: Cold Boot Benchmark, Model Downloader, and Deployment Scripts**
+  - Assignees: @ithyaash3090 and @rohitravi24
+  - Objectives:
+    - Ensure background service and ONNX models load in under 1.5 seconds from boot.
+    - Finalize download_models.py to pull quantized weights from remote mirror.
+    - Provide install_service.bat and register_provider.bat installation scripts.
+    - Update documentation with setup instructions and performance figures.
+  - Acceptance Criteria: Fresh Windows 11 installation completes setup and functions within 10 minutes.
