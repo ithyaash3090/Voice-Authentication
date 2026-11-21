@@ -60,7 +60,9 @@ A local, offline voice biometrics authentication system designed for Windows 11 
 
 ---
 
-## 🗺️ Project Roadmap & Phases
+## 🗺️ Project Roadmap & 14-Day Sprint
+
+For detailed day-by-day issue assignments and acceptance criteria, check [ISSUES.md](file:///c:/backup/college/Projects/Voice%20Authentication/ISSUES.md) and [COLLABORATOR.md](file:///c:/backup/college/Projects/Voice%20Authentication/COLLABORATOR.md).
 
 - [ ] **Phase 1: Biometric & AI Core Engine** (Offline speech recognition + speaker verification in Python/C++ ONNX).
 - [ ] **Phase 2: Local Windows Audio Service** (WASAPI background capture + secure DPAPI credential management).
