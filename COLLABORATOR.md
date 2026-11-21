@@ -159,17 +159,23 @@ Voice-Authentication/
 
 ---
 
-## Git Workflow
+## Git Workflow (Issue-Based Branching)
+
+Each task is developed in its own dedicated issue branch:
 
 ```bash
-# Rohit working branch:
-git checkout rohit-phases(1,2,5)
+# Example for Rohit working on Issue 01:
+git checkout main
+git pull origin main
+git checkout -b issue-01-audio-preprocessing
 
-# Ithyaash working branch:
-git checkout "ithyaash_phases(3,4)"
+# Example for Ithyaash working on Issue 02:
+git checkout main
+git pull origin main
+git checkout -b issue-02-enrollment-gui
 
 # Commit and push:
 git add .
-git commit -m "Descriptive commit message"
-git push origin <branch-name>
+git commit -m "Implement Issue 02: desktop GUI shell and audio device meter"
+git push -u origin <branch-name>
 ```
