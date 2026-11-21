@@ -1,6 +1,6 @@
 """
 Voice Authentication - User Enrollment Application
-Issue #02: Desktop GUI Shell and Audio Device Selector
+Issue 02: Desktop GUI Shell and Audio Device Selector
 """
 
 import sys
@@ -20,10 +20,10 @@ class EnrollmentApp(ctk.CTk):
 
         # Window Configuration
         self.title("Windows Voice Authentication - Setup")
-        self.geometry("640x520")
+        self.geometry("640x620")
         self.resizable(False, False)
 
-        # Audio stream state
+        # Audio stream and validation state
         self.is_monitoring = False
         self.audio_stream = None
         self.selected_device_index = None
@@ -42,23 +42,25 @@ class EnrollmentApp(ctk.CTk):
 
         self.subtitle_label = ctk.CTkLabel(
             self,
-            text="Step 1: Select and calibrate your microphone before enrolling.",
+            text="Step 1: Select microphone and define your unlock passphrase.",
             font=ctk.CTkFont(size=13),
             text_color="gray70"
         )
-        self.subtitle_label.pack(pady=(0, 20))
+        self.subtitle_label.pack(pady=(0, 15))
 
         # Main Card Frame
         self.card_frame = ctk.CTkFrame(self, corner_radius=10)
         self.card_frame.pack(padx=30, pady=10, fill="both", expand=True)
 
-        # Device Selection Section
+        # -------------------------------------------------------------
+        # Section 1: Microphone Selection
+        # -------------------------------------------------------------
         self.device_label = ctk.CTkLabel(
             self.card_frame,
             text="Input Microphone Device:",
             font=ctk.CTkFont(size=14, weight="bold")
         )
-        self.device_label.pack(anchor="w", padx=25, pady=(20, 5))
+        self.device_label.pack(anchor="w", padx=25, pady=(15, 5))
 
         # Retrieve available input devices
         self.device_names, self.device_indices = self.get_input_devices()
@@ -69,44 +71,35 @@ class EnrollmentApp(ctk.CTk):
             command=self.on_device_selected,
             width=500
         )
-        self.device_dropdown.pack(padx=25, pady=(0, 15))
+        self.device_dropdown.pack(padx=25, pady=(0, 12))
 
         # Set default selection
         if self.device_names:
             self.device_dropdown.set(self.device_names[0])
             self.selected_device_index = self.device_indices[0]
 
-        # Audio Meter Section
+        # -------------------------------------------------------------
+        # Section 2: Audio Hardware VU Meter
+        # -------------------------------------------------------------
         self.meter_label = ctk.CTkLabel(
             self.card_frame,
             text="Live Microphone Level:",
             font=ctk.CTkFont(size=14, weight="bold")
         )
-        self.meter_label.pack(anchor="w", padx=25, pady=(10, 5))
+        self.meter_label.pack(anchor="w", padx=25, pady=(5, 5))
 
-        # Visual Level Bar
-        self.level_bar = ctk.CTkProgressBar(self.card_frame, width=500, height=18)
+        self.level_bar = ctk.CTkProgressBar(self.card_frame, width=500, height=16)
         self.level_bar.set(0.0)
-        self.level_bar.pack(padx=25, pady=(5, 10))
+        self.level_bar.pack(padx=25, pady=(0, 8))
 
-        # Status text for volume feedback
-        self.status_label = ctk.CTkLabel(
-            self.card_frame,
-            text="Click 'Test Microphone' and speak into your mic.",
-            font=ctk.CTkFont(size=12),
-            text_color="gray60"
-        )
-        self.status_label.pack(padx=25, pady=(0, 15))
-
-        # Controls Button Row
         self.btn_frame = ctk.CTkFrame(self.card_frame, fg_color="transparent")
-        self.btn_frame.pack(padx=25, pady=(10, 20), fill="x")
+        self.btn_frame.pack(padx=25, pady=(0, 15), fill="x")
 
         self.test_button = ctk.CTkButton(
             self.btn_frame,
             text="Test Microphone",
             command=self.toggle_mic_test,
-            width=180
+            width=160
         )
         self.test_button.pack(side="left")
 
@@ -116,16 +109,47 @@ class EnrollmentApp(ctk.CTk):
             command=self.refresh_devices,
             fg_color="gray30",
             hover_color="gray40",
-            width=140
+            width=130
         )
         self.refresh_button.pack(side="left", padx=10)
 
-        # Footer Actions
+        # -------------------------------------------------------------
+        # Section 3: Passphrase Configuration
+        # -------------------------------------------------------------
+        self.phrase_label = ctk.CTkLabel(
+            self.card_frame,
+            text="Passphrase (Spoken Unlock Key):",
+            font=ctk.CTkFont(size=14, weight="bold")
+        )
+        self.phrase_label.pack(anchor="w", padx=25, pady=(10, 5))
+
+        self.phrase_entry = ctk.CTkEntry(
+            self.card_frame,
+            placeholder_text="e.g. open my computer workstation",
+            width=500,
+            height=36
+        )
+        self.phrase_entry.pack(padx=25, pady=(0, 5))
+        # Listen for keystrokes to trigger real-time validation
+        self.phrase_entry.bind("<KeyRelease>", self.validate_inputs)
+
+        self.validation_label = ctk.CTkLabel(
+            self.card_frame,
+            text="Use at least 3 distinct words for accurate biometric verification.",
+            font=ctk.CTkFont(size=12),
+            text_color="gray60"
+        )
+        self.validation_label.pack(anchor="w", padx=25, pady=(0, 15))
+
+        # -------------------------------------------------------------
+        # Footer Action Button
+        # -------------------------------------------------------------
         self.continue_button = ctk.CTkButton(
             self,
-            text="Next: Record Voiceprint (Phase 4)",
+            text="Proceed to Voice Recording (Issue 05)",
+            command=self.on_proceed_clicked,
             state="disabled",
-            height=40,
+            height=42,
             font=ctk.CTkFont(size=14, weight="bold")
         )
         self.continue_button.pack(padx=30, pady=(10, 20), fill="x")
@@ -140,7 +164,6 @@ class EnrollmentApp(ctk.CTk):
         for idx, dev in enumerate(devices):
             if dev.get("max_input_channels", 0) > 0:
                 name = dev.get("name", f"Device {idx}").strip()
-                # Deduplicate identical names across host APIs for cleaner display
                 display_name = f"{name} (Device {idx})"
                 if name not in seen_names:
                     seen_names.add(name)
@@ -157,6 +180,7 @@ class EnrollmentApp(ctk.CTk):
             if self.is_monitoring:
                 self.stop_mic_test()
                 self.start_mic_test()
+            self.validate_inputs()
         except ValueError:
             pass
 
@@ -168,6 +192,7 @@ class EnrollmentApp(ctk.CTk):
             self.device_dropdown.configure(values=self.device_names)
             self.device_dropdown.set(self.device_names[0])
             self.selected_device_index = self.device_indices[0]
+        self.validate_inputs()
 
     def toggle_mic_test(self):
         """Toggle audio monitoring on or off."""
@@ -183,16 +208,16 @@ class EnrollmentApp(ctk.CTk):
 
         self.is_monitoring = True
         self.test_button.configure(text="Stop Test", fg_color="firebrick")
-        self.status_label.configure(text="Listening... Speak normally to observe level.")
+        self.validation_label.configure(
+            text="Listening to microphone. Speak to test volume levels.",
+            text_color="gray80"
+        )
 
         def audio_callback(indata, frames, time_info, status):
             if not self.is_monitoring:
                 return
-            # Calculate Root Mean Square (RMS) volume amplitude
             rms = np.sqrt(np.mean(indata**2))
-            # Normalize to 0.0 - 1.0 range with gain multiplier
             normalized_level = min(1.0, float(rms * 12.0))
-            # Safely schedule UI update on main thread
             self.after(0, self.update_meter, normalized_level)
 
         try:
@@ -205,7 +230,10 @@ class EnrollmentApp(ctk.CTk):
             )
             self.audio_stream.start()
         except Exception as e:
-            self.status_label.configure(text=f"Error accessing microphone: {str(e)}")
+            self.validation_label.configure(
+                text=f"Microphone access error: {str(e)}",
+                text_color="firebrick"
+            )
             self.stop_mic_test()
 
     def update_meter(self, level):
@@ -226,7 +254,56 @@ class EnrollmentApp(ctk.CTk):
 
         self.level_bar.set(0.0)
         self.test_button.configure(text="Test Microphone", fg_color=["#3B8ED0", "#1F6AA5"])
-        self.status_label.configure(text="Microphone test stopped.")
+        self.validate_inputs()
+
+    def validate_inputs(self, event=None):
+        """Validate that a device is selected and passphrase has at least 3 words."""
+        phrase = self.phrase_entry.get().strip()
+        words = [w for w in phrase.split() if w.isalnum()]
+
+        has_device = self.selected_device_index is not None
+        has_valid_phrase = len(words) >= 3
+
+        if not has_device:
+            self.validation_label.configure(
+                text="Please select an active microphone device above.",
+                text_color="firebrick"
+            )
+            self.continue_button.configure(state="disabled")
+            return False
+
+        if len(phrase) == 0:
+            self.validation_label.configure(
+                text="Use at least 3 distinct words for accurate biometric verification.",
+                text_color="gray60"
+            )
+            self.continue_button.configure(state="disabled")
+            return False
+
+        if not has_valid_phrase:
+            self.validation_label.configure(
+                text=f"Phrase too short ({len(words)}/3 words). Enter at least 3 words.",
+                text_color="goldenrod"
+            )
+            self.continue_button.configure(state="disabled")
+            return False
+
+        self.validation_label.configure(
+            text="Valid passphrase. Ready to proceed to voice enrollment.",
+            text_color="#2CC985"
+        )
+        self.continue_button.configure(state="normal")
+        return True
+
+    def on_proceed_clicked(self):
+        """Transition callback to hand off configuration to Issue 05."""
+        if self.validate_inputs():
+            self.stop_mic_test()
+            phrase = self.phrase_entry.get().strip()
+            self.validation_label.configure(
+                text=f"Calibrated on device {self.selected_device_index}. Starting Issue 05 recording wizard...",
+                text_color="#2CC985"
+            )
 
     def on_closing(self):
         """Cleanup audio resources on window close."""
