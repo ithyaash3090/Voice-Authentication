@@ -1,6 +1,6 @@
 # Project Collaboration Guide & Architecture Contract
 
-## 📌 Project Overview
+## Project Overview
 **Offline Voice Authentication System for Windows 11** (Windows Hello style). It allows users to unlock their Windows laptop or PC from the lock screen using a spoken passphrase and biometric speaker verification without internet or a dedicated GPU.
 
 - **GitHub Repository**: [https://github.com/ithyaash3090/Voice-Authentication](https://github.com/ithyaash3090/Voice-Authentication)
@@ -10,18 +10,18 @@
 
 ---
 
-## 👥 Team Work Division
+## Team Work Division
 
 | Team Member | Assigned Phases | Primary Work Directories |
 | :--- | :--- | :--- |
 | **Rohit (Member B)** | **Phase 1: Biometric & AI Core Engine**<br>**Phase 2: Windows Background Service & Audio Daemon**<br>**Phase 5: Security Hardening & Anti-Spoofing** | `core_engine/`<br>`service/` |
 | **Ithyaash (Member A)** | **Phase 3: Windows Credential Provider (Lock Screen DLL)**<br>**Phase 4: User Voice Enrollment & Settings Desktop GUI** | `credential_provider/`<br>`enrollment_app/` |
 
-> ⚠️ **Collaboration Rule**: Keep all work inside your designated directories to avoid merge conflicts.
+> **Collaboration Rule**: Keep all work inside your designated directories to avoid merge conflicts.
 
 ---
 
-## 🏗️ System Lifecycle & Restart Behavior
+## System Lifecycle & Restart Behavior
 
 ```
 [ Power On / Restart Laptop ]
@@ -54,7 +54,7 @@
 
 ---
 
-## 🛠️ Open-Source Tech Stack Details
+## Tech Stack Details
 
 ### Rohit's Components (Phases 1, 2, 5):
 1. **Biometric & AI Core Engine (`core_engine/`)**:
@@ -83,7 +83,7 @@
 
 ---
 
-## 🔌 Shared Interface Contract (IPC Protocol & File Formats)
+## Shared Interface Contract (IPC Protocol & File Formats)
 
 ### 1. Named Pipe IPC: `\\.\pipe\VoiceAuthPipe`
 - **Commands sent to Service**:
@@ -112,7 +112,7 @@
 
 ---
 
-## 📂 Repository Directory Layout
+## Repository Directory Layout
 
 ```
 Voice-Authentication/
@@ -156,7 +156,7 @@ Voice-Authentication/
 
 ---
 
-## 🔄 Recommended Git Workflow
+## Git Workflow
 
 ```bash
 # Rohit's branch:

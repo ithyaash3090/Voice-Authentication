@@ -4,7 +4,7 @@ A local, offline voice biometrics authentication system designed for Windows 11 
 
 ---
  
-## 🌟 Key Features
+## Key Features
 
 - **100% Offline & Private:** All speech recognition, voiceprint feature extraction, and biometric matching occur entirely on the local machine.
 - **Pure CPU Optimized:** Optimized INT8 ONNX models designed to run swiftly on budget Intel (Core i3/Celeron) and AMD (Ryzen 3/Athlon) CPUs (< 150MB RAM, < 500ms latency).
@@ -16,7 +16,7 @@ A local, offline voice biometrics authentication system designed for Windows 11 
 
 ---
 
-## 💻 System Requirements
+## System Requirements
 
 | Specification | Minimum | Recommended |
 | :--- | :--- | :--- |
@@ -31,7 +31,7 @@ A local, offline voice biometrics authentication system designed for Windows 11 
 
 ---
 
-## 🏗️ Architecture Overview
+## Architecture Overview
 
 ```
 [ Windows 11 Lock Screen (LogonUI) ]
@@ -60,7 +60,7 @@ A local, offline voice biometrics authentication system designed for Windows 11 
 
 ---
 
-## 🗺️ Project Roadmap & 14-Day Sprint
+## Project Roadmap & 14-Day Sprint
 
 For detailed day-by-day issue assignments and acceptance criteria, check [ISSUES.md](file:///c:/backup/college/Projects/Voice%20Authentication/ISSUES.md) and [COLLABORATOR.md](file:///c:/backup/college/Projects/Voice%20Authentication/COLLABORATOR.md).
 
@@ -72,5 +72,5 @@ For detailed day-by-day issue assignments and acceptance criteria, check [ISSUES
 
 ---
 
-## 📄 License
+## License
 MIT License

@@ -4,13 +4,13 @@ This roadmap details the exact step-by-step issue backlog required to build, tes
 
 ---
 
-## 👥 Assignee Index
+## Assignee Index
 - **Member A (`@ithyaash3090`)**: Windows Credential Provider DLL (C++ COM), Enrollment Desktop GUI, System Integration.
 - **Member B (`@rohitravi24`)**: AI Core Engine (ASR + ECAPA-TDNN), Windows Background Service (WASAPI + Named Pipe), Security.
 
 ---
 
-## 📅 Week 1: Core Subsystems & Isolated Testing (Days 1 – 7)
+## Week 1: Core Subsystems & Isolated Testing (Days 1 – 7)
 
 ### Day 1 – Day 2: Audio Foundation & UI Scaffolding
 - [ ] **Issue #01: Audio Preprocessing & VAD Ingestion Pipeline**
@@ -71,7 +71,7 @@ This roadmap details the exact step-by-step issue backlog required to build, tes
 
 ---
 
-## 📅 Week 2: Integration, Security & Field Testing (Days 8 – 14)
+## Week 2: Integration, Security & Field Testing (Days 8 – 14)
 
 ### Day 8 – Day 9: IPC Plumbing & Windows DPAPI Vault
 - [ ] **Issue #09: Named Pipe Client-Server IPC Integration**
