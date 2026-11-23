@@ -21,7 +21,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ## Week 1: Core Subsystems and Standalone Modules (Days 1 to 7)
 
 ### Days 1 and 2
-- [ ] **Issue 01: Audio Preprocessing and VAD Ingestion Pipeline**
+- [x] **Issue 01: Audio Preprocessing and VAD Ingestion Pipeline**
   - Assignee: @rohitravi24
   - Branch: issue-01-audio-preprocessing
   - Directory: core_engine/audio_capture.py
