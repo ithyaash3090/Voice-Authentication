@@ -32,7 +32,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Strip leading and trailing silence.
   - Acceptance Criteria: Standalone script runs and writes clean PCM or WAV audio buffer without frame drops.
 
-- [ ] **Issue 02: Enrollment GUI Shell and Audio Device Selector**
+- [x] **Issue 02: Enrollment GUI Shell and Audio Device Selector**
   - Assignee: @ithyaash3090
   - Branch: issue-02-enrollment-gui
   - Directory: enrollment_app/app.py
@@ -65,7 +65,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Match user-spoken phrase against enrolled target text.
   - Acceptance Criteria: Spoken phrase matches offline with over 95 percent accuracy in under 250 ms.
 
-- [ ] **Issue 05: Multi-Take Voice Enrollment Wizard and Feature Averaging**
+- [x] **Issue 05: Multi-Take Voice Enrollment Wizard and Feature Averaging**
   - Assignee: @ithyaash3090
   - Directory: enrollment_app/enrollment_wizard.py
   - Phase: Phase 4
