@@ -1,6 +1,6 @@
 """
-Automated Sprint Issue Publisher
-Publishes the next batch of issues to GitHub and updates sprint_schedule.json.
+Automated Sprint Issue Publisher and Teammate Notifier
+Publishes the next batch of issues to GitHub, sends notification comments to assignees, and updates sprint_schedule.json.
 """
 
 import json
@@ -20,6 +20,33 @@ def load_schedule():
 def save_schedule(data):
     with open(SCHEDULE_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
+
+
+def notify_assignee(issue_url, issue_data):
+    assignee = issue_data.get("assignee")
+    title = issue_data.get("title")
+    branch = issue_data.get("branch", "issue-branch")
+    directory = issue_data.get("directory", "")
+
+    comment_body = (
+        f"Hi @{assignee},\n\n"
+        f"This task is ready for implementation: **{title}**.\n\n"
+        f"Recommended branch setup:\n"
+        f"```bash\n"
+        f"git checkout main\n"
+        f"git pull origin main\n"
+        f"git checkout -b {branch}\n"
+        f"```\n\n"
+        f"Primary directory: `{directory}`\n\n"
+        f"Please commit and push your changes to `{branch}` and open a Pull Request once tests pass."
+    )
+
+    cmd = ["gh", "issue", "comment", issue_url, "--body", comment_body]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode == 0:
+        print(f"Sent notification comment to @{assignee} on {issue_url}")
+    else:
+        print(f"Failed to post comment on {issue_url}: {res.stderr}", file=sys.stderr)
 
 
 def publish_next_batch():
@@ -58,6 +85,8 @@ def publish_next_batch():
             url = result.stdout.strip()
             print(f"Successfully published: {issue['title']} -> {url}")
             published_urls.append(url)
+            # Immediately notify the assignee via issue comment
+            notify_assignee(url, issue)
         else:
             print(f"Failed to publish {issue['title']}: {result.stderr}", file=sys.stderr)
 
