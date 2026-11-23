@@ -3,11 +3,17 @@ Voice Authentication - User Enrollment Application
 Issue 02: Desktop GUI Shell and Audio Device Selector
 """
 
+import os
 import sys
 import threading
 import numpy as np
 import sounddevice as sd
 import customtkinter as ctk
+
+try:
+    from enrollment_wizard import EnrollmentWizardView
+except ImportError:
+    from enrollment_app.enrollment_wizard import EnrollmentWizardView
 
 # Configure CustomTkinter visual appearance
 ctk.set_appearance_mode("Dark")
@@ -296,14 +302,34 @@ class EnrollmentApp(ctk.CTk):
         return True
 
     def on_proceed_clicked(self):
-        """Transition callback to hand off configuration to Issue 05."""
+        """Transition callback to open the Issue 05 Multi-Take Voice Enrollment Wizard."""
         if self.validate_inputs():
             self.stop_mic_test()
             phrase = self.phrase_entry.get().strip()
             self.validation_label.configure(
-                text=f"Calibrated on device {self.selected_device_index}. Starting Issue 05 recording wizard...",
+                text="Launching Voice Enrollment Wizard...",
                 text_color="#2CC985"
             )
+            # Launch modal wizard dialog
+            wizard = EnrollmentWizardView(
+                master=self,
+                device_index=self.selected_device_index,
+                passphrase=phrase,
+                username=os.environ.get("USERNAME", "user"),
+                on_complete_callback=self.on_enrollment_complete,
+            )
+
+    def on_enrollment_complete(self, profile):
+        """Called when multi-take voiceprint is successfully created and serialized."""
+        self.validation_label.configure(
+            text="Voiceprint successfully enrolled and saved to user_voiceprint.dat!",
+            text_color="#2CC985"
+        )
+        self.continue_button.configure(
+            text="Enrollment Complete (user_voiceprint.dat ready)",
+            state="disabled",
+            fg_color="#2CC985"
+        )
 
     def on_closing(self):
         """Cleanup audio resources on window close."""
