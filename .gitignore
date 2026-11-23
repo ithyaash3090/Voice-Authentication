@@ -32,6 +32,8 @@ temp_audio/
 recordings/
 enrollment_data/
 *.raw
+user_voiceprint.dat
+*.dat
 
 # ONNX Models (large binary weights)
 models/*.onnx
