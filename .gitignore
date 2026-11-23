@@ -35,8 +35,10 @@ enrollment_data/
 user_voiceprint.dat
 *.dat
 
-# ONNX Models (large binary weights)
+# ONNX & ASR Models (large binary weights)
 models/*.onnx
+models/*.zip
+models/vosk*
 !models/.gitkeep
 
 # Visual Studio & C++ Builds

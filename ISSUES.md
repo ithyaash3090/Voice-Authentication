@@ -46,7 +46,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Days 3 and 4
-- [ ] **Issue 03: ECAPA-TDNN ONNX Speaker Verifier**
+- [x] **Issue 03: ECAPA-TDNN ONNX Speaker Verifier**
   - Assignee: @rohitravi24
   - Directory: core_engine/speaker_verifier.py
   - Phase: Phase 1
@@ -56,7 +56,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Calculate cosine similarity against stored reference embeddings.
   - Acceptance Criteria: Embedding extraction executes in under 80 ms on CPU; cosine similarity correctly distinguishes speakers.
 
-- [ ] **Issue 04: Offline Passphrase Recognition Engine**
+- [x] **Issue 04: Offline Passphrase Recognition Engine**
   - Assignee: @rohitravi24
   - Directory: core_engine/phrase_recognizer.py
   - Phase: Phase 1
