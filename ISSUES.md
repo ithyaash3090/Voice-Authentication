@@ -46,7 +46,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Days 3 and 4
-- [ ] **Issue 03: ECAPA-TDNN ONNX Speaker Verifier**
+- [x] **Issue 03: ECAPA-TDNN ONNX Speaker Verifier**
   - Assignee: @rohitravi24
   - Directory: core_engine/speaker_verifier.py
   - Phase: Phase 1
