@@ -2,11 +2,11 @@
 Voice Authentication - Multi-Take Voice Enrollment Wizard & Feature Averaging
 Part of Phase 4 (Issue 05) assigned to Ithyaash (@ithyaash3090).
 
-Responsibilities:
-1. Guide user through 3 to 5 passphrase recording takes.
-2. Validate consistency across takes by calculating cross-embedding cosine distance.
-3. Average valid embeddings into an L2-normalized 192-dimensional vector.
-4. Export and serialize the final voiceprint profile to user_voiceprint.dat.
+Enhanced with:
+1. Exact Passphrase Verification: Enforces that the user speaks the exact target phrase.
+2. Single Voice & Voice Overlap Detection: Rejects audio if multiple voices or overlapping speech occur.
+3. Cross-Take Speaker Consistency: Enforces that all takes originate from the exact same person.
+4. Offline Voice Feedback: Spoken voice prompts guide the user when errors occur.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import datetime
 import json
 import logging
 import os
+import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
@@ -29,7 +30,29 @@ logger = logging.getLogger("EnrollmentWizard")
 
 
 # ---------------------------------------------------------------------------
-# Mathematical Utilities: Cosine Similarity and Spectral Feature Extraction
+# Offline Voice Guidance & Speech Feedback (Windows Native SAPI)
+# ---------------------------------------------------------------------------
+
+def speak_voice_prompt(text: str):
+    """Speak voice guidance asynchronously using Windows native SpeechSynthesizer."""
+    def _worker():
+        try:
+            clean_text = text.replace("'", "").replace('"', "").replace("`", "")
+            cmd = [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                f"Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{clean_text}')"
+            ]
+            subprocess.run(cmd, capture_output=True, timeout=6)
+        except Exception as e:
+            logger.debug(f"TTS voice prompt failed: {e}")
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+# ---------------------------------------------------------------------------
+# Mathematical Utilities: Cosine Similarity, Overlap, and Embeddings
 # ---------------------------------------------------------------------------
 
 def cosine_similarity(u: np.ndarray, v: np.ndarray) -> float:
@@ -44,22 +67,88 @@ def cosine_similarity(u: np.ndarray, v: np.ndarray) -> float:
     return max(-1.0, min(1.0, similarity))
 
 
+def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[bool, float]:
+    """
+    Detect if multiple overlapping voices or background conversational speech is present.
+    Analyzes short-time harmonic dissonance in the human vocal frequency band (80 Hz - 1200 Hz).
+    In a single clean voice, spectral peaks form strict harmonic multiples (F0, 2*F0, 3*F0).
+    When overlapping voices speak, competing non-harmonic spectral peaks clash.
+    """
+    audio_flat = np.asarray(audio, dtype=np.float32).flatten()
+    if len(audio_flat) < int(sample_rate * 0.4):
+        return False, 0.0
+
+    n_fft = 1024
+    hop = 320
+    n_frames = (len(audio_flat) - n_fft) // hop
+    if n_frames <= 0:
+        return False, 0.0
+
+    window = np.hanning(n_fft)
+    overlap_frames = 0
+    voiced_frames = 0
+
+    for idx in range(n_frames):
+        start = idx * hop
+        frame = audio_flat[start:start + n_fft] * window
+        energy = float(np.mean(frame**2))
+        if energy < 0.0005:
+            continue
+        voiced_frames += 1
+
+        spectrum = np.abs(np.fft.rfft(frame))
+        freqs = np.fft.rfftfreq(n_fft, d=1.0 / sample_rate)
+
+        mask = (freqs >= 80.0) & (freqs <= 1200.0)
+        band_spec = spectrum[mask]
+        band_freqs = freqs[mask]
+
+        peak_indices = []
+        for p in range(1, len(band_spec) - 1):
+            if band_spec[p] > band_spec[p - 1] and band_spec[p] > band_spec[p + 1]:
+                if band_spec[p] > np.max(band_spec) * 0.25:
+                    peak_indices.append((band_spec[p], band_freqs[p]))
+
+        peak_indices.sort(key=lambda x: x[0], reverse=True)
+        if len(peak_indices) >= 2:
+            f1, f2 = peak_indices[0][1], peak_indices[1][1]
+            f_min, f_max = min(f1, f2), max(f1, f2)
+            ratio = f_max / max(1.0, f_min)
+            harmonic_diff = abs(ratio - round(ratio))
+            if harmonic_diff > 0.18:
+                overlap_frames += 1
+
+    score = overlap_frames / max(1, voiced_frames)
+    is_overlapped = score > 0.28
+    return is_overlapped, float(score)
+
+
 def extract_embedding(audio: np.ndarray, sample_rate: int = 16000, target_dim: int = 192) -> np.ndarray:
     """
     Extract a normalized 192-dimensional voice embedding vector.
-    Uses ONNX runtime if ecapa_tdnn.onnx exists, otherwise applies acoustic
-    filterbank spectral projection to ensure pure offline deterministic execution.
+    Uses the ECAPA-TDNN ONNX model if available in models/ecapa_tdnn.onnx,
+    falling back to acoustic filterbank spectral projection.
     """
     audio_flat = np.asarray(audio, dtype=np.float32).flatten()
     if len(audio_flat) == 0:
         return np.zeros(target_dim, dtype=np.float32)
 
-    # Normalize audio input
+    # Check for ECAPA-TDNN ONNX model
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    model_path = os.path.join(base_dir, "models", "ecapa_tdnn.onnx")
+    if os.path.exists(model_path):
+        try:
+            from core_engine.speaker_verifier import SpeakerVerifier
+            verifier = SpeakerVerifier(model_path=model_path)
+            return verifier.extract_embedding(audio_flat, sample_rate=sample_rate)
+        except Exception as e:
+            logger.debug(f"ONNX speaker verifier fallback: {e}")
+
+    # Fallback acoustic spectral projection
     max_val = np.max(np.abs(audio_flat))
     if max_val > 0.0:
         audio_flat = audio_flat / max_val
 
-    # Standard frame segmentation (25 ms frame, 10 ms hop)
     frame_len = int(sample_rate * 0.025)
     hop_len = int(sample_rate * 0.010)
 
@@ -73,12 +162,10 @@ def extract_embedding(audio: np.ndarray, sample_rate: int = 16000, target_dim: i
         strides=(audio_flat.strides[0] * hop_len, audio_flat.strides[0]),
     )
 
-    # Hamming window and FFT
     window = np.hamming(frame_len)
     windowed = frames * window
-    fft_spec = np.abs(np.fft.rfft(windowed, n=512))  # (num_frames, 257)
+    fft_spec = np.abs(np.fft.rfft(windowed, n=512))
 
-    # Mel-scale energy filterbank (64 bins)
     num_mel_bins = 64
     n_freqs = fft_spec.shape[1]
     mel_filters = np.zeros((num_mel_bins, n_freqs), dtype=np.float32)
@@ -90,21 +177,17 @@ def extract_embedding(audio: np.ndarray, sample_rate: int = 16000, target_dim: i
         if f_right > f_mid:
             mel_filters[i, f_mid:f_right] = np.linspace(1, 0, f_right - f_mid, endpoint=False)
 
-    mel_spec = np.dot(fft_spec, mel_filters.T)  # (num_frames, 64)
+    mel_spec = np.dot(fft_spec, mel_filters.T)
     log_mel = np.log(np.maximum(mel_spec, 1e-6))
 
-    # Statistical pooling: mean and standard deviation across time
-    mean_stats = np.mean(log_mel, axis=0)  # (64,)
-    std_stats = np.std(log_mel, axis=0)    # (64,)
-    pooled = np.concatenate([mean_stats, std_stats])  # (128,)
+    mean_stats = np.mean(log_mel, axis=0)
+    std_stats = np.std(log_mel, axis=0)
+    pooled = np.concatenate([mean_stats, std_stats])
 
-    # Linear projection to target 192-dim space
-    # Seeded pseudo-random projection matrix ensures identical input yields identical embedding
     rng = np.random.RandomState(42)
     proj_matrix = rng.randn(128, target_dim).astype(np.float32) / np.sqrt(128)
     embedding = np.dot(pooled, proj_matrix)
 
-    # L2 unit normalization
     norm = np.linalg.norm(embedding)
     if norm > 0.0:
         embedding = embedding / norm
@@ -126,7 +209,7 @@ class VoiceTake:
 
 
 class EnrollmentEngine:
-    def __init__(self, target_takes: int = 3, consistency_threshold: float = 0.70):
+    def __init__(self, target_takes: int = 3, consistency_threshold: float = 0.72):
         self.target_takes = target_takes
         self.consistency_threshold = consistency_threshold
         self.takes: List[VoiceTake] = []
@@ -160,10 +243,7 @@ class EnrollmentEngine:
         return matrix
 
     def validate_consistency(self) -> Tuple[bool, List[float]]:
-        """
-        Verify that all takes match closely.
-        Returns (is_consistent, average_similarity_per_take).
-        """
+        """Verify that all takes match closely."""
         if len(self.takes) < 2:
             return True, [1.0]
 
@@ -171,7 +251,6 @@ class EnrollmentEngine:
         n = len(self.takes)
         avg_scores = []
         for i in range(n):
-            # Average similarity of take i with all other takes
             others = [matrix[i, j] for j in range(n) if i != j]
             avg_scores.append(float(np.mean(others)))
 
@@ -197,9 +276,7 @@ class EnrollmentEngine:
         output_path: str = "user_voiceprint.dat",
         threshold: float = 0.78,
     ) -> dict:
-        """
-        Serialize voiceprint data to disk matching the contract in COLLABORATOR.md.
-        """
+        """Serialize voiceprint data to disk matching the contract in COLLABORATOR.md."""
         if len(self.takes) < self.target_takes:
             raise ValueError(
                 f"Cannot export voiceprint: recorded {len(self.takes)} of {self.target_takes} takes."
@@ -237,18 +314,30 @@ class EnrollmentWizardView(ctk.CTkToplevel):
     ):
         super().__init__(master)
         self.device_index = device_index
-        self.passphrase = passphrase
+        self.passphrase = passphrase.strip()
         self.username = username
         self.on_complete_callback = on_complete_callback
 
-        self.title("Voice Enrollment Wizard (Issue 05)")
-        self.geometry("580x560")
+        self.title("Voice Enrollment Wizard")
+        self.geometry("580x600")
         self.resizable(False, False)
-        self.grab_set()  # Make window modal
+        self.grab_set()
 
-        self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.70)
+        self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.72)
         self.is_recording = False
         self.audio_buffer = []
+
+        # Initialize offline ASR phrase recognizer if model is present
+        self.phrase_recognizer = None
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        vosk_path = os.path.join(base_dir, "models", "vosk-model-small-en-us-0.15")
+        if os.path.exists(vosk_path):
+            try:
+                from core_engine.phrase_recognizer import PhraseRecognizer
+                self.phrase_recognizer = PhraseRecognizer(model_dir=vosk_path)
+                logger.info("Initialized offline PhraseRecognizer for enrollment verification.")
+            except Exception as e:
+                logger.warning(f"PhraseRecognizer initialization notice: {e}")
 
         self.create_widgets()
 
@@ -259,30 +348,30 @@ class EnrollmentWizardView(ctk.CTkToplevel):
             text="Multi-Take Voice Enrollment",
             font=ctk.CTkFont(size=20, weight="bold"),
         )
-        self.title_label.pack(pady=(20, 5))
+        self.title_label.pack(pady=(16, 4))
 
         self.passphrase_banner = ctk.CTkFrame(self, fg_color=("#E5E9F0", "#2E3440"), corner_radius=8)
-        self.passphrase_banner.pack(padx=30, pady=(5, 15), fill="x")
+        self.passphrase_banner.pack(padx=30, pady=(4, 12), fill="x")
 
         self.banner_hint = ctk.CTkLabel(
             self.passphrase_banner,
-            text="Speak this exact phrase for each take:",
+            text="Speak this exact phrase for each take (single speaker only):",
             font=ctk.CTkFont(size=12),
             text_color="gray70",
         )
-        self.banner_hint.pack(pady=(8, 2))
+        self.banner_hint.pack(pady=(6, 2))
 
         self.banner_phrase = ctk.CTkLabel(
             self.passphrase_banner,
             text=f'"{self.passphrase}"',
-            font=ctk.CTkFont(size=17, weight="bold"),
+            font=ctk.CTkFont(size=16, weight="bold"),
             text_color=("#1F6AA5", "#4C9AFF"),
         )
-        self.banner_phrase.pack(pady=(0, 10))
+        self.banner_phrase.pack(pady=(0, 8))
 
         # Take Indicators Frame
         self.indicators_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.indicators_frame.pack(padx=30, pady=10, fill="x")
+        self.indicators_frame.pack(padx=30, pady=6, fill="x")
 
         self.take_labels = []
         for i in range(3):
@@ -293,60 +382,61 @@ class EnrollmentWizardView(ctk.CTkToplevel):
                 fg_color=("gray85", "gray25"),
                 corner_radius=6,
                 width=160,
-                height=50,
+                height=48,
             )
             lbl.grid(row=0, column=i, padx=5, sticky="ew")
             self.indicators_frame.grid_columnconfigure(i, weight=1)
             self.take_labels.append(lbl)
 
-        # Live VU / Status Area
+        # Status & Feedback Box
         self.status_box = ctk.CTkFrame(self, corner_radius=8)
-        self.status_box.pack(padx=30, pady=15, fill="both", expand=True)
+        self.status_box.pack(padx=30, pady=12, fill="both", expand=True)
 
         self.instruction_label = ctk.CTkLabel(
             self.status_box,
-            text="Click 'Record Take 1' and speak your phrase clearly.",
-            font=ctk.CTkFont(size=13),
+            text="Click 'Record Take 1' and speak the exact phrase in a quiet room with no other voices.",
+            font=ctk.CTkFont(size=12),
             wraplength=480,
+            justify="center",
         )
-        self.instruction_label.pack(pady=(20, 10))
+        self.instruction_label.pack(pady=(16, 8))
 
         self.rec_progress = ctk.CTkProgressBar(self.status_box, width=460, height=14)
         self.rec_progress.set(0.0)
-        self.rec_progress.pack(pady=(0, 15))
+        self.rec_progress.pack(pady=(0, 10))
 
         self.metrics_label = ctk.CTkLabel(
             self.status_box,
-            text="Similarity Score: N/A",
-            font=ctk.CTkFont(size=12),
+            text="Single Voice Check: Ready | Phrase Match: Ready",
+            font=ctk.CTkFont(size=11),
             text_color="gray60",
         )
-        self.metrics_label.pack(pady=(0, 10))
+        self.metrics_label.pack(pady=(0, 8))
 
         # Controls Row
         self.btn_row = ctk.CTkFrame(self, fg_color="transparent")
-        self.btn_row.pack(padx=30, pady=(5, 20), fill="x")
+        self.btn_row.pack(padx=30, pady=(4, 16), fill="x")
 
         self.record_button = ctk.CTkButton(
             self.btn_row,
             text="Record Take 1",
             command=self.toggle_recording,
-            height=40,
-            font=ctk.CTkFont(size=14, weight="bold"),
+            height=38,
+            font=ctk.CTkFont(size=13, weight="bold"),
         )
-        self.record_button.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        self.record_button.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
         self.save_button = ctk.CTkButton(
             self.btn_row,
             text="Save Voiceprint",
             command=self.save_and_finish,
             state="disabled",
-            height=40,
+            height=38,
             fg_color="#2CC985",
             hover_color="#229964",
-            font=ctk.CTkFont(size=14, weight="bold"),
+            font=ctk.CTkFont(size=13, weight="bold"),
         )
-        self.save_button.pack(side="right", fill="x", expand=True, padx=(10, 0))
+        self.save_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
 
     def toggle_recording(self):
         """Start or stop recording the current take."""
@@ -356,18 +446,19 @@ class EnrollmentWizardView(ctk.CTkToplevel):
             self.start_take_recording()
 
     def start_take_recording(self):
-        """Record audio for 2.5 seconds on a background thread."""
+        """Record audio for 2.8 seconds on a background thread."""
         self.is_recording = True
         current_take_num = len(self.engine.takes) + 1
         self.record_button.configure(text=f"Stop Take {current_take_num}", fg_color="firebrick")
         self.instruction_label.configure(
-            text=f"Recording Take {current_take_num}... Speak: '{self.passphrase}'"
+            text=f"Listening... Speak clearly: '{self.passphrase}'",
+            text_color="gray90",
         )
         self.rec_progress.set(0.0)
         self.audio_buffer.clear()
 
         def record_thread():
-            duration_sec = 2.5
+            duration_sec = 2.8
             sample_rate = 16000
             total_frames = int(duration_sec * sample_rate)
 
@@ -391,7 +482,7 @@ class EnrollmentWizardView(ctk.CTkToplevel):
                 self.after(
                     0,
                     self.instruction_label.configure,
-                    {"text": f"Microphone error: {str(e)}"},
+                    {"text": f"Microphone error: {str(e)}", "text_color": "firebrick"},
                 )
 
             self.after(0, self.finish_take_recording)
@@ -399,55 +490,139 @@ class EnrollmentWizardView(ctk.CTkToplevel):
         threading.Thread(target=record_thread, daemon=True).start()
 
     def finish_take_recording(self):
-        """Process recorded audio and update state."""
+        """Analyze recorded audio: checks single voice, exact phrase, and speaker consistency."""
         self.is_recording = False
+        current_take = len(self.engine.takes) + 1
+
         if not self.audio_buffer:
-            self.instruction_label.configure(text="No audio detected. Please try again.")
-            current_take = len(self.engine.takes) + 1
+            self.instruction_label.configure(
+                text="No audio detected. Please speak clearly into the microphone.",
+                text_color="firebrick",
+            )
             self.record_button.configure(
                 text=f"Record Take {current_take}", fg_color=["#3B8ED0", "#1F6AA5"]
             )
             return
 
-        audio_data = np.concatenate(self.audio_buffer, axis=0)
+        audio_data = np.concatenate(self.audio_buffer, axis=0).flatten()
+
+        # Check for sufficient volume
+        if np.max(np.abs(audio_data)) < 0.025:
+            self.instruction_label.configure(
+                text="Audio too quiet. Please speak louder into the microphone.",
+                text_color="firebrick",
+            )
+            speak_voice_prompt("Audio too quiet. Please speak louder.")
+            self.record_button.configure(
+                text=f"Record Take {current_take}", fg_color=["#3B8ED0", "#1F6AA5"]
+            )
+            return
+
+        # -------------------------------------------------------------
+        # 1. Single Voice & Voice Overlap Detection
+        # -------------------------------------------------------------
+        is_overlapped, overlap_score = detect_voice_overlap(audio_data, sample_rate=16000)
+        if is_overlapped:
+            self.instruction_label.configure(
+                text="Multiple voices or background overlap detected. Only one voice should be present during recording.",
+                text_color="firebrick",
+            )
+            self.metrics_label.configure(
+                text=f"Voice Overlap Alert (Score: {overlap_score:.2f} > 0.28). Single voice required.",
+                text_color="firebrick",
+            )
+            speak_voice_prompt("Only one voice should be present. Please record alone in a quiet room.")
+            self.record_button.configure(
+                text=f"Re-record Take {current_take}", fg_color=["#3B8ED0", "#1F6AA5"]
+            )
+            return
+
+        # -------------------------------------------------------------
+        # 2. Exact Passphrase Verification
+        # -------------------------------------------------------------
+        if self.phrase_recognizer is not None:
+            match_res = self.phrase_recognizer.verify(audio_data, expected_phrase=self.passphrase)
+            if not match_res.is_match:
+                heard_text = match_res.transcription or "unrecognized speech"
+                self.instruction_label.configure(
+                    text=f"Passphrase mismatch (heard '{heard_text}'). Say the exact same phrase for confirmation: '{self.passphrase}'.",
+                    text_color="goldenrod",
+                )
+                self.metrics_label.configure(
+                    text=f"ASR Match: Failed (Confidence: {match_res.similarity_score:.2f} < {self.phrase_recognizer.similarity_threshold}).",
+                    text_color="goldenrod",
+                )
+                speak_voice_prompt("Please say the exact same phrase for confirmation.")
+                self.record_button.configure(
+                    text=f"Re-record Take {current_take}", fg_color=["#3B8ED0", "#1F6AA5"]
+                )
+                return
+
+        # -------------------------------------------------------------
+        # 3. Cross-Take Speaker Consistency Check (All voices must be same)
+        # -------------------------------------------------------------
+        take_emb = extract_embedding(audio_data, sample_rate=16000)
+        if len(self.engine.takes) >= 1:
+            first_emb = self.engine.takes[0].embedding
+            cross_sim = cosine_similarity(first_emb, take_emb)
+            if cross_sim < 0.72:
+                self.instruction_label.configure(
+                    text=f"Voice mismatch detected between takes (Similarity: {cross_sim:.2f} < 0.72). All takes must be spoken by the same voice.",
+                    text_color="firebrick",
+                )
+                self.metrics_label.configure(
+                    text=f"Speaker Match: Failed ({cross_sim:.2f} < 0.72). Consistent voice required.",
+                    text_color="firebrick",
+                )
+                speak_voice_prompt("Voice mismatch detected. All takes must be spoken in the same voice.")
+                self.record_button.configure(
+                    text=f"Re-record Take {current_take}", fg_color=["#3B8ED0", "#1F6AA5"]
+                )
+                return
+
+        # -------------------------------------------------------------
+        # 4. Valid Take Registration
+        # -------------------------------------------------------------
         take = self.engine.add_take(audio_data, sample_rate=16000)
         take_idx = take.take_index
 
-        # Update visual take indicator
         if take_idx <= 3:
             self.take_labels[take_idx - 1].configure(
-                text=f"Take {take_idx}\nRecorded", fg_color="#2CC985"
+                text=f"Take {take_idx}\nVerified", fg_color="#2CC985"
             )
 
-        # Check consistency across takes
         is_consistent, scores = self.engine.validate_consistency()
-        if len(self.engine.takes) >= 2:
-            avg_sim = np.mean(scores)
-            self.metrics_label.configure(
-                text=f"Consistency Cosine Score: {avg_sim:.3f} (Threshold: 0.700)"
-            )
-        else:
-            self.metrics_label.configure(text="Take 1 captured. Record Take 2.")
+        avg_sim = np.mean(scores) if scores else 1.0
 
-        # Update buttons for next step
         if len(self.engine.takes) < 3:
             next_take = len(self.engine.takes) + 1
+            self.instruction_label.configure(
+                text=f"Take {take_idx} verified successfully. Click 'Record Take {next_take}' to proceed.",
+                text_color="#2CC985",
+            )
+            self.metrics_label.configure(
+                text=f"Single Voice: Clean | Phrase: Matched | Cross-Similarity: {avg_sim:.3f}",
+                text_color="#2CC985",
+            )
             self.record_button.configure(
                 text=f"Record Take {next_take}", fg_color=["#3B8ED0", "#1F6AA5"]
-            )
-            self.instruction_label.configure(
-                text=f"Take {take_idx} saved. Click 'Record Take {next_take}' to proceed."
             )
         else:
             self.record_button.configure(text="Re-record All Takes", fg_color="gray40")
             if is_consistent:
                 self.instruction_label.configure(
-                    text="All 3 takes consistent! Click 'Save Voiceprint' to finalize."
+                    text="All 3 takes verified in the same voice! Click 'Save Voiceprint' to finalize.",
+                    text_color="#2CC985",
+                )
+                self.metrics_label.configure(
+                    text=f"Single Voice: Clean | All 3 Takes Consistent ({avg_sim:.3f} >= 0.720)",
+                    text_color="#2CC985",
                 )
                 self.save_button.configure(state="normal")
             else:
                 self.instruction_label.configure(
-                    text="Takes inconsistent (variation detected). Click 'Re-record All Takes' to retry."
+                    text="Takes showed excessive variation. Click 'Re-record All Takes' to retry.",
+                    text_color="goldenrod",
                 )
                 self.save_button.configure(state="disabled")
 
@@ -466,4 +641,6 @@ class EnrollmentWizardView(ctk.CTkToplevel):
                 self.on_complete_callback(profile)
             self.destroy()
         except Exception as e:
-            self.instruction_label.configure(text=f"Error exporting voiceprint: {str(e)}")
+            self.instruction_label.configure(
+                text=f"Error exporting voiceprint: {str(e)}", text_color="firebrick"
+            )

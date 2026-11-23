@@ -1,6 +1,6 @@
 """
 Voice Authentication - User Enrollment Application
-Issue 02: Desktop GUI Shell and Audio Device Selector
+Desktop GUI Shell, Audio Device Selector, and Health Advisory Guard
 """
 
 import os
@@ -26,7 +26,7 @@ class EnrollmentApp(ctk.CTk):
 
         # Window Configuration
         self.title("Windows Voice Authentication - Setup")
-        self.geometry("640x620")
+        self.geometry("640x720")
         self.resizable(False, False)
 
         # Audio stream and validation state
@@ -44,19 +44,19 @@ class EnrollmentApp(ctk.CTk):
             text="Voice Authentication Setup",
             font=ctk.CTkFont(size=22, weight="bold")
         )
-        self.title_label.pack(pady=(20, 5))
+        self.title_label.pack(pady=(16, 4))
 
         self.subtitle_label = ctk.CTkLabel(
             self,
-            text="Step 1: Select microphone and define your unlock passphrase.",
+            text="Step 1: Select microphone, configure passphrase, and review biometric advisory.",
             font=ctk.CTkFont(size=13),
             text_color="gray70"
         )
-        self.subtitle_label.pack(pady=(0, 15))
+        self.subtitle_label.pack(pady=(0, 12))
 
         # Main Card Frame
         self.card_frame = ctk.CTkFrame(self, corner_radius=10)
-        self.card_frame.pack(padx=30, pady=10, fill="both", expand=True)
+        self.card_frame.pack(padx=30, pady=5, fill="both", expand=True)
 
         # -------------------------------------------------------------
         # Section 1: Microphone Selection
@@ -66,7 +66,7 @@ class EnrollmentApp(ctk.CTk):
             text="Input Microphone Device:",
             font=ctk.CTkFont(size=14, weight="bold")
         )
-        self.device_label.pack(anchor="w", padx=25, pady=(15, 5))
+        self.device_label.pack(anchor="w", padx=25, pady=(12, 4))
 
         # Retrieve available input devices
         self.device_names, self.device_indices = self.get_input_devices()
@@ -77,7 +77,7 @@ class EnrollmentApp(ctk.CTk):
             command=self.on_device_selected,
             width=500
         )
-        self.device_dropdown.pack(padx=25, pady=(0, 12))
+        self.device_dropdown.pack(padx=25, pady=(0, 10))
 
         # Set default selection
         if self.device_names:
@@ -92,20 +92,21 @@ class EnrollmentApp(ctk.CTk):
             text="Live Microphone Level:",
             font=ctk.CTkFont(size=14, weight="bold")
         )
-        self.meter_label.pack(anchor="w", padx=25, pady=(5, 5))
+        self.meter_label.pack(anchor="w", padx=25, pady=(4, 4))
 
-        self.level_bar = ctk.CTkProgressBar(self.card_frame, width=500, height=16)
+        self.level_bar = ctk.CTkProgressBar(self.card_frame, width=500, height=14)
         self.level_bar.set(0.0)
-        self.level_bar.pack(padx=25, pady=(0, 8))
+        self.level_bar.pack(padx=25, pady=(0, 6))
 
         self.btn_frame = ctk.CTkFrame(self.card_frame, fg_color="transparent")
-        self.btn_frame.pack(padx=25, pady=(0, 15), fill="x")
+        self.btn_frame.pack(padx=25, pady=(0, 10), fill="x")
 
         self.test_button = ctk.CTkButton(
             self.btn_frame,
             text="Test Microphone",
             command=self.toggle_mic_test,
-            width=160
+            width=150,
+            height=32
         )
         self.test_button.pack(side="left")
 
@@ -115,7 +116,8 @@ class EnrollmentApp(ctk.CTk):
             command=self.refresh_devices,
             fg_color="gray30",
             hover_color="gray40",
-            width=130
+            width=130,
+            height=32
         )
         self.refresh_button.pack(side="left", padx=10)
 
@@ -127,25 +129,62 @@ class EnrollmentApp(ctk.CTk):
             text="Passphrase (Spoken Unlock Key):",
             font=ctk.CTkFont(size=14, weight="bold")
         )
-        self.phrase_label.pack(anchor="w", padx=25, pady=(10, 5))
+        self.phrase_label.pack(anchor="w", padx=25, pady=(6, 4))
 
         self.phrase_entry = ctk.CTkEntry(
             self.card_frame,
             placeholder_text="e.g. open my computer workstation",
             width=500,
-            height=36
+            height=34
         )
-        self.phrase_entry.pack(padx=25, pady=(0, 5))
-        # Listen for keystrokes to trigger real-time validation
+        self.phrase_entry.pack(padx=25, pady=(0, 4))
         self.phrase_entry.bind("<KeyRelease>", self.validate_inputs)
 
+        # -------------------------------------------------------------
+        # Section 4: Vocal Health & Backup Password Advisory
+        # -------------------------------------------------------------
+        self.advisory_frame = ctk.CTkFrame(self.card_frame, fg_color=("#E5E9F0", "#1E2530"), corner_radius=8)
+        self.advisory_frame.pack(padx=25, pady=(8, 10), fill="x")
+
+        self.advisory_title = ctk.CTkLabel(
+            self.advisory_frame,
+            text="Biometric Advisory and Requirements:",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color=("#1F6AA5", "#4C9AFF")
+        )
+        self.advisory_title.pack(anchor="w", padx=15, pady=(8, 2))
+
+        self.advisory_text = ctk.CTkLabel(
+            self.advisory_frame,
+            text=(
+                "1. Vocal Health Caution: Sore or hoarse voices are not permitted during enrollment. "
+                "If you enroll with a sore throat or cold, your voice will not be recognized after recovery.\n"
+                "2. Master Recovery: A Windows backup Password or PIN must always be configured in case "
+                "your voice changes or audio hardware is unavailable."
+            ),
+            font=ctk.CTkFont(size=11),
+            text_color="gray75",
+            justify="left",
+            wraplength=480
+        )
+        self.advisory_text.pack(anchor="w", padx=15, pady=(0, 6))
+
+        self.advisory_checkbox = ctk.CTkCheckBox(
+            self.advisory_frame,
+            text="I confirm I do not have a sore throat and have a Windows backup password configured",
+            font=ctk.CTkFont(size=11),
+            command=self.validate_inputs
+        )
+        self.advisory_checkbox.pack(anchor="w", padx=15, pady=(0, 10))
+
+        # Status Validation label
         self.validation_label = ctk.CTkLabel(
             self.card_frame,
-            text="Use at least 3 distinct words for accurate biometric verification.",
+            text="Enter at least 3 words and confirm the advisory above to continue.",
             font=ctk.CTkFont(size=12),
             text_color="gray60"
         )
-        self.validation_label.pack(anchor="w", padx=25, pady=(0, 15))
+        self.validation_label.pack(anchor="w", padx=25, pady=(0, 10))
 
         # -------------------------------------------------------------
         # Footer Action Button
@@ -155,10 +194,10 @@ class EnrollmentApp(ctk.CTk):
             text="Proceed to Voice Recording (Issue 05)",
             command=self.on_proceed_clicked,
             state="disabled",
-            height=42,
+            height=40,
             font=ctk.CTkFont(size=14, weight="bold")
         )
-        self.continue_button.pack(padx=30, pady=(10, 20), fill="x")
+        self.continue_button.pack(padx=30, pady=(6, 16), fill="x")
 
     def get_input_devices(self):
         """Scan system for recording endpoints with at least 1 input channel."""
@@ -263,12 +302,13 @@ class EnrollmentApp(ctk.CTk):
         self.validate_inputs()
 
     def validate_inputs(self, event=None):
-        """Validate that a device is selected and passphrase has at least 3 words."""
+        """Validate device, 3-word passphrase, and health advisory acknowledgment."""
         phrase = self.phrase_entry.get().strip()
         words = [w for w in phrase.split() if w.isalnum()]
 
         has_device = self.selected_device_index is not None
         has_valid_phrase = len(words) >= 3
+        has_acknowledged = self.advisory_checkbox.get() == 1
 
         if not has_device:
             self.validation_label.configure(
@@ -294,15 +334,23 @@ class EnrollmentApp(ctk.CTk):
             self.continue_button.configure(state="disabled")
             return False
 
+        if not has_acknowledged:
+            self.validation_label.configure(
+                text="Please acknowledge the vocal health and backup password advisory above.",
+                text_color="goldenrod"
+            )
+            self.continue_button.configure(state="disabled")
+            return False
+
         self.validation_label.configure(
-            text="Valid passphrase. Ready to proceed to voice enrollment.",
+            text="Configuration validated. Ready to proceed to voice enrollment.",
             text_color="#2CC985"
         )
         self.continue_button.configure(state="normal")
         return True
 
     def on_proceed_clicked(self):
-        """Transition callback to open the Issue 05 Multi-Take Voice Enrollment Wizard."""
+        """Transition callback to open the Multi-Take Voice Enrollment Wizard."""
         if self.validate_inputs():
             self.stop_mic_test()
             phrase = self.phrase_entry.get().strip()
