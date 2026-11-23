@@ -1,0 +1,141 @@
+{
+  "current_batch_index": 2,
+  "batches": [
+    {
+      "batch_id": 1,
+      "days": "Days 1 to 2",
+      "status": "published",
+      "issues": [
+        {
+          "title": "Issue 01: Audio Preprocessing and VAD Ingestion Pipeline",
+          "assignee": "rohitravi24",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 1 (Biometric and AI Core Engine)\nDirectory: core_engine/audio_capture.py\nBranch: issue-01-audio-preprocessing\nTimeline: Days 1 to 2\n\nObjectives:\n1. Capture 16 kHz, 16-bit mono PCM microphone streams.\n2. Integrate WebRTC Voice Activity Detection (VAD) to isolate voice segments.\n3. Strip leading and trailing silence from audio buffers.\n\nAcceptance Criteria:\nStandalone audio capture script executes, isolates voice from background silence, and writes a clean PCM buffer or WAV file without dropping frames.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        },
+        {
+          "title": "Issue 02: Enrollment GUI Shell and Audio Device Selector",
+          "assignee": "ithyaash3090",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 4 (Desktop Voice Enrollment)\nDirectory: enrollment_app/app.py\nBranch: issue-02-enrollment-gui\nTimeline: Days 1 to 2\n\nObjectives:\n1. Build desktop application shell using CustomTkinter.\n2. Enumerate available recording endpoints using sounddevice.\n3. Build real-time visual VU volume meter.\n\nAcceptance Criteria:\nGUI launches, populates microphone choices, and displays responsive volume level when speaking.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        }
+      ]
+    },
+    {
+      "batch_id": 2,
+      "days": "Days 3 to 4",
+      "status": "published",
+      "issues": [
+        {
+          "title": "Issue 03: ECAPA-TDNN ONNX Speaker Verifier",
+          "assignee": "rohitravi24",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 1 (Biometric and AI Core Engine)\nDirectory: core_engine/speaker_verifier.py\nBranch: issue-03-ecapa-tdnn\nTimeline: Days 3 to 4\n\nObjectives:\n1. Load quantized INT8 ECAPA-TDNN ONNX model.\n2. Extract 192-dimensional voiceprint embeddings from processed audio.\n3. Calculate cosine similarity against stored reference embeddings.\n\nAcceptance Criteria:\nEmbedding extraction executes in under 80 ms on CPU; cosine similarity correctly distinguishes speakers.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        },
+        {
+          "title": "Issue 04: Offline Passphrase Recognition Engine",
+          "assignee": "rohitravi24",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 1 (Biometric and AI Core Engine)\nDirectory: core_engine/phrase_recognizer.py\nBranch: issue-04-phrase-recognition\nTimeline: Days 3 to 4\n\nObjectives:\n1. Integrate offline speech spotter (Sherpa-ONNX or Vosk).\n2. Match user-spoken phrase against enrolled target text.\n\nAcceptance Criteria:\nSpoken phrase matches offline with over 95 percent accuracy in under 250 ms.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        },
+        {
+          "title": "Issue 05: Multi-Take Voice Enrollment Wizard and Feature Averaging",
+          "assignee": "ithyaash3090",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 4 (Desktop Voice Enrollment)\nDirectory: enrollment_app/enrollment_wizard.py\nBranch: issue-05-voice-enrollment-wizard\nTimeline: Days 3 to 4\n\nObjectives:\n1. Guide user through repeating the chosen passphrase 3 to 5 times.\n2. Validate consistency across takes by calculating cross-embedding cosine distance.\n3. Average valid embeddings and serialize to user_voiceprint.dat.\n\nAcceptance Criteria:\nWizard rejects inconsistent takes and successfully exports structured voiceprint profile.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        }
+      ]
+    },
+    {
+      "batch_id": 3,
+      "days": "Days 5 to 6",
+      "status": "pending",
+      "issues": [
+        {
+          "title": "Issue 06: Windows Background Service Daemon and Named Pipe Server",
+          "assignee": "rohitravi24",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 2 (Windows Background Service)\nDirectory: service/VoiceAuthService.cs\nBranch: issue-06-windows-service-ipc\nTimeline: Days 5 to 6\n\nObjectives:\n1. Build Windows Service running under NT AUTHORITY/LocalSystem.\n2. Create Named Pipe IPC server (\\\\\\\\.\\\\pipe\\\\VoiceAuthPipe).\n3. Implement command protocol for CMD:START_LISTEN and CMD:CANCEL.\n\nAcceptance Criteria:\nService starts automatically on boot and accepts client pipe connections within 5 ms.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        },
+        {
+          "title": "Issue 07: Session 0 Pre-Logon WASAPI Audio Ingestion",
+          "assignee": "rohitravi24",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 2 (Windows Background Service)\nDirectory: service/AudioSessionCapture.cs\nBranch: issue-07-session0-wasapi\nTimeline: Days 5 to 6\n\nObjectives:\n1. Implement WASAPI loop to capture microphone streams before user login in Session 0.\n2. Handle device disconnects and fallback endpoints.\n\nAcceptance Criteria:\nClean PCM stream captured in Session 0 environment without active user desktop.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        },
+        {
+          "title": "Issue 08: Windows Credential Provider COM Scaffolding and Tile Interface",
+          "assignee": "ithyaash3090",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 3 (Windows Credential Provider)\nDirectory: credential_provider/\nBranch: issue-08-credential-provider-com\nTimeline: Days 5 to 6\n\nObjectives:\n1. Implement Win32 COM interfaces ICredentialProvider and ICredentialProviderCredential2.\n2. Register DLL under CLSID in Windows Registry.\n3. Construct custom logon tile with microphone icon and dynamic feedback text.\n\nAcceptance Criteria:\nCustom Voice Recognition tile renders on Windows 11 lock screen and responds to selection.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        }
+      ]
+    },
+    {
+      "batch_id": 4,
+      "days": "Day 7",
+      "status": "pending",
+      "issues": [
+        {
+          "title": "Issue 09: Milestone 1 Verification and Standalone Component Check",
+          "assignee": "ithyaash3090",
+          "body": "Assigned to @ithyaash3090 and @rohitravi24.\n\nTimeline: Day 7 (Week 1 Review)\n\nObjectives:\n1. Verify AI engine inference runs standalone within resource budget.\n2. Verify enrollment app generates valid voiceprint files.\n3. Verify credential provider loads inside test container without memory leaks.\n\nAcceptance Criteria:\nAll Week 1 standalone components pass individual unit verification.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        }
+      ]
+    },
+    {
+      "batch_id": 5,
+      "days": "Days 8 to 9",
+      "status": "pending",
+      "issues": [
+        {
+          "title": "Issue 10: Named Pipe Client and Credential Provider IPC Integration",
+          "assignee": "ithyaash3090",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 3 (Windows Credential Provider)\nDirectory: credential_provider/NamedPipeClient.cpp\nBranch: issue-10-named-pipe-client\nTimeline: Days 8 to 9\n\nObjectives:\n1. Implement Named Pipe client inside C++ Credential Provider DLL.\n2. Send CMD:START_LISTEN upon tile focus.\n3. Handle asynchronous responses (STATUS:LISTENING, AUTH:SUCCESS, AUTH:FAILED).\n4. Update lock screen status label smoothly during authentication steps.\n\nAcceptance Criteria:\nTile state updates dynamically based on pipe events from the background service.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        },
+        {
+          "title": "Issue 11: LSA Authentication Package and MSV1_0 Logon Submission",
+          "assignee": "ithyaash3090",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 3 (Windows Credential Provider)\nDirectory: credential_provider/VoiceCredential.cpp\nBranch: issue-11-lsa-logon-submission\nTimeline: Days 8 to 9\n\nObjectives:\n1. Construct MSV1_0_INTERACTIVE_LOGON authentication package.\n2. Submit serialized credentials to Local Security Authority (LSA).\n3. Handle KERB_INTERACTIVE_UNLOCK_LOGON for workstation unlock.\n\nAcceptance Criteria:\nSuccessful biometric match triggers LSA to unlock the desktop session.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        }
+      ]
+    },
+    {
+      "batch_id": 6,
+      "days": "Days 10 to 11",
+      "status": "pending",
+      "issues": [
+        {
+          "title": "Issue 12: Anti-Spoofing and Spectral Liveness Filter",
+          "assignee": "rohitravi24",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 5A (Anti-Spoofing and Liveness)\nDirectory: core_engine/anti_spoofing.py\nBranch: issue-12-anti-spoofing\nTimeline: Days 10 to 11\n\nObjectives:\n1. Implement high-frequency roll-off and phase jitter analysis.\n2. Filter replay attacks played back from mobile phone or desktop speakers.\n\nAcceptance Criteria:\nAudio replays from external speakers return AUTH:FAILED:SPOOF_DETECTED.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        },
+        {
+          "title": "Issue 13: DPAPI Hardware Credential Encryption and Secure Storage",
+          "assignee": "ithyaash3090",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 5B (Credential Vault and Security Hardening)\nDirectory: service/CredentialVault.cs\nBranch: issue-13-dpapi-vault\nTimeline: Days 10 to 11\n\nObjectives:\n1. Encrypt Windows user secrets using Windows DPAPI (CryptProtectData).\n2. Isolate cryptographic keys using machine-level local system entropy.\n3. Decrypt payload strictly upon verified biometric match.\n\nAcceptance Criteria:\nUser secrets cannot be recovered in plaintext without biometric authentication approval.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        },
+        {
+          "title": "Issue 14: Multi-Factor Authentication Fallback and Lockout Policy",
+          "assignee": "ithyaash3090",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 5B (Credential Vault and Security Hardening)\nDirectory: credential_provider/VoiceCredentialProvider.cpp\nBranch: issue-14-mfa-lockout\nTimeline: Days 10 to 11\n\nObjectives:\n1. Track consecutive verification failures.\n2. Enforce automatic lockout after 3 failed attempts, switching UI to standard Windows PIN or Password.\n3. Expose sensitivity profile switching (Relaxed 0.70, Balanced 0.78, Strict 0.85).\n\nAcceptance Criteria:\nLockout triggers reliably after 3 failures; prevents brute-force audio attempts.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        }
+      ]
+    },
+    {
+      "batch_id": 7,
+      "days": "Days 12 to 13",
+      "status": "pending",
+      "issues": [
+        {
+          "title": "Issue 15: End-to-End System Integration and Noise Robustness Testing",
+          "assignee": "ithyaash3090",
+          "body": "Assigned to @ithyaash3090 and @rohitravi24.\n\nTimeline: Days 12 to 13\n\nObjectives:\n1. Validate end-to-end pipeline from lock screen tile selection to desktop unlock.\n2. Benchmark performance against ambient background noise and different microphones.\n3. Conduct impostor rejection tests (unauthorized speakers speaking the target phrase).\n\nAcceptance Criteria:\nFalse Acceptance Rate (FAR) under 1 percent; False Rejection Rate (FRR) under 5 percent.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        }
+      ]
+    },
+    {
+      "batch_id": 8,
+      "days": "Day 14",
+      "status": "pending",
+      "issues": [
+        {
+          "title": "Issue 16: Cold Boot Benchmark, Model Downloader, and Deployment Scripts",
+          "assignee": "ithyaash3090",
+          "body": "Assigned to @ithyaash3090 and @rohitravi24.\n\nTimeline: Day 14 (Release)\n\nObjectives:\n1. Ensure background service and ONNX models load in under 1.5 seconds from boot.\n2. Finalize download_models.py to pull quantized weights from remote mirror.\n3. Provide install_service.bat and register_provider.bat installation scripts.\n4. Update documentation with setup instructions and performance figures.\n\nAcceptance Criteria:\nFresh Windows 11 installation completes setup and functions within 10 minutes.\n\nReference: ISSUES.md and COLLABORATOR.md"
+        }
+      ]
+    }
+  ]
+}
