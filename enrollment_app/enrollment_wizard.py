@@ -109,13 +109,13 @@ def cosine_similarity(u: np.ndarray, v: np.ndarray) -> float:
 
 def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[bool, float]:
     """
-    Detect if multiple overlapping voices or background conversational speech is present.
-    Analyzes harmonic peak regularities and spacing in the vocal frequency band (80 Hz - 900 Hz).
-    Filters for voiced harmonic speech frames (using peak-to-average spectral ratio)
-    to prevent unvoiced consonants (s, t, sh, k) from falsely triggering overlap alarms.
-    In a single clean human voice, harmonics are regularly spaced at multiples of F0 (CV < 0.25).
-    When overlapping voices speak simultaneously with different pitches, non-harmonic peaks
-    interleave and produce high frequency spacing variance or clashing peaks.
+    Detect if multiple overlapping voices or competing background speakers are present.
+    Uses harmonic candidate F0 residual fitting in the human vocal frequency band (80 Hz - 900 Hz).
+    In a single clean human voice, every prominent spectral peak p_i is an integer multiple of
+    the speaker's fundamental frequency (p_i ~= k * F0), even across formant troughs where
+    certain harmonics are attenuated.
+    When overlapping voices speak simultaneously with different pitches, non-harmonic spectral
+    peaks clash and cannot be explained by any single fundamental frequency F0.
     """
     audio_flat = np.asarray(audio, dtype=np.float32).flatten()
     if len(audio_flat) < int(sample_rate * 0.4):
@@ -139,11 +139,14 @@ def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[b
     overlap_frames = 0
     voiced_frames = 0
 
+    # Human fundamental pitch candidates: 85 Hz (low male) to 320 Hz (high female)
+    cand_f0s = np.linspace(85.0, 320.0, 236)
+
     for idx in range(n_frames):
         start = idx * hop
         frame = audio_flat[start:start + n_fft] * window
         energy = float(np.mean(frame**2))
-        if energy < 0.002:
+        if energy < 0.0015:
             continue
 
         spectrum = np.abs(np.fft.rfft(frame))
@@ -152,9 +155,8 @@ def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[b
         mean_spec = float(np.mean(band_spec))
 
         # Peak-to-mean prominence filter:
-        # Voiced vowels have strong harmonic resonance peaks (> 3.2x mean).
-        # Unvoiced consonants and background noise are flat (ratio < 3.0), which are skipped.
-        if max_spec / (mean_spec + 1e-9) < 3.2:
+        # Isolates voiced phonemes with clear harmonic resonance
+        if max_spec / (mean_spec + 1e-9) < 2.8:
             continue
 
         peaks = []
@@ -167,17 +169,21 @@ def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[b
             continue
 
         voiced_frames += 1
-        peaks.sort()
-        diffs = np.diff(peaks)
-        cv = float(np.std(diffs) / (np.mean(diffs) + 1e-6))
-        min_diff = float(np.min(diffs))
 
-        # Single natural human voice: harmonics spaced at F0, F0, F0... CV is small
-        # Overlapping voices: interleaved competing pitches produce high CV (> 0.35) or close clashing peaks (< 50 Hz)
-        if cv > 0.35 or min_diff < 50.0:
+        # Calculate minimum harmonic residual fit across all candidate F0 fundamentals
+        best_harmonic_dev = 999.0
+        for f0 in cand_f0s:
+            devs = [abs(p / f0 - round(p / f0)) for p in peaks[:6]]
+            avg_dev = float(np.mean(devs))
+            if avg_dev < best_harmonic_dev:
+                best_harmonic_dev = avg_dev
+
+        # Single human voice harmonics have near-zero deviation (avg_dev < 0.08).
+        # Competing talkers have clashing non-harmonic peaks where avg_dev > 0.11.
+        if best_harmonic_dev > 0.11:
             overlap_frames += 1
 
-    if voiced_frames < 6:
+    if voiced_frames < 5:
         return False, 0.0
 
     score = overlap_frames / voiced_frames
