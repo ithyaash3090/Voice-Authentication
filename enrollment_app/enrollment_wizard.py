@@ -39,9 +39,28 @@ logger = logging.getLogger("EnrollmentWizard")
 # Offline Voice Guidance & Speech Feedback (Windows Native SAPI)
 # ---------------------------------------------------------------------------
 
+_current_tts_process = None
+_tts_lock = threading.Lock()
+
+
+def stop_voice_prompt():
+    """Immediately kill any active speech synthesis audio playback."""
+    global _current_tts_process
+    with _tts_lock:
+        if _current_tts_process is not None:
+            try:
+                _current_tts_process.kill()
+            except Exception:
+                pass
+            _current_tts_process = None
+
+
 def speak_voice_prompt(text: str):
     """Speak voice guidance asynchronously using Windows native SpeechSynthesizer."""
+    stop_voice_prompt()
+
     def _worker():
+        global _current_tts_process
         try:
             clean_text = text.replace("'", "").replace('"', "").replace("`", "")
             cmd = [
@@ -50,9 +69,16 @@ def speak_voice_prompt(text: str):
                 "-Command",
                 f"Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{clean_text}')"
             ]
-            subprocess.run(cmd, capture_output=True, timeout=6)
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            with _tts_lock:
+                _current_tts_process = proc
+            proc.wait(timeout=6)
         except Exception as e:
             logger.debug(f"TTS voice prompt failed: {e}")
+        finally:
+            with _tts_lock:
+                if _current_tts_process is not None and _current_tts_process.poll() is not None:
+                    _current_tts_process = None
 
     threading.Thread(target=_worker, daemon=True).start()
 
@@ -76,8 +102,10 @@ def cosine_similarity(u: np.ndarray, v: np.ndarray) -> float:
 def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[bool, float]:
     """
     Detect if multiple overlapping voices or background conversational speech is present.
-    Analyzes harmonic peak regularities and spacing in the vocal frequency band (80 Hz - 1000 Hz).
-    In a single clean human voice, harmonics are regularly spaced at multiples of F0.
+    Analyzes harmonic peak regularities and spacing in the vocal frequency band (80 Hz - 900 Hz).
+    Filters for voiced harmonic speech frames (using peak-to-average spectral ratio)
+    to prevent unvoiced consonants (s, t, sh, k) from falsely triggering overlap alarms.
+    In a single clean human voice, harmonics are regularly spaced at multiples of F0 (CV < 0.25).
     When overlapping voices speak simultaneously with different pitches, non-harmonic peaks
     interleave and produce high frequency spacing variance or clashing peaks.
     """
@@ -90,14 +118,14 @@ def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[b
         return False, 0.0
 
     n_fft = 2048
-    hop = 320
+    hop = 480  # 30 ms step
     n_frames = (len(audio_flat) - n_fft) // hop
     if n_frames <= 0:
         return False, 0.0
 
     window = np.hanning(n_fft)
     freqs = np.fft.rfftfreq(n_fft, d=1.0 / sample_rate)
-    band_mask = (freqs >= 80.0) & (freqs <= 1000.0)
+    band_mask = (freqs >= 80.0) & (freqs <= 900.0)
     band_freqs = freqs[band_mask]
 
     overlap_frames = 0
@@ -107,19 +135,24 @@ def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[b
         start = idx * hop
         frame = audio_flat[start:start + n_fft] * window
         energy = float(np.mean(frame**2))
-        if energy < 0.001:
+        if energy < 0.002:
             continue
 
         spectrum = np.abs(np.fft.rfft(frame))
         band_spec = spectrum[band_mask]
         max_spec = float(np.max(band_spec))
-        if max_spec < 1e-4:
+        mean_spec = float(np.mean(band_spec))
+
+        # Peak-to-mean prominence filter:
+        # Voiced vowels have strong harmonic resonance peaks (> 3.2x mean).
+        # Unvoiced consonants and background noise are flat (ratio < 3.0), which are skipped.
+        if max_spec / (mean_spec + 1e-9) < 3.2:
             continue
 
         peaks = []
         for p in range(1, len(band_spec) - 1):
             if band_spec[p] > band_spec[p - 1] and band_spec[p] > band_spec[p + 1]:
-                if band_spec[p] > max_spec * 0.15:
+                if band_spec[p] > max_spec * 0.18:
                     peaks.append(float(band_freqs[p]))
 
         if len(peaks) < 3:
@@ -131,16 +164,16 @@ def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[b
         cv = float(np.std(diffs) / (np.mean(diffs) + 1e-6))
         min_diff = float(np.min(diffs))
 
-        # Single natural human voice: harmonics spaced at F0, F0, F0... CV is very small (< 0.20)
-        # Competing voice / overlap: irregular frequency spacing, CV > 0.32 or clashing peaks < 55 Hz
-        if cv > 0.32 or min_diff < 55.0:
+        # Single natural human voice: harmonics spaced at F0, F0, F0... CV is small
+        # Overlapping voices: interleaved competing pitches produce high CV (> 0.35) or close clashing peaks (< 50 Hz)
+        if cv > 0.35 or min_diff < 50.0:
             overlap_frames += 1
 
-    if voiced_frames < 5:
+    if voiced_frames < 6:
         return False, 0.0
 
     score = overlap_frames / voiced_frames
-    is_overlapped = score > 0.30
+    is_overlapped = score > 0.35
     return is_overlapped, float(score)
 
 
@@ -344,7 +377,7 @@ class EnrollmentWizardView(ctk.CTkToplevel):
         self.resizable(False, False)
         self.grab_set()
 
-        self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.72)
+        self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.78)
         self.is_recording = False
         self.audio_buffer = []
 
@@ -468,6 +501,7 @@ class EnrollmentWizardView(ctk.CTkToplevel):
 
     def start_take_recording(self):
         """Record audio for 2.8 seconds on a background thread."""
+        stop_voice_prompt()
         self.is_recording = True
         current_take_num = len(self.engine.takes) + 1
         self.record_button.configure(text=f"Stop Take {current_take_num}", fg_color="firebrick")
@@ -637,7 +671,7 @@ class EnrollmentWizardView(ctk.CTkToplevel):
                     text_color="#2CC985",
                 )
                 self.metrics_label.configure(
-                    text=f"Single Voice: Clean | All 3 Takes Consistent ({avg_sim:.3f} >= 0.720)",
+                    text=f"Single Voice: Clean | All 3 Takes Consistent ({avg_sim:.3f} >= 0.780)",
                     text_color="#2CC985",
                 )
                 self.save_button.configure(state="normal")
