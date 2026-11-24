@@ -63,13 +63,9 @@ def run_verification(profile_path: str = "user_voiceprint.dat", device_index: in
     verifier = SpeakerVerifier()
     capture_engine = AudioCaptureEngine(AudioConfig(sample_rate=16000))
 
-    prompt_msg = f"Ready to authenticate. Please speak your passphrase: {expected_phrase}"
-    print(f"\n{prompt_msg}")
-    speak_sync(prompt_msg)
-
-    # Ensure any remaining audio output has drained before recording
-    stop_voice_prompt()
-    time.sleep(0.3)
+    # Silent visual prompt only - do not speak the passphrase over speakers
+    prompt_msg = "Ready to authenticate."
+    print(f"\n{prompt_msg} Please speak your passphrase clearly into the microphone.")
 
     print("\nRecording for 4 seconds... Speak now!")
     result = capture_engine.record_phrase(max_duration=4.0, device_index=device_index)

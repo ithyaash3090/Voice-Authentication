@@ -44,14 +44,22 @@ _tts_lock = threading.Lock()
 
 
 def stop_voice_prompt():
-    """Immediately kill any active speech synthesis audio playback."""
+    """Immediately kill any active speech synthesis audio playback and its child processes."""
     global _current_tts_process
     with _tts_lock:
         if _current_tts_process is not None:
             try:
-                _current_tts_process.kill()
+                # Use taskkill /F /T to terminate powershell and any child SAPI host processes
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(_current_tts_process.pid)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
             except Exception:
-                pass
+                try:
+                    _current_tts_process.kill()
+                except Exception:
+                    pass
             _current_tts_process = None
 
 
@@ -393,7 +401,16 @@ class EnrollmentWizardView(ctk.CTkToplevel):
             except Exception as e:
                 logger.warning(f"PhraseRecognizer initialization notice: {e}")
 
+        # Protocol handler to kill any active voice prompts when window is closed
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+
         self.create_widgets()
+
+    def on_close(self):
+        """Immediately silence voice feedback and close the wizard modal."""
+        stop_voice_prompt()
+        self.is_recording = False
+        self.destroy()
 
     def create_widgets(self):
         # Header
