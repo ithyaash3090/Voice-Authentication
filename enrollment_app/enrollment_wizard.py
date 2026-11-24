@@ -16,10 +16,16 @@ import json
 import logging
 import os
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
+
+# Ensure repository root is in sys.path
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
 
 import customtkinter as ctk
 import numpy as np
@@ -70,21 +76,30 @@ def cosine_similarity(u: np.ndarray, v: np.ndarray) -> float:
 def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[bool, float]:
     """
     Detect if multiple overlapping voices or background conversational speech is present.
-    Analyzes short-time harmonic dissonance in the human vocal frequency band (80 Hz - 1200 Hz).
-    In a single clean voice, spectral peaks form strict harmonic multiples (F0, 2*F0, 3*F0).
-    When overlapping voices speak, competing non-harmonic spectral peaks clash.
+    Analyzes harmonic peak regularities and spacing in the vocal frequency band (80 Hz - 1000 Hz).
+    In a single clean human voice, harmonics are regularly spaced at multiples of F0.
+    When overlapping voices speak simultaneously with different pitches, non-harmonic peaks
+    interleave and produce high frequency spacing variance or clashing peaks.
     """
     audio_flat = np.asarray(audio, dtype=np.float32).flatten()
     if len(audio_flat) < int(sample_rate * 0.4):
         return False, 0.0
 
-    n_fft = 1024
+    # If audio is very quiet or silent, there is no voice overlap
+    if np.max(np.abs(audio_flat)) < 0.035:
+        return False, 0.0
+
+    n_fft = 2048
     hop = 320
     n_frames = (len(audio_flat) - n_fft) // hop
     if n_frames <= 0:
         return False, 0.0
 
     window = np.hanning(n_fft)
+    freqs = np.fft.rfftfreq(n_fft, d=1.0 / sample_rate)
+    band_mask = (freqs >= 80.0) & (freqs <= 1000.0)
+    band_freqs = freqs[band_mask]
+
     overlap_frames = 0
     voiced_frames = 0
 
@@ -92,34 +107,40 @@ def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[b
         start = idx * hop
         frame = audio_flat[start:start + n_fft] * window
         energy = float(np.mean(frame**2))
-        if energy < 0.0005:
+        if energy < 0.001:
             continue
-        voiced_frames += 1
 
         spectrum = np.abs(np.fft.rfft(frame))
-        freqs = np.fft.rfftfreq(n_fft, d=1.0 / sample_rate)
+        band_spec = spectrum[band_mask]
+        max_spec = float(np.max(band_spec))
+        if max_spec < 1e-4:
+            continue
 
-        mask = (freqs >= 80.0) & (freqs <= 1200.0)
-        band_spec = spectrum[mask]
-        band_freqs = freqs[mask]
-
-        peak_indices = []
+        peaks = []
         for p in range(1, len(band_spec) - 1):
             if band_spec[p] > band_spec[p - 1] and band_spec[p] > band_spec[p + 1]:
-                if band_spec[p] > np.max(band_spec) * 0.25:
-                    peak_indices.append((band_spec[p], band_freqs[p]))
+                if band_spec[p] > max_spec * 0.15:
+                    peaks.append(float(band_freqs[p]))
 
-        peak_indices.sort(key=lambda x: x[0], reverse=True)
-        if len(peak_indices) >= 2:
-            f1, f2 = peak_indices[0][1], peak_indices[1][1]
-            f_min, f_max = min(f1, f2), max(f1, f2)
-            ratio = f_max / max(1.0, f_min)
-            harmonic_diff = abs(ratio - round(ratio))
-            if harmonic_diff > 0.18:
-                overlap_frames += 1
+        if len(peaks) < 3:
+            continue
 
-    score = overlap_frames / max(1, voiced_frames)
-    is_overlapped = score > 0.28
+        voiced_frames += 1
+        peaks.sort()
+        diffs = np.diff(peaks)
+        cv = float(np.std(diffs) / (np.mean(diffs) + 1e-6))
+        min_diff = float(np.min(diffs))
+
+        # Single natural human voice: harmonics spaced at F0, F0, F0... CV is very small (< 0.20)
+        # Competing voice / overlap: irregular frequency spacing, CV > 0.32 or clashing peaks < 55 Hz
+        if cv > 0.32 or min_diff < 55.0:
+            overlap_frames += 1
+
+    if voiced_frames < 5:
+        return False, 0.0
+
+    score = overlap_frames / voiced_frames
+    is_overlapped = score > 0.30
     return is_overlapped, float(score)
 
 
@@ -541,15 +562,16 @@ class EnrollmentWizardView(ctk.CTkToplevel):
         # 2. Exact Passphrase Verification
         # -------------------------------------------------------------
         if self.phrase_recognizer is not None:
-            match_res = self.phrase_recognizer.verify(audio_data, expected_phrase=self.passphrase)
-            if not match_res.is_match:
-                heard_text = match_res.transcription or "unrecognized speech"
+            # Recognize using PhraseRecognizer.recognize API
+            match_res = self.phrase_recognizer.recognize(audio_data, target_phrase=self.passphrase)
+            if not match_res.matched:
+                heard_text = match_res.transcribed_text or "unrecognized speech"
                 self.instruction_label.configure(
                     text=f"Passphrase mismatch (heard '{heard_text}'). Say the exact same phrase for confirmation: '{self.passphrase}'.",
                     text_color="goldenrod",
                 )
                 self.metrics_label.configure(
-                    text=f"ASR Match: Failed (Confidence: {match_res.similarity_score:.2f} < {self.phrase_recognizer.similarity_threshold}).",
+                    text=f"ASR Match: Failed (Confidence: {match_res.confidence:.2f} < {self.phrase_recognizer.min_confidence:.2f}).",
                     text_color="goldenrod",
                 )
                 speak_voice_prompt("Please say the exact same phrase for confirmation.")
@@ -565,13 +587,13 @@ class EnrollmentWizardView(ctk.CTkToplevel):
         if len(self.engine.takes) >= 1:
             first_emb = self.engine.takes[0].embedding
             cross_sim = cosine_similarity(first_emb, take_emb)
-            if cross_sim < 0.72:
+            if cross_sim < 0.78:
                 self.instruction_label.configure(
-                    text=f"Voice mismatch detected between takes (Similarity: {cross_sim:.2f} < 0.72). All takes must be spoken by the same voice.",
+                    text=f"Voice mismatch detected between takes (Similarity: {cross_sim:.2f} < 0.78). All takes must be spoken by the same voice.",
                     text_color="firebrick",
                 )
                 self.metrics_label.configure(
-                    text=f"Speaker Match: Failed ({cross_sim:.2f} < 0.72). Consistent voice required.",
+                    text=f"Speaker Match: Failed ({cross_sim:.2f} < 0.78). Consistent voice required.",
                     text_color="firebrick",
                 )
                 speak_voice_prompt("Voice mismatch detected. All takes must be spoken in the same voice.")

@@ -6,6 +6,12 @@ Desktop GUI Shell, Audio Device Selector, and Health Advisory Guard
 import os
 import sys
 import threading
+
+# Ensure repository root is in sys.path so core_engine modules are directly importable
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
 import numpy as np
 import sounddevice as sd
 import customtkinter as ctk

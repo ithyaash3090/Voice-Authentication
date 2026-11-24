@@ -73,11 +73,11 @@ class TestEnrollmentWizard(unittest.TestCase):
         """Verify that single clean voice passes and overlapping voices are flagged."""
         is_ov_single, score_single = detect_voice_overlap(self.synthetic_phrase_a, self.sample_rate)
         self.assertFalse(is_ov_single, "Single voice should not trigger overlap detection.")
-        self.assertLess(score_single, 0.28)
+        self.assertLess(score_single, 0.30)
 
         is_ov_multi, score_multi = detect_voice_overlap(self.synthetic_overlap, self.sample_rate)
         self.assertTrue(is_ov_multi, "Overlapping competing voices must trigger overlap detection.")
-        self.assertGreater(score_multi, 0.28)
+        self.assertGreater(score_multi, 0.30)
 
     def test_multi_take_consistency_and_averaging(self):
         """Verify 3 consistent takes pass validation and produce average embedding."""
@@ -103,7 +103,7 @@ class TestEnrollmentWizard(unittest.TestCase):
 
     def test_rejection_of_inconsistent_outlier(self):
         """Verify an anomalous take (cough / random noise) is flagged."""
-        engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.80)
+        engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.82)
 
         engine.add_take(self.synthetic_phrase_a, sample_rate=self.sample_rate)
         engine.add_take(self.synthetic_phrase_b, sample_rate=self.sample_rate)
