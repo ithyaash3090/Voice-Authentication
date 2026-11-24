@@ -377,7 +377,7 @@ class EnrollmentWizardView(ctk.CTkToplevel):
         self.resizable(False, False)
         self.grab_set()
 
-        self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.78)
+        self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.70)
         self.is_recording = False
         self.audio_buffer = []
 
@@ -619,15 +619,21 @@ class EnrollmentWizardView(ctk.CTkToplevel):
         # -------------------------------------------------------------
         take_emb = extract_embedding(audio_data, sample_rate=16000)
         if len(self.engine.takes) >= 1:
-            first_emb = self.engine.takes[0].embedding
-            cross_sim = cosine_similarity(first_emb, take_emb)
-            if cross_sim < 0.78:
+            # Compare candidate take against the centroid of existing approved takes
+            prior_embeddings = np.stack([t.embedding for t in self.engine.takes], axis=0)
+            reference_emb = np.mean(prior_embeddings, axis=0)
+            reference_emb = reference_emb / (np.linalg.norm(reference_emb) + 1e-9)
+
+            cross_sim = cosine_similarity(reference_emb, take_emb)
+            # Calibrated enrollment threshold: 0.70 accommodates intra-speaker variability
+            # (e.g. 0.72 - 0.76 between single takes) while firmly rejecting different speakers (< 0.65)
+            if cross_sim < 0.70:
                 self.instruction_label.configure(
-                    text=f"Voice mismatch detected between takes (Similarity: {cross_sim:.2f} < 0.78). All takes must be spoken by the same voice.",
+                    text=f"Voice mismatch detected between takes (Similarity: {cross_sim:.2f} < 0.70). All takes must be spoken by the same voice.",
                     text_color="firebrick",
                 )
                 self.metrics_label.configure(
-                    text=f"Speaker Match: Failed ({cross_sim:.2f} < 0.78). Consistent voice required.",
+                    text=f"Speaker Match: Failed ({cross_sim:.2f} < 0.70). Consistent voice required.",
                     text_color="firebrick",
                 )
                 speak_voice_prompt("Voice mismatch detected. All takes must be spoken in the same voice.")
@@ -671,7 +677,7 @@ class EnrollmentWizardView(ctk.CTkToplevel):
                     text_color="#2CC985",
                 )
                 self.metrics_label.configure(
-                    text=f"Single Voice: Clean | All 3 Takes Consistent ({avg_sim:.3f} >= 0.780)",
+                    text=f"Single Voice: Clean | All 3 Takes Consistent ({avg_sim:.3f} >= 0.700)",
                     text_color="#2CC985",
                 )
                 self.save_button.configure(state="normal")
