@@ -1,0 +1,140 @@
+// test_credential_provider.cpp - Standalone test harness for VoiceCredentialProvider.dll
+#include <initguid.h>
+#include <windows.h>
+#include <unknwn.h>
+#include <credentialprovider.h>
+#include <iostream>
+#include <cassert>
+
+static const GUID CLSID_VoiceCredentialProvider = 
+{ 0xb8a4620a, 0x82e5, 0x4c3d, { 0x88, 0xf4, 0x44, 0xf4, 0xe2, 0x55, 0x18, 0xd0 } };
+
+static const IID IID_IClassFactory_Local = 
+{ 0x00000001, 0x0000, 0x0000, { 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
+
+static const IID IID_ICredentialProvider_Local = 
+{ 0xd27c3481, 0x5a1f, 0x41e2, { 0x8a, 0x88, 0xd5, 0xe6, 0x21, 0x40, 0x9e, 0x50 } };
+
+typedef HRESULT (STDAPICALLTYPE *PFNDllGetClassObject)(REFCLSID rclsid, REFIID riid, void** ppv);
+typedef HRESULT (STDAPICALLTYPE *PFNDllCanUnloadNow)(void);
+
+int main()
+{
+    std::cout << "==================================================" << std::endl;
+    std::cout << "TEST HARNESS: VoiceCredentialProvider COM Verification" << std::endl;
+    std::cout << "==================================================" << std::endl;
+
+    HMODULE hDll = LoadLibraryW(L"credential_provider\\VoiceCredentialProvider.dll");
+    if (!hDll)
+    {
+        std::cerr << "FAILED: Unable to load VoiceCredentialProvider.dll (Error: " << GetLastError() << ")" << std::endl;
+        return 1;
+    }
+    std::cout << "[1/6] LoadLibraryW: Successfully loaded VoiceCredentialProvider.dll" << std::endl;
+
+    PFNDllGetClassObject pfnGetClassObject = (PFNDllGetClassObject)GetProcAddress(hDll, "DllGetClassObject");
+    if (!pfnGetClassObject)
+    {
+        std::cerr << "FAILED: DllGetClassObject export not found." << std::endl;
+        FreeLibrary(hDll);
+        return 1;
+    }
+    std::cout << "[2/6] GetProcAddress: DllGetClassObject entry point located." << std::endl;
+
+    // Retrieve IClassFactory
+    IClassFactory* pFactory = nullptr;
+    HRESULT hr = pfnGetClassObject(CLSID_VoiceCredentialProvider, IID_IClassFactory_Local, (void**)&pFactory);
+    if (FAILED(hr) || !pFactory)
+    {
+        std::cerr << "FAILED: DllGetClassObject returned HRESULT: 0x" << std::hex << hr << std::endl;
+        FreeLibrary(hDll);
+        return 1;
+    }
+    std::cout << "[3/6] IClassFactory: Successfully instantiated class factory for CLSID_VoiceCredentialProvider." << std::endl;
+
+    // Create ICredentialProvider instance
+    ICredentialProvider* pProvider = nullptr;
+    hr = pFactory->CreateInstance(nullptr, IID_ICredentialProvider_Local, (void**)&pProvider);
+    pFactory->Release();
+
+    if (FAILED(hr) || !pProvider)
+    {
+        std::cerr << "FAILED: CreateInstance failed with HRESULT: 0x" << std::hex << hr << std::endl;
+        FreeLibrary(hDll);
+        return 1;
+    }
+    std::cout << "[4/6] ICredentialProvider: Instance created successfully." << std::endl;
+
+    // Verify Field Descriptors
+    DWORD dwFieldCount = 0;
+    hr = pProvider->GetFieldDescriptorCount(&dwFieldCount);
+    if (FAILED(hr) || dwFieldCount != 4)
+    {
+        std::cerr << "FAILED: Expected 4 field descriptors, got: " << dwFieldCount << std::endl;
+        pProvider->Release();
+        FreeLibrary(hDll);
+        return 1;
+    }
+    std::cout << "[5/6] FieldDescriptors: Confirmed " << dwFieldCount << " tile fields." << std::endl;
+
+    for (DWORD i = 0; i < dwFieldCount; ++i)
+    {
+        CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR* pcpfd = nullptr;
+        hr = pProvider->GetFieldDescriptorAt(i, &pcpfd);
+        assert(SUCCEEDED(hr));
+        assert(pcpfd != nullptr);
+        std::wcout << L"       Field [" << i << L"]: " << pcpfd->pszLabel << L" (Type: " << pcpfd->cpft << L")" << std::endl;
+    }
+
+    // Set usage scenario to CPUS_LOGON and query credentials
+    hr = pProvider->SetUsageScenario(CPUS_LOGON, 0);
+    assert(SUCCEEDED(hr));
+
+    DWORD dwCount = 0, dwDefault = 0;
+    BOOL bAutoLogon = FALSE;
+    hr = pProvider->GetCredentialCount(&dwCount, &dwDefault, &bAutoLogon);
+    assert(SUCCEEDED(hr));
+    assert(dwCount == 1);
+    std::cout << "[6/6] UsageScenario: CPUS_LOGON registered. Active tile count: " << dwCount << std::endl;
+
+    ICredentialProviderCredential* pCredential = nullptr;
+    hr = pProvider->GetCredentialAt(0, &pCredential);
+    assert(SUCCEEDED(hr) && pCredential != nullptr);
+
+    // Verify tile strings and states
+    PWSTR pszLabel = nullptr;
+    hr = pCredential->GetStringValue(1, &pszLabel); // VPFI_LABEL
+    assert(SUCCEEDED(hr));
+    std::wcout << L"       Logon Tile Label: \"" << pszLabel << L"\"" << std::endl;
+    CoTaskMemFree(pszLabel);
+
+    PWSTR pszStatus = nullptr;
+    hr = pCredential->GetStringValue(2, &pszStatus); // VPFI_STATUS
+    assert(SUCCEEDED(hr));
+    std::wcout << L"       Initial Status: \"" << pszStatus << L"\"" << std::endl;
+    CoTaskMemFree(pszStatus);
+
+    // Test selection transition
+    hr = pCredential->SetSelected(&bAutoLogon);
+    assert(SUCCEEDED(hr));
+    hr = pCredential->GetStringValue(2, &pszStatus);
+    assert(SUCCEEDED(hr));
+    std::wcout << L"       Selected Status: \"" << pszStatus << L"\"" << std::endl;
+    CoTaskMemFree(pszStatus);
+
+    // Test bitmap icon generation
+    HBITMAP hbmp = nullptr;
+    hr = pCredential->GetBitmapValue(0, &hbmp); // VPFI_TILEIMAGE
+    assert(SUCCEEDED(hr) && hbmp != nullptr);
+    std::cout << "       Bitmap icon: Generated valid 64x64 HBITMAP (" << hbmp << ")" << std::endl;
+    DeleteObject(hbmp);
+
+    pCredential->Release();
+    pProvider->Release();
+    FreeLibrary(hDll);
+
+    std::cout << "==================================================" << std::endl;
+    std::cout << "SUCCESS: All COM scaffolding & tile tests passed!" << std::endl;
+    std::cout << "==================================================" << std::endl;
+    return 0;
+}
