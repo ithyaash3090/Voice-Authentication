@@ -1,7 +1,7 @@
 # Makefile for building VoiceCredentialProvider.dll and test harness
 CXX = g++
-CXXFLAGS = -O2 -Wall -std=c++17 -municode
-LDFLAGS = -shared -lole32 -loleaut32 -lshlwapi -lgdi32 -static-libgcc -static-libstdc++
+CXXFLAGS = -O2 -Wall -std=c++17
+LDFLAGS = -shared -lole32 -loleaut32 -luuid -lshlwapi -lgdi32 -static-libgcc -static-libstdc++
 TEST_LDFLAGS = -lole32 -loleaut32 -luuid -lshlwapi -lgdi32 -static-libgcc -static-libstdc++
 
 DLL_SOURCES = dllmain.cpp VoiceCredentialProvider.cpp VoiceCredential.cpp
