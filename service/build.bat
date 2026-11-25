@@ -19,6 +19,7 @@ echo [INFO] Compiling service\VoiceAuthService.exe...
     /r:System.Core.dll ^
     /r:System.dll ^
     "%~dp0NamedPipeServer.cs" ^
+    "%~dp0AudioSessionCapture.cs" ^
     "%~dp0VoiceAuthService.cs"
 
 if %ERRORLEVEL% equ 0 (

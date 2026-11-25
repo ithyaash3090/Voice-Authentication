@@ -88,7 +88,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Implement command protocol for CMD:START_LISTEN and CMD:CANCEL.
   - Acceptance Criteria: Service starts automatically on boot and accepts client pipe connections within 5 ms.
 
-- [ ] **Issue 07: Session 0 Pre-Logon WASAPI Audio Ingestion**
+- [x] **Issue 07: Session 0 Pre-Logon WASAPI Audio Ingestion**
   - Assignee: @rohitravi24
   - Directory: service/AudioSessionCapture.cs
   - Phase: Phase 2
