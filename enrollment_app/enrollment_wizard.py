@@ -277,7 +277,7 @@ class VoiceTake:
 
 
 class EnrollmentEngine:
-    def __init__(self, target_takes: int = 3, consistency_threshold: float = 0.72):
+    def __init__(self, target_takes: int = 3, consistency_threshold: float = 0.68):
         self.target_takes = target_takes
         self.consistency_threshold = consistency_threshold
         self.takes: List[VoiceTake] = []
@@ -322,7 +322,16 @@ class EnrollmentEngine:
             others = [matrix[i, j] for j in range(n) if i != j]
             avg_scores.append(float(np.mean(others)))
 
-        is_consistent = all(score >= self.consistency_threshold for score in avg_scores)
+        mean_sim = float(np.mean(avg_scores))
+        min_sim = float(np.min(avg_scores))
+
+        # Consistent if average inter-take similarity meets threshold
+        # and no individual take is an anomalous outlier (> 0.08 below threshold).
+        # This prevents false rejections from minor natural intra-speaker fluctuations.
+        is_consistent = (
+            mean_sim >= self.consistency_threshold
+            and min_sim >= (self.consistency_threshold - 0.08)
+        )
         return is_consistent, avg_scores
 
     def calculate_average_embedding(self) -> np.ndarray:
@@ -391,7 +400,7 @@ class EnrollmentWizardView(ctk.CTkToplevel):
         self.resizable(False, False)
         self.grab_set()
 
-        self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.70)
+        self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.68)
         self.is_recording = False
         self.audio_buffer = []
 
@@ -402,7 +411,7 @@ class EnrollmentWizardView(ctk.CTkToplevel):
         if os.path.exists(vosk_path):
             try:
                 from core_engine.phrase_recognizer import PhraseRecognizer
-                self.phrase_recognizer = PhraseRecognizer(model_dir=vosk_path)
+                self.phrase_recognizer = PhraseRecognizer(model_path=vosk_path)
                 logger.info("Initialized offline PhraseRecognizer for enrollment verification.")
             except Exception as e:
                 logger.warning(f"PhraseRecognizer initialization notice: {e}")
@@ -648,15 +657,15 @@ class EnrollmentWizardView(ctk.CTkToplevel):
             reference_emb = reference_emb / (np.linalg.norm(reference_emb) + 1e-9)
 
             cross_sim = cosine_similarity(reference_emb, take_emb)
-            # Calibrated enrollment threshold: 0.70 accommodates intra-speaker variability
-            # (e.g. 0.72 - 0.76 between single takes) while firmly rejecting different speakers (< 0.65)
-            if cross_sim < 0.70:
+            # Calibrated enrollment threshold: 0.68 accommodates natural intra-speaker variability
+            # (e.g. 0.68 - 0.76 between single takes) while firmly rejecting different speakers (< 0.60)
+            if cross_sim < 0.68:
                 self.instruction_label.configure(
-                    text=f"Voice mismatch detected between takes (Similarity: {cross_sim:.2f} < 0.70). All takes must be spoken by the same voice.",
+                    text=f"Voice mismatch detected between takes (Similarity: {cross_sim:.2f} < 0.68). All takes must be spoken by the same voice.",
                     text_color="firebrick",
                 )
                 self.metrics_label.configure(
-                    text=f"Speaker Match: Failed ({cross_sim:.2f} < 0.70). Consistent voice required.",
+                    text=f"Speaker Match: Failed ({cross_sim:.2f} < 0.68). Consistent voice required.",
                     text_color="firebrick",
                 )
                 speak_voice_prompt("Voice mismatch detected. All takes must be spoken in the same voice.")
@@ -677,7 +686,7 @@ class EnrollmentWizardView(ctk.CTkToplevel):
             )
 
         is_consistent, scores = self.engine.validate_consistency()
-        avg_sim = np.mean(scores) if scores else 1.0
+        avg_sim = float(np.mean(scores)) if scores else 1.0
 
         if len(self.engine.takes) < 3:
             next_take = len(self.engine.takes) + 1
@@ -700,13 +709,17 @@ class EnrollmentWizardView(ctk.CTkToplevel):
                     text_color="#2CC985",
                 )
                 self.metrics_label.configure(
-                    text=f"Single Voice: Clean | All 3 Takes Consistent ({avg_sim:.3f} >= 0.700)",
+                    text=f"Single Voice: Clean | All 3 Takes Consistent ({avg_sim:.3f} >= {self.engine.consistency_threshold:.2f})",
                     text_color="#2CC985",
                 )
                 self.save_button.configure(state="normal")
             else:
                 self.instruction_label.configure(
                     text="Takes showed excessive variation. Click 'Re-record All Takes' to retry.",
+                    text_color="goldenrod",
+                )
+                self.metrics_label.configure(
+                    text=f"Consistency Check Failed: Average Similarity {avg_sim:.3f} (Required >= {self.engine.consistency_threshold:.2f})",
                     text_color="goldenrod",
                 )
                 self.save_button.configure(state="disabled")

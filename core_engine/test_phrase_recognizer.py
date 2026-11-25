@@ -97,6 +97,15 @@ class TestPhraseRecognizer(unittest.TestCase):
         self.assertIsInstance(result.latency_ms, float)
         self.assertEqual(result.target_phrase, "open my computer")
 
+    def test_model_dir_parameter_compatibility(self):
+        """Verify model_dir parameter initializes recognizer without error."""
+        import os
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        vosk_path = os.path.join(base_dir, "models", "vosk-model-small-en-us-0.15")
+        if os.path.exists(vosk_path):
+            rec = PhraseRecognizer(model_dir=vosk_path)
+            self.assertIsNotNone(rec.model)
+
     def test_result_to_dict_serialization(self):
         """Verify PassphraseMatchResult serialization."""
         res = PassphraseMatchResult(

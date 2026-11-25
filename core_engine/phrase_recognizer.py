@@ -74,12 +74,18 @@ class PhraseRecognizer:
     DEFAULT_SAMPLE_RATE = 16000
     DEFAULT_CONFIDENCE_THRESHOLD = 0.85
 
-    def __init__(self, model_path: str | None = None, min_confidence: float = DEFAULT_CONFIDENCE_THRESHOLD) -> None:
+    def __init__(
+        self,
+        model_path: str | None = None,
+        min_confidence: float = DEFAULT_CONFIDENCE_THRESHOLD,
+        model_dir: str | None = None,
+    ) -> None:
         if vosk is None:
             raise RuntimeError("Vosk is not installed. Please install with: pip install vosk")
 
+        resolved_path = model_path or model_dir
         self.min_confidence = min_confidence
-        self.model_path = model_path or self._resolve_model_path()
+        self.model_path = resolved_path or self._resolve_model_path()
         self.model = self._load_model(self.model_path)
         logger.info(f"Offline Phrase Recognizer initialized using model: {self.model_path}")
 
