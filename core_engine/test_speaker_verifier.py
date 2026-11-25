@@ -155,6 +155,21 @@ class TestSpeakerVerifier(unittest.TestCase):
         emb = self.verifier.extract_embedding(audio_res)
         self.assertEqual(emb.shape, (192,))
 
+    def test_verify_speaker_accepts_embedding_or_audio(self):
+        """Verify verify_speaker accepts either raw audio or pre-extracted embedding."""
+        audio = generate_synthetic_voice_sample(pitch_f0=150.0, duration=1.0)
+        emb = self.verifier.extract_embedding(audio)
+
+        # Calling with raw audio
+        is_match_audio, score_audio = self.verifier.verify_speaker(audio, emb)
+        self.assertTrue(is_match_audio)
+        self.assertAlmostEqual(score_audio, 1.0, places=4)
+
+        # Calling with pre-extracted embedding directly
+        is_match_emb, score_emb = self.verifier.verify_speaker(emb, emb)
+        self.assertTrue(is_match_emb)
+        self.assertAlmostEqual(score_emb, 1.0, places=4)
+
 
 if __name__ == "__main__":
     unittest.main()

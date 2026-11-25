@@ -605,6 +605,18 @@ class EnrollmentWizardView(ctk.CTkToplevel):
             )
             return
 
+        # Preprocess audio through VAD silence stripping, bandpass filtering, and peak normalization
+        # to ensure enrolled voiceprints match the live verification capture pipeline
+        try:
+            from core_engine.audio_capture import AudioCaptureEngine, AudioPreprocessor
+            capture_pipe = AudioCaptureEngine()
+            pcm_bytes = AudioPreprocessor.float32_to_pcm16(audio_data)
+            processed = capture_pipe.process_raw_pcm(pcm_bytes)
+            if len(processed.float_data) > 0 and processed.speech_detected:
+                audio_data = processed.float_data
+        except Exception as e:
+            logger.debug(f"Audio preprocessing pipeline notice: {e}")
+
         # -------------------------------------------------------------
         # 1. Single Voice & Voice Overlap Detection
         # -------------------------------------------------------------

@@ -248,7 +248,12 @@ class SpeakerVerifier:
         else:
             ref_emb = reference
 
-        live_emb = self.extract_embedding(audio)
+        # Accept either raw audio or pre-extracted 192-dim embedding
+        if isinstance(audio, np.ndarray) and audio.ndim == 1 and len(audio) == self.EMBEDDING_DIM:
+            live_emb = audio
+        else:
+            live_emb = self.extract_embedding(audio)
+
         score = self.compute_similarity(live_emb, ref_emb)
         is_match = score >= target_threshold
 

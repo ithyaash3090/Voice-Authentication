@@ -101,8 +101,7 @@ def run_verification(profile_path: str = "user_voiceprint.dat", device_index: in
 
     # Check 3: Voice identity verification
     print("\n[Check 3/3] Checking speaker voice biometric identity...")
-    live_embedding = verifier.extract_embedding(result.float_data, sample_rate=16000)
-    is_verified, score = verifier.verify_speaker(live_embedding, target_embedding, threshold=threshold)
+    is_verified, score = verifier.verify_speaker(result, target_embedding, threshold=threshold)
     print(f"  Similarity score: {score:.4f} (Threshold: {threshold:.4f})")
 
     if is_verified:
