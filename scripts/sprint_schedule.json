@@ -1,5 +1,5 @@
 {
-  "current_batch_index": 2,
+  "current_batch_index": 3,
   "batches": [
     {
       "batch_id": 1,
@@ -43,7 +43,7 @@
     {
       "batch_id": 3,
       "days": "Days 5 to 6",
-      "status": "pending",
+      "status": "published",
       "issues": [
         {
           "title": "Issue 06: Windows Background Service Daemon and Named Pipe Server",
@@ -60,6 +60,11 @@
           "assignee": "ithyaash3090",
           "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 3 (Windows Credential Provider)\nDirectory: credential_provider/\nBranch: issue-08-credential-provider-com\nTimeline: Days 5 to 6\n\nObjectives:\n1. Implement Win32 COM interfaces ICredentialProvider and ICredentialProviderCredential2.\n2. Register DLL under CLSID in Windows Registry.\n3. Construct custom logon tile with microphone icon and dynamic feedback text.\n\nAcceptance Criteria:\nCustom Voice Recognition tile renders on Windows 11 lock screen and responds to selection.\n\nReference: ISSUES.md and COLLABORATOR.md"
         }
+      ],
+      "published_urls": [
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/29",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/30",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/31"
       ]
     },
     {
