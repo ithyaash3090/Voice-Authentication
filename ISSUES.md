@@ -78,7 +78,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Days 5 and 6
-- [ ] **Issue 06: Windows Background Service Daemon and Named Pipe Server**
+- [x] **Issue 06: Windows Background Service Daemon and Named Pipe Server**
   - Assignee: @rohitravi24
   - Directory: service/VoiceAuthService.cs
   - Phase: Phase 2

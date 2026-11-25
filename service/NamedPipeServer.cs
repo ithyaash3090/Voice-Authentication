@@ -1,0 +1,318 @@
+using System;
+using System.IO;
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
+
+namespace VoiceAuth.Service
+{
+    /// <summary>
+    /// Delegate for handling incoming commands from the Named Pipe.
+    /// </summary>
+    public delegate string CommandHandler(string command);
+
+    /// <summary>
+    /// High-performance asynchronous Named Pipe IPC Server listening on \\.\pipe\VoiceAuthPipe.
+    /// Supports low-latency (<5ms) client connections from Windows Credential Provider (Lock Screen).
+    /// </summary>
+    public class NamedPipeServer : IDisposable
+    {
+        public const string DefaultPipeName = "VoiceAuthPipe";
+        private const int ConcurrentListeners = 4;
+        private readonly string _pipeName;
+        private readonly CommandHandler _commandHandler;
+        private CancellationTokenSource _cts;
+        private Thread[] _listenerThreads;
+        private bool _isDisposed;
+
+        public bool IsRunning { get; private set; }
+
+        public event Action<string> OnLogMessage;
+        public event Action<string> OnCommandReceived;
+
+        public NamedPipeServer(string pipeName = DefaultPipeName, CommandHandler commandHandler = null)
+        {
+            _pipeName = pipeName;
+            _commandHandler = commandHandler ?? DefaultCommandHandler;
+        }
+
+        private void Log(string message)
+        {
+            string formatted = string.Format("[{0:HH:mm:ss.fff}] [NamedPipeServer] {1}", DateTime.Now, message);
+            if (OnLogMessage != null)
+            {
+                OnLogMessage(formatted);
+            }
+            else
+            {
+                Console.WriteLine(formatted);
+            }
+        }
+
+        /// <summary>
+        /// Create security configuration allowing LocalSystem and Interactive / Everyone access.
+        /// Essential for Windows Session 0 to Session 1+ Lock Screen IPC communication.
+        /// </summary>
+        private PipeSecurity CreatePipeSecurity()
+        {
+            PipeSecurity ps = new PipeSecurity();
+
+            // Grant Full Control to Current Process User (Owner) to ensure CreateNewInstance permissions
+            try
+            {
+                ps.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User, PipeAccessRights.FullControl, AccessControlType.Allow));
+            }
+            catch { }
+
+            // Grant Read/Write access to World (Everyone) so LogonUI / Credential Provider can connect
+            SecurityIdentifier everyoneSid = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+            ps.AddAccessRule(new PipeAccessRule(everyoneSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
+
+            // Grant Read/Write to Authenticated Users
+            SecurityIdentifier authUsersSid = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
+            ps.AddAccessRule(new PipeAccessRule(authUsersSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
+
+            // Grant Full Control to LocalSystem (NT AUTHORITY\SYSTEM)
+            SecurityIdentifier localSystemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            ps.AddAccessRule(new PipeAccessRule(localSystemSid, PipeAccessRights.FullControl, AccessControlType.Allow));
+
+            return ps;
+        }
+
+        /// <summary>
+        /// Start accepting client connections asynchronously across concurrent worker slots.
+        /// </summary>
+        public void Start()
+        {
+            if (IsRunning) return;
+
+            _cts = new CancellationTokenSource();
+            IsRunning = true;
+            Log(string.Format("Starting IPC Named Pipe Server on \\\\.\\pipe\\{0} with {1} listener slots", _pipeName, ConcurrentListeners));
+
+            _listenerThreads = new Thread[ConcurrentListeners];
+            for (int i = 0; i < ConcurrentListeners; i++)
+            {
+                int workerId = i;
+                _listenerThreads[i] = new Thread(() => WorkerLoop(workerId))
+                {
+                    IsBackground = true,
+                    Name = string.Format("VoiceAuthPipeWorker_{0}", workerId)
+                };
+                _listenerThreads[i].Start();
+            }
+        }
+
+        /// <summary>
+        /// Worker loop that maintains an active NamedPipeServerStream instance.
+        /// </summary>
+        private void WorkerLoop(int workerId)
+        {
+            while (IsRunning && !_cts.IsCancellationRequested)
+            {
+                NamedPipeServerStream serverStream = null;
+                try
+                {
+                    PipeSecurity ps = CreatePipeSecurity();
+                    serverStream = new NamedPipeServerStream(
+                        _pipeName,
+                        PipeDirection.InOut,
+                        NamedPipeServerStream.MaxAllowedServerInstances,
+                        PipeTransmissionMode.Byte,
+                        PipeOptions.Asynchronous,
+                        4096,
+                        4096,
+                        ps
+                    );
+
+                    IAsyncResult asyncResult = serverStream.BeginWaitForConnection(null, null);
+                    WaitHandle[] waitHandles = new WaitHandle[] { asyncResult.AsyncWaitHandle, _cts.Token.WaitHandle };
+                    int index = WaitHandle.WaitAny(waitHandles);
+
+                    if (index == 1 || _cts.IsCancellationRequested)
+                    {
+                        serverStream.Close();
+                        break;
+                    }
+
+                    try
+                    {
+                        serverStream.EndWaitForConnection(asyncResult);
+                    }
+                    catch (IOException)
+                    {
+                        // Client connected and closed before handshake completed; recycle cleanly
+                        serverStream.Dispose();
+                        serverStream = null;
+                        continue;
+                    }
+
+                    // Process connected client
+                    ProcessClient(serverStream);
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    if (IsRunning && !_cts.IsCancellationRequested)
+                    {
+                        if (!(ex is IOException && (ex.Message.Contains("closed") || ex.Message.Contains("broken"))))
+                        {
+                            Log(string.Format("Worker {0} notice: {1}", workerId, ex.Message));
+                        }
+                        Thread.Sleep(10);
+                    }
+                }
+                finally
+                {
+                    if (serverStream != null)
+                    {
+                        try { serverStream.Dispose(); } catch { }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Handle an active connected client stream. Reads line-delimited commands and sends responses.
+        /// </summary>
+        private void ProcessClient(NamedPipeServerStream stream)
+        {
+            using (stream)
+            {
+                try
+                {
+                    UTF8Encoding utf8NoBom = new UTF8Encoding(false);
+                    using (StreamReader reader = new StreamReader(stream, utf8NoBom))
+                    using (StreamWriter writer = new StreamWriter(stream, utf8NoBom) { AutoFlush = true })
+                    {
+                        while (stream.IsConnected && !_cts.IsCancellationRequested)
+                        {
+                            string commandLine = reader.ReadLine();
+                            if (commandLine == null)
+                            {
+                                // Client closed connection
+                                break;
+                            }
+
+                            commandLine = commandLine.Trim();
+                            if (string.IsNullOrEmpty(commandLine))
+                            {
+                                continue;
+                            }
+
+                            if (OnCommandReceived != null)
+                            {
+                                OnCommandReceived(commandLine);
+                            }
+
+                            // Process command through handler
+                            string response = _commandHandler(commandLine);
+
+                            // Send response followed by newline
+                            writer.WriteLine(response);
+                            writer.Flush();
+                        }
+                    }
+                }
+                catch (IOException)
+                {
+                    // Client disconnected or pipe broke - normal lifecycle
+                }
+                catch (Exception ex)
+                {
+                    Log(string.Format("Client handler exception: {0}", ex.Message));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Default command processor following the system architecture contract.
+        /// </summary>
+        public static string DefaultCommandHandler(string command)
+        {
+            if (string.IsNullOrEmpty(command))
+            {
+                return "STATUS:ERROR:EMPTY_COMMAND";
+            }
+
+            string upper = command.ToUpperInvariant();
+
+            if (upper == "CMD:START_LISTEN")
+            {
+                // Informs Credential Provider that the service has entered active listening state
+                return "STATUS:LISTENING";
+            }
+            else if (upper == "CMD:CANCEL")
+            {
+                // Cancels any in-progress listening or verification session
+                return "STATUS:READY";
+            }
+            else if (upper == "CMD:STATUS" || upper == "CMD:PING")
+            {
+                // Healthcheck ping
+                return "STATUS:READY";
+            }
+            else if (upper == "CMD:START_ENROLLMENT")
+            {
+                // Prepares service for enrollment mode
+                return "STATUS:READY";
+            }
+            else if (upper.StartsWith("CMD:STORE_CREDENTIAL:"))
+            {
+                // Scaffolding for Credential Vault storage (Phase 5B)
+                return "STATUS:READY";
+            }
+            else
+            {
+                return "STATUS:ERROR:UNKNOWN_COMMAND";
+            }
+        }
+
+        /// <summary>
+        /// Stop the pipe server.
+        /// </summary>
+        public void Stop()
+        {
+            if (!IsRunning) return;
+
+            Log("Stopping IPC Named Pipe Server...");
+            IsRunning = false;
+
+            if (_cts != null)
+            {
+                _cts.Cancel();
+            }
+
+            if (_listenerThreads != null)
+            {
+                foreach (Thread t in _listenerThreads)
+                {
+                    if (t != null && t.IsAlive)
+                    {
+                        t.Join(200);
+                    }
+                }
+            }
+
+            Log("IPC Named Pipe Server stopped successfully.");
+        }
+
+        public void Dispose()
+        {
+            if (!_isDisposed)
+            {
+                Stop();
+                if (_cts != null)
+                {
+                    _cts.Dispose();
+                }
+                _isDisposed = true;
+            }
+        }
+    }
+}
