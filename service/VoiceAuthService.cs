@@ -22,6 +22,7 @@ namespace VoiceAuth.Service
         public const string ServiceDescription = "Provides pre-logon biometric voice authentication and lock screen unlock integration.";
 
         private NamedPipeServer _pipeServer;
+        private AudioSessionCapture _audioCapture;
         private ManualResetEvent _shutdownEvent;
 
         public VoiceAuthService()
@@ -41,13 +42,18 @@ namespace VoiceAuth.Service
             {
                 _shutdownEvent = new ManualResetEvent(false);
 
+                // Initialize Pre-Logon WASAPI Audio Ingestion
+                _audioCapture = new AudioSessionCapture();
+                _audioCapture.OnLogMessage += Log;
+                _audioCapture.SelectCaptureDevice();
+
                 // Initialize Named Pipe IPC Server
                 _pipeServer = new NamedPipeServer(NamedPipeServer.DefaultPipeName, ProcessCommand);
                 _pipeServer.OnLogMessage += Log;
                 _pipeServer.OnCommandReceived += OnPipeCommand;
                 _pipeServer.Start();
 
-                Log("VoiceAuthService started successfully. Named Pipe server is active.");
+                Log("VoiceAuthService started successfully. Named Pipe server and WASAPI capture ready.");
             }
             catch (Exception ex)
             {
@@ -59,6 +65,13 @@ namespace VoiceAuth.Service
         protected override void OnStop()
         {
             Log("VoiceAuthService stopping...");
+
+            if (_audioCapture != null)
+            {
+                _audioCapture.Stop();
+                _audioCapture.Dispose();
+                _audioCapture = null;
+            }
 
             if (_pipeServer != null)
             {
@@ -83,6 +96,26 @@ namespace VoiceAuth.Service
         private string ProcessCommand(string command)
         {
             Log(string.Format("Received IPC command: {0}", command));
+            if (string.IsNullOrEmpty(command)) return "STATUS:ERROR:EMPTY_COMMAND";
+
+            string upper = command.Trim().ToUpperInvariant();
+            if (upper == "CMD:START_LISTEN")
+            {
+                if (_audioCapture != null && !_audioCapture.IsCapturing)
+                {
+                    _audioCapture.Start();
+                }
+                return "STATUS:LISTENING";
+            }
+            else if (upper == "CMD:CANCEL")
+            {
+                if (_audioCapture != null && _audioCapture.IsCapturing)
+                {
+                    _audioCapture.Stop();
+                }
+                return "STATUS:READY";
+            }
+
             return NamedPipeServer.DefaultCommandHandler(command);
         }
 
@@ -264,6 +297,17 @@ namespace VoiceAuth.Service
                 string arg = args[0].ToLowerInvariant();
                 if (arg == "--test" || arg == "-t" || arg == "--benchmark")
                 {
+                    int pipeRes = RunSelfTest();
+                    Console.WriteLine();
+                    int wasapiRes = AudioSessionCapture.RunSelfTest();
+                    return (pipeRes == 0 && wasapiRes == 0) ? 0 : 1;
+                }
+                else if (arg == "--test-wasapi")
+                {
+                    return AudioSessionCapture.RunSelfTest();
+                }
+                else if (arg == "--test-pipe")
+                {
                     return RunSelfTest();
                 }
                 else if (arg == "--console" || arg == "-c")
@@ -273,10 +317,11 @@ namespace VoiceAuth.Service
                 }
                 else if (arg == "--help" || arg == "-h")
                 {
-                    Console.WriteLine("Usage: VoiceAuthService.exe [--console | --test | --help]");
-                    Console.WriteLine("  --console   Run interactively in the terminal");
-                    Console.WriteLine("  --test      Run automated self-tests and latency benchmark");
-                    Console.WriteLine("  (no args)  Run as a background Windows Service");
+                    Console.WriteLine("Usage: VoiceAuthService.exe [--console | --test | --test-wasapi | --help]");
+                    Console.WriteLine("  --console       Run interactively in the terminal");
+                    Console.WriteLine("  --test          Run automated self-tests and benchmarks (IPC + WASAPI)");
+                    Console.WriteLine("  --test-wasapi   Run pre-logon WASAPI audio ingestion self-test");
+                    Console.WriteLine("  (no args)      Run as a background Windows Service");
                     return 0;
                 }
             }

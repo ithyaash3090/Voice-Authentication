@@ -30,6 +30,7 @@ class TestNamedPipeServer(unittest.TestCase):
             "/r:System.Core.dll",
             "/r:System.dll",
             os.path.join(service_dir, "NamedPipeServer.cs"),
+            os.path.join(service_dir, "AudioSessionCapture.cs"),
             os.path.join(service_dir, "VoiceAuthService.cs"),
         ]
         res = subprocess.run(cmd, capture_output=True, text=True)
