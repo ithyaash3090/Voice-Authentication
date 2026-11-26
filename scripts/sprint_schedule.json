@@ -1,5 +1,5 @@
 {
-  "current_batch_index": 5,
+  "current_batch_index": 4,
   "batches": [
     {
       "batch_id": 1,
@@ -85,7 +85,7 @@
     {
       "batch_id": 5,
       "days": "Days 8 to 9",
-      "status": "published",
+      "status": "pending",
       "issues": [
         {
           "title": "Issue 10: Named Pipe Client and Credential Provider IPC Integration",
@@ -98,10 +98,7 @@
           "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 3 (Windows Credential Provider)\nDirectory: credential_provider/VoiceCredential.cpp\nBranch: issue-11-lsa-logon-submission\nTimeline: Days 8 to 9\n\nObjectives:\n1. Construct MSV1_0_INTERACTIVE_LOGON authentication package.\n2. Submit serialized credentials to Local Security Authority (LSA).\n3. Handle KERB_INTERACTIVE_UNLOCK_LOGON for workstation unlock.\n\nAcceptance Criteria:\nSuccessful biometric match triggers LSA to unlock the desktop session.\n\nReference: ISSUES.md and COLLABORATOR.md"
         }
       ],
-      "published_urls": [
-        "https://github.com/ithyaash3090/Voice-Authentication/issues/36",
-        "https://github.com/ithyaash3090/Voice-Authentication/issues/37"
-      ]
+      "published_urls": []
     },
     {
       "batch_id": 6,
