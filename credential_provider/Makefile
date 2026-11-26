@@ -23,6 +23,6 @@ test: $(TEST_TARGET) $(DLL_TARGET)
 	./$(TEST_TARGET)
 
 clean:
-	rm -f $(DLL_TARGET) $(TEST_TARGET)
+	-cmd /c del /f /q $(DLL_TARGET) $(TEST_TARGET) 2>nul
 
 .PHONY: all test clean
