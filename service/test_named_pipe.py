@@ -70,6 +70,7 @@ class TestNamedPipeServer(unittest.TestCase):
         latencies_ms = []
 
         for _ in range(10):
+            time.sleep(0.02)  # Allow server thread to cycle Disconnect/WaitForConnection
             t0 = time.perf_counter()
             with open(pipe_path, "r+b", buffering=0) as pipe:
                 t1 = time.perf_counter()

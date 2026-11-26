@@ -24,7 +24,11 @@ int main()
     std::cout << "TEST HARNESS: VoiceCredentialProvider COM Verification" << std::endl;
     std::cout << "==================================================" << std::endl;
 
-    HMODULE hDll = LoadLibraryW(L"credential_provider\\VoiceCredentialProvider.dll");
+    HMODULE hDll = LoadLibraryW(L"VoiceCredentialProvider.dll");
+    if (!hDll)
+    {
+        hDll = LoadLibraryW(L"credential_provider\\VoiceCredentialProvider.dll");
+    }
     if (!hDll)
     {
         std::cerr << "FAILED: Unable to load VoiceCredentialProvider.dll (Error: " << GetLastError() << ")" << std::endl;

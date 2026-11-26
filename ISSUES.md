@@ -97,7 +97,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Handle device disconnects and fallback endpoints.
   - Acceptance Criteria: Clean PCM stream captured in Session 0 environment without active user desktop.
 
-- [ ] **Issue 08: Windows Credential Provider COM Scaffolding and Tile Interface**
+- [x] **Issue 08: Windows Credential Provider COM Scaffolding and Tile Interface**
   - Assignee: @ithyaash3090
   - Directory: credential_provider/
   - Phase: Phase 3
@@ -110,7 +110,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Day 7
-- [ ] **Issue 09: Milestone 1 Verification and Standalone Component Check**
+- [x] **Issue 09: Milestone 1 Verification and Standalone Component Check**
   - Assignees: @ithyaash3090 and @rohitravi24
   - Objectives:
     - Verify AI engine inference runs standalone within resource budget.
