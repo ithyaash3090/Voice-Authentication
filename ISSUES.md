@@ -123,7 +123,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ## Week 2: Integration, Security Hardening, and Field Testing (Days 8 to 14)
 
 ### Days 8 and 9
-- [ ] **Issue 10: Named Pipe Client and Credential Provider IPC Integration**
+- [x] **Issue 10: Named Pipe Client and Credential Provider IPC Integration**
   - Assignee: @ithyaash3090
   - Directory: credential_provider/NamedPipeClient.cpp
   - Phase: Phase 3
@@ -134,7 +134,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Update lock screen status label smoothly during authentication steps.
   - Acceptance Criteria: Tile state updates dynamically based on pipe events from the background service.
 
-- [ ] **Issue 11: LSA Authentication Package and MSV1_0 Logon Submission**
+- [x] **Issue 11: LSA Authentication Package and MSV1_0 Logon Submission**
   - Assignee: @ithyaash3090
   - Directory: credential_provider/VoiceCredential.cpp
   - Phase: Phase 3

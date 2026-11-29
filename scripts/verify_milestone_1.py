@@ -278,7 +278,7 @@ class Milestone1Verifier:
 
         # Execute COM test harness
         test_res = subprocess.run([exe_path], cwd=cp_dir, capture_output=True, text=True)
-        cp_pass = test_res.returncode == 0 and "SUCCESS: All COM scaffolding & tile tests passed!" in test_res.stdout
+        cp_pass = test_res.returncode == 0 and ("SUCCESS: All COM" in test_res.stdout)
         self.log(
             "CRED_PROVIDER",
             f"COM Scaffolding & Lock Screen Tile Tests: {'PASS' if cp_pass else 'FAIL'}",

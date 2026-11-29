@@ -2,8 +2,9 @@
 #pragma once
 
 #include "common.h"
+#include "NamedPipeClient.h"
 
-class VoiceCredential : public ICredentialProviderCredential2
+class VoiceCredential : public ICredentialProviderCredential2, public INamedPipeCallback
 {
 public:
     // IUnknown
@@ -33,12 +34,24 @@ public:
     // ICredentialProviderCredential2
     IFACEMETHODIMP GetUserSid(PWSTR* ppszSid);
 
+    // INamedPipeCallback
+    virtual void OnStatusChanged(PCWSTR pszStatus) override;
+    virtual void OnAuthSuccess(PCWSTR pszUsername, PCWSTR pszSecret) override;
+    virtual void OnAuthFailed(PCWSTR pszReason) override;
+
     VoiceCredential();
     HRESULT Initialize(DWORD cpus);
     void SetStatusText(PCWSTR pszStatus);
 
+    // Testing and injection helpers
+    void SimulateAuthSuccess(PCWSTR pszUsername, PCWSTR pszPassword);
+    HRESULT PackageLogonData(PCWSTR pszDomain, PCWSTR pszUsername, PCWSTR pszPassword, CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION* pcpcs);
+
 private:
     virtual ~VoiceCredential();
+
+    void LoadEnrolledIdentity();
+    static ULONG LookupMsv10PackageId();
 
     LONG _cRef;
     DWORD _cpus;
@@ -47,4 +60,11 @@ private:
     WCHAR _szLabel[64];
     WCHAR _szSubmit[32];
     BOOL _bSelected;
+
+    // Biometric authentication state & LSA credentials
+    NamedPipeClient _pipeClient;
+    WCHAR _szUsername[128];
+    WCHAR _szDomain[128];
+    WCHAR _szPassword[128];
+    BOOL _bAuthenticated;
 };
