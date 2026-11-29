@@ -29,6 +29,8 @@ class TestNamedPipeServer(unittest.TestCase):
             "/r:System.Configuration.Install.dll",
             "/r:System.Core.dll",
             "/r:System.dll",
+            "/r:System.Security.dll",
+            os.path.join(service_dir, "CredentialVault.cs"),
             os.path.join(service_dir, "NamedPipeServer.cs"),
             os.path.join(service_dir, "AudioSessionCapture.cs"),
             os.path.join(service_dir, "VoiceAuthService.cs"),

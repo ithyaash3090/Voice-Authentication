@@ -6,6 +6,7 @@
 #include <ntsecapi.h>
 #include <iostream>
 #include <cassert>
+#include <cmath>
 #include "VoiceCredential.h"
 
 static const IID IID_IClassFactory_Local = 
@@ -178,7 +179,7 @@ int main()
     // -------------------------------------------------------------
     // Issue 11: ReportResult Lifecycle Testing
     // -------------------------------------------------------------
-    std::cout << "[8/8] ReportResult: Testing LogonUI status lifecycle reporting..." << std::endl;
+    std::cout << "[8/10] ReportResult: Testing LogonUI status lifecycle reporting..." << std::endl;
     {
         // 1. Success transition (STATUS_SUCCESS = 0)
         hr = pCredential->ReportResult(0, 0, nullptr, nullptr);
@@ -198,12 +199,94 @@ int main()
     }
     std::cout << "       ReportResult lifecycle test PASSED." << std::endl;
 
+    // -------------------------------------------------------------
+    // Issue 14: Multi-Factor Authentication Fallback and Lockout Policy
+    // -------------------------------------------------------------
+    std::cout << "[9/10] Issue 14: Testing MFA Lockout Policy after 3 consecutive failures..." << std::endl;
+    {
+        VoiceCredential* pVoiceCred = static_cast<VoiceCredential*>(pCredential);
+        pVoiceCred->ResetLockout();
+        assert(!pVoiceCred->IsLockedOut());
+        assert(pVoiceCred->GetFailureCount() == 0);
+
+        // Attempt 1: failure
+        pVoiceCred->SimulateAuthFailure(L"SPEAKER_MISMATCH");
+        assert(!pVoiceCred->IsLockedOut());
+        assert(pVoiceCred->GetFailureCount() == 1);
+
+        // Attempt 2: failure
+        pVoiceCred->SimulateAuthFailure(L"SPEAKER_MISMATCH");
+        assert(!pVoiceCred->IsLockedOut());
+        assert(pVoiceCred->GetFailureCount() == 2);
+
+        // Attempt 3: triggers lockout
+        pVoiceCred->SimulateAuthFailure(L"SPEAKER_MISMATCH");
+        assert(pVoiceCred->IsLockedOut());
+        assert(pVoiceCred->GetFailureCount() == 3);
+
+        // Verify status text indicates lockout
+        hr = pCredential->GetStringValue(2, &pszStatus);
+        assert(SUCCEEDED(hr));
+        assert(wcsstr(pszStatus, L"Voice lockout") != nullptr);
+        CoTaskMemFree(pszStatus);
+
+        // Verify submit button is hidden in UI
+        CREDENTIAL_PROVIDER_FIELD_STATE cpfs;
+        CREDENTIAL_PROVIDER_FIELD_INTERACTIVE_STATE cpfis;
+        hr = pCredential->GetFieldState(VPFI_SUBMIT, &cpfs, &cpfis);
+        assert(SUCCEEDED(hr));
+        assert(cpfs == CPFS_HIDDEN);
+        assert(cpfis == CPFIS_NONE);
+
+        // Verify biometric unlock is rejected during lockout
+        pVoiceCred->SimulateAuthSuccess(L"Ithyaash", L"SecretKey123");
+        CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE cpgsrLock;
+        CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION cpcsLock;
+        hr = pCredential->GetSerialization(&cpgsrLock, &cpcsLock, nullptr, nullptr);
+        assert(SUCCEEDED(hr));
+        assert(cpgsrLock == CPGSR_NO_CREDENTIAL_FINISHED);
+
+        // Test ResetLockout unlocks UI and restores button
+        pVoiceCred->ResetLockout();
+        assert(!pVoiceCred->IsLockedOut());
+        assert(pVoiceCred->GetFailureCount() == 0);
+
+        hr = pCredential->GetFieldState(VPFI_SUBMIT, &cpfs, &cpfis);
+        assert(SUCCEEDED(hr));
+        assert(cpfs == CPFS_DISPLAY_IN_SELECTED_TILE);
+    }
+    std::cout << "       MFA Lockout Policy test PASSED." << std::endl;
+
+    // -------------------------------------------------------------
+    // Issue 14: Sensitivity Profile Switching Testing
+    // -------------------------------------------------------------
+    std::cout << "[10/10] Issue 14: Testing Sensitivity Profile Switching..." << std::endl;
+    {
+        VoiceCredential* pVoiceCred = static_cast<VoiceCredential*>(pCredential);
+
+        // 1. Relaxed Profile (0.70 threshold)
+        pVoiceCred->SetSensitivityProfile(PROFILE_RELAXED);
+        assert(pVoiceCred->GetSensitivityProfile() == PROFILE_RELAXED);
+        assert(fabs(pVoiceCred->GetSensitivityThreshold() - 0.70f) < 0.001f);
+
+        // 2. Strict Profile (0.85 threshold)
+        pVoiceCred->SetSensitivityProfile(PROFILE_STRICT);
+        assert(pVoiceCred->GetSensitivityProfile() == PROFILE_STRICT);
+        assert(fabs(pVoiceCred->GetSensitivityThreshold() - 0.85f) < 0.001f);
+
+        // 3. Balanced Profile (0.78 threshold - default)
+        pVoiceCred->SetSensitivityProfile(PROFILE_BALANCED);
+        assert(pVoiceCred->GetSensitivityProfile() == PROFILE_BALANCED);
+        assert(fabs(pVoiceCred->GetSensitivityThreshold() - 0.78f) < 0.001f);
+    }
+    std::cout << "       Sensitivity Profile test PASSED." << std::endl;
+
     pCredential->Release();
     pProvider->Release();
     FreeLibrary(hDll);
 
     std::cout << "==================================================" << std::endl;
-    std::cout << "SUCCESS: All COM, IPC, and LSA Logon tests passed!" << std::endl;
+    std::cout << "SUCCESS: All COM, IPC, LSA, and Lockout tests passed!" << std::endl;
     std::cout << "==================================================" << std::endl;
     return 0;
 }

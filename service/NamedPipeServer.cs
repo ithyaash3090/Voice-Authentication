@@ -264,8 +264,42 @@ namespace VoiceAuth.Service
             }
             else if (upper.StartsWith("CMD:STORE_CREDENTIAL:"))
             {
-                // Scaffolding for Credential Vault storage (Phase 5B)
-                return "STATUS:READY";
+                // Format: CMD:STORE_CREDENTIAL:<USERNAME>:<BASE64_PASSWORD> or <USERNAME>:<DOMAIN>:<BASE64_PASSWORD>
+                try
+                {
+                    string rest = command.Substring("CMD:STORE_CREDENTIAL:".Length);
+                    string[] parts = rest.Split(':');
+                    if (parts.Length >= 2)
+                    {
+                        string user = parts[0];
+                        string domain = parts.Length >= 3 ? parts[1] : string.Empty;
+                        string b64Pass = parts.Length >= 3 ? parts[2] : parts[1];
+                        byte[] passBytes = Convert.FromBase64String(b64Pass);
+                        string plainPass = Encoding.UTF8.GetString(passBytes);
+                        Array.Clear(passBytes, 0, passBytes.Length);
+
+                        CredentialVault.StoreCredential(user, plainPass, domain);
+                        return "STATUS:VAULT_STORED";
+                    }
+                    return "STATUS:ERROR:INVALID_CREDENTIAL_FORMAT";
+                }
+                catch (Exception ex)
+                {
+                    return "STATUS:ERROR:VAULT_STORE_FAILED:" + ex.Message;
+                }
+            }
+            else if (upper.StartsWith("CMD:VAULT_STATUS:"))
+            {
+                try
+                {
+                    string user = command.Substring("CMD:VAULT_STATUS:".Length).Trim();
+                    bool exists = CredentialVault.HasCredential(user);
+                    return exists ? "STATUS:VAULT_EXISTS" : "STATUS:VAULT_EMPTY";
+                }
+                catch (Exception ex)
+                {
+                    return "STATUS:ERROR:" + ex.Message;
+                }
             }
             else
             {

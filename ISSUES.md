@@ -156,7 +156,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Filter replay attacks played back from mobile phone or desktop speakers.
   - Acceptance Criteria: Audio replays from external speakers return AUTH:FAILED:SPOOF_DETECTED.
 
-- [ ] **Issue 13: DPAPI Hardware Credential Encryption and Secure Storage**
+- [x] **Issue 13: DPAPI Hardware Credential Encryption and Secure Storage**
   - Assignee: @ithyaash3090
   - Directory: service/CredentialVault.cs
   - Phase: Phase 5B
@@ -166,7 +166,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Decrypt payload strictly upon verified biometric match.
   - Acceptance Criteria: User secrets cannot be recovered in plaintext without biometric authentication approval.
 
-- [ ] **Issue 14: Multi-Factor Authentication Fallback and Lockout Policy**
+- [x] **Issue 14: Multi-Factor Authentication Fallback and Lockout Policy**
   - Assignee: @ithyaash3090
   - Directory: credential_provider/VoiceCredentialProvider.cpp
   - Phase: Phase 5B
