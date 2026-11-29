@@ -1,13 +1,12 @@
-// test_credential_provider.cpp - Standalone test harness for VoiceCredentialProvider.dll
+// test_credential_provider.cpp - Standalone test harness for VoiceCredentialProvider.dll (Issues 08, 10, 11)
 #include <initguid.h>
 #include <windows.h>
 #include <unknwn.h>
 #include <credentialprovider.h>
+#include <ntsecapi.h>
 #include <iostream>
 #include <cassert>
-
-static const GUID CLSID_VoiceCredentialProvider = 
-{ 0xb8a4620a, 0x82e5, 0x4c3d, { 0x88, 0xf4, 0x44, 0xf4, 0xe2, 0x55, 0x18, 0xd0 } };
+#include "VoiceCredential.h"
 
 static const IID IID_IClassFactory_Local = 
 { 0x00000001, 0x0000, 0x0000, { 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
@@ -21,7 +20,7 @@ typedef HRESULT (STDAPICALLTYPE *PFNDllCanUnloadNow)(void);
 int main()
 {
     std::cout << "==================================================" << std::endl;
-    std::cout << "TEST HARNESS: VoiceCredentialProvider COM Verification" << std::endl;
+    std::cout << "TEST HARNESS: VoiceCredentialProvider Verification" << std::endl;
     std::cout << "==================================================" << std::endl;
 
     HMODULE hDll = LoadLibraryW(L"VoiceCredentialProvider.dll");
@@ -34,7 +33,7 @@ int main()
         std::cerr << "FAILED: Unable to load VoiceCredentialProvider.dll (Error: " << GetLastError() << ")" << std::endl;
         return 1;
     }
-    std::cout << "[1/6] LoadLibraryW: Successfully loaded VoiceCredentialProvider.dll" << std::endl;
+    std::cout << "[1/8] LoadLibraryW: Successfully loaded VoiceCredentialProvider.dll" << std::endl;
 
     PFNDllGetClassObject pfnGetClassObject = (PFNDllGetClassObject)GetProcAddress(hDll, "DllGetClassObject");
     if (!pfnGetClassObject)
@@ -43,7 +42,7 @@ int main()
         FreeLibrary(hDll);
         return 1;
     }
-    std::cout << "[2/6] GetProcAddress: DllGetClassObject entry point located." << std::endl;
+    std::cout << "[2/8] GetProcAddress: DllGetClassObject entry point located." << std::endl;
 
     // Retrieve IClassFactory
     IClassFactory* pFactory = nullptr;
@@ -54,7 +53,7 @@ int main()
         FreeLibrary(hDll);
         return 1;
     }
-    std::cout << "[3/6] IClassFactory: Successfully instantiated class factory for CLSID_VoiceCredentialProvider." << std::endl;
+    std::cout << "[3/8] IClassFactory: Successfully instantiated class factory for CLSID_VoiceCredentialProvider." << std::endl;
 
     // Create ICredentialProvider instance
     ICredentialProvider* pProvider = nullptr;
@@ -67,7 +66,7 @@ int main()
         FreeLibrary(hDll);
         return 1;
     }
-    std::cout << "[4/6] ICredentialProvider: Instance created successfully." << std::endl;
+    std::cout << "[4/8] ICredentialProvider: Instance created successfully." << std::endl;
 
     // Verify Field Descriptors
     DWORD dwFieldCount = 0;
@@ -79,7 +78,7 @@ int main()
         FreeLibrary(hDll);
         return 1;
     }
-    std::cout << "[5/6] FieldDescriptors: Confirmed " << dwFieldCount << " tile fields." << std::endl;
+    std::cout << "[5/8] FieldDescriptors: Confirmed " << dwFieldCount << " tile fields." << std::endl;
 
     for (DWORD i = 0; i < dwFieldCount; ++i)
     {
@@ -99,7 +98,7 @@ int main()
     hr = pProvider->GetCredentialCount(&dwCount, &dwDefault, &bAutoLogon);
     assert(SUCCEEDED(hr));
     assert(dwCount == 1);
-    std::cout << "[6/6] UsageScenario: CPUS_LOGON registered. Active tile count: " << dwCount << std::endl;
+    std::cout << "[6/8] UsageScenario: CPUS_LOGON registered. Active tile count: " << dwCount << std::endl;
 
     ICredentialProviderCredential* pCredential = nullptr;
     hr = pProvider->GetCredentialAt(0, &pCredential);
@@ -133,12 +132,78 @@ int main()
     std::cout << "       Bitmap icon: Generated valid 64x64 HBITMAP (" << hbmp << ")" << std::endl;
     DeleteObject(hbmp);
 
+    // -------------------------------------------------------------
+    // Issue 11: LSA MSV1_0 Logon Serialization Tests
+    // -------------------------------------------------------------
+    std::cout << "[7/8] LSA Serialization: Testing MSV1_0_INTERACTIVE_LOGON packaging..." << std::endl;
+    {
+        CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE cpgsr = CPGSR_NO_CREDENTIAL_FINISHED;
+        CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION cpcs = { 0 };
+
+        // Before authentication: must return CPGSR_NO_CREDENTIAL_FINISHED
+        hr = pCredential->GetSerialization(&cpgsr, &cpcs, nullptr, nullptr);
+        assert(SUCCEEDED(hr));
+        assert(cpgsr == CPGSR_NO_CREDENTIAL_FINISHED);
+        assert(cpcs.rgbSerialization == nullptr);
+
+        // Cast to concrete class to simulate voice authentication success
+        VoiceCredential* pVoiceCred = static_cast<VoiceCredential*>(pCredential);
+        pVoiceCred->SimulateAuthSuccess(L"Ithyaash", L"VoiceSecretKey2026!");
+
+        // After authentication: must return CPGSR_RETURN_CREDENTIAL_FINISHED
+        hr = pCredential->GetSerialization(&cpgsr, &cpcs, nullptr, nullptr);
+        assert(SUCCEEDED(hr));
+        assert(cpgsr == CPGSR_RETURN_CREDENTIAL_FINISHED);
+        assert(cpcs.ulAuthenticationPackage != 0);
+        assert(cpcs.cbSerialization > sizeof(MSV1_0_INTERACTIVE_LOGON));
+        assert(cpcs.rgbSerialization != nullptr);
+
+        // Inspect serialized MSV1_0_INTERACTIVE_LOGON struct
+        PMSV1_0_INTERACTIVE_LOGON pLogon = (PMSV1_0_INTERACTIVE_LOGON)cpcs.rgbSerialization;
+        assert(pLogon->MessageType == MsV1_0InteractiveLogon);
+
+        // Inspect Username
+        assert(pLogon->UserName.Length > 0);
+        assert(pLogon->UserName.Buffer != nullptr);
+        std::wcout << L"       LSA Package ID: " << cpcs.ulAuthenticationPackage << std::endl;
+        std::wcout << L"       Serialized User: " << std::wstring(pLogon->UserName.Buffer, pLogon->UserName.Length / sizeof(WCHAR)) << std::endl;
+        std::wcout << L"       Serialized Domain: " << std::wstring(pLogon->LogonDomainName.Buffer, pLogon->LogonDomainName.Length / sizeof(WCHAR)) << std::endl;
+        std::wcout << L"       Serialized Buffer Size: " << cpcs.cbSerialization << L" bytes" << std::endl;
+
+        // Clean up CoTaskMemAlloc allocated serialization buffer
+        CoTaskMemFree(cpcs.rgbSerialization);
+    }
+    std::cout << "       LSA Serialization test PASSED." << std::endl;
+
+    // -------------------------------------------------------------
+    // Issue 11: ReportResult Lifecycle Testing
+    // -------------------------------------------------------------
+    std::cout << "[8/8] ReportResult: Testing LogonUI status lifecycle reporting..." << std::endl;
+    {
+        // 1. Success transition (STATUS_SUCCESS = 0)
+        hr = pCredential->ReportResult(0, 0, nullptr, nullptr);
+        assert(SUCCEEDED(hr));
+        hr = pCredential->GetStringValue(2, &pszStatus);
+        assert(SUCCEEDED(hr));
+        assert(wcscmp(pszStatus, L"Welcome! Unlocked.") == 0);
+        CoTaskMemFree(pszStatus);
+
+        // 2. Failure transition (STATUS_LOGON_FAILURE = 0xC000006DL)
+        hr = pCredential->ReportResult((NTSTATUS)0xC000006DL, 0, nullptr, nullptr);
+        assert(SUCCEEDED(hr));
+        hr = pCredential->GetStringValue(2, &pszStatus);
+        assert(SUCCEEDED(hr));
+        assert(wcsstr(pszStatus, L"failed") != nullptr);
+        CoTaskMemFree(pszStatus);
+    }
+    std::cout << "       ReportResult lifecycle test PASSED." << std::endl;
+
     pCredential->Release();
     pProvider->Release();
     FreeLibrary(hDll);
 
     std::cout << "==================================================" << std::endl;
-    std::cout << "SUCCESS: All COM scaffolding & tile tests passed!" << std::endl;
+    std::cout << "SUCCESS: All COM, IPC, and LSA Logon tests passed!" << std::endl;
     std::cout << "==================================================" << std::endl;
     return 0;
 }
