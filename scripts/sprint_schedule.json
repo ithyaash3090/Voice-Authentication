@@ -1,5 +1,5 @@
 {
-  "current_batch_index": 4,
+  "current_batch_index": 5,
   "batches": [
     {
       "batch_id": 1,
@@ -85,20 +85,27 @@
     {
       "batch_id": 5,
       "days": "Days 8 to 9",
-      "status": "pending",
+      "status": "published",
       "issues": [
         {
           "title": "Issue 10: Named Pipe Client and Credential Provider IPC Integration",
           "assignee": "ithyaash3090",
+          "branch": "issue-10-named-pipe-client",
+          "directory": "credential_provider/NamedPipeClient.cpp",
           "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 3 (Windows Credential Provider)\nDirectory: credential_provider/NamedPipeClient.cpp\nBranch: issue-10-named-pipe-client\nTimeline: Days 8 to 9\n\nObjectives:\n1. Implement Named Pipe client inside C++ Credential Provider DLL.\n2. Send CMD:START_LISTEN upon tile focus.\n3. Handle asynchronous responses (STATUS:LISTENING, AUTH:SUCCESS, AUTH:FAILED).\n4. Update lock screen status label smoothly during authentication steps.\n\nAcceptance Criteria:\nTile state updates dynamically based on pipe events from the background service.\n\nReference: ISSUES.md and COLLABORATOR.md"
         },
         {
           "title": "Issue 11: LSA Authentication Package and MSV1_0 Logon Submission",
           "assignee": "ithyaash3090",
+          "branch": "issue-11-lsa-logon-submission",
+          "directory": "credential_provider/VoiceCredential.cpp",
           "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 3 (Windows Credential Provider)\nDirectory: credential_provider/VoiceCredential.cpp\nBranch: issue-11-lsa-logon-submission\nTimeline: Days 8 to 9\n\nObjectives:\n1. Construct MSV1_0_INTERACTIVE_LOGON authentication package.\n2. Submit serialized credentials to Local Security Authority (LSA).\n3. Handle KERB_INTERACTIVE_UNLOCK_LOGON for workstation unlock.\n\nAcceptance Criteria:\nSuccessful biometric match triggers LSA to unlock the desktop session.\n\nReference: ISSUES.md and COLLABORATOR.md"
         }
       ],
-      "published_urls": []
+      "published_urls": [
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/39",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/40"
+      ]
     },
     {
       "batch_id": 6,

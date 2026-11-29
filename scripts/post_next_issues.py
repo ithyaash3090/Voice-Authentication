@@ -28,8 +28,13 @@ def notify_assignee(issue_url, issue_data):
     branch = issue_data.get("branch", "issue-branch")
     directory = issue_data.get("directory", "")
 
+    # Inform all repository members (@ithyaash3090 and @rohitravi24)
+    members = ["ithyaash3090", "rohitravi24"]
+    other_members = [m for m in members if m != assignee]
+    collab_tag = f" (cc @{other_members[0]})" if other_members else ""
+
     comment_body = (
-        f"Hi @{assignee},\n\n"
+        f"Hi @{assignee}{collab_tag},\n\n"
         f"This task is ready for implementation: **{title}**.\n\n"
         f"Recommended branch setup:\n"
         f"```bash\n"
@@ -44,7 +49,7 @@ def notify_assignee(issue_url, issue_data):
     cmd = ["gh", "issue", "comment", issue_url, "--body", comment_body]
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode == 0:
-        print(f"Sent notification comment to @{assignee} on {issue_url}")
+        print(f"Sent notification comment to @{assignee} and collaborators on {issue_url}")
     else:
         print(f"Failed to post comment on {issue_url}: {res.stderr}", file=sys.stderr)
 
