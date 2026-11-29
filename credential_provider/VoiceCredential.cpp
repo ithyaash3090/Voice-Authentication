@@ -7,7 +7,11 @@ VoiceCredential::VoiceCredential() :
     _cpus(CPUS_LOGON),
     _pEvents(nullptr),
     _bSelected(FALSE),
-    _bAuthenticated(FALSE)
+    _bAuthenticated(FALSE),
+    _dwFailureCount(0),
+    _bLockedOut(FALSE),
+    _sensitivityProfile(PROFILE_BALANCED),
+    _fSensitivityThreshold(0.78f)
 {
     StringCchCopyW(_szLabel, ARRAYSIZE(_szLabel), L"Voice Authentication");
     StringCchCopyW(_szStatus, ARRAYSIZE(_szStatus), L"Ready. Click to speak your passphrase.");
@@ -125,6 +129,37 @@ void VoiceCredential::SetStatusText(PCWSTR pszStatus)
     }
 }
 
+void VoiceCredential::ResetLockout()
+{
+    _dwFailureCount = 0;
+    _bLockedOut = FALSE;
+    SetStatusText(L"Ready. Click to speak your passphrase.");
+    if (_pEvents)
+    {
+        _pEvents->SetFieldString(this, VPFI_STATUS, _szStatus);
+        _pEvents->SetFieldState(this, VPFI_SUBMIT, CPFS_DISPLAY_IN_SELECTED_TILE);
+        _pEvents->SetFieldInteractiveState(this, VPFI_SUBMIT, CPFIS_FOCUSED);
+    }
+}
+
+void VoiceCredential::SetSensitivityProfile(SensitivityProfile profile)
+{
+    _sensitivityProfile = profile;
+    switch (profile)
+    {
+    case PROFILE_RELAXED:
+        _fSensitivityThreshold = 0.70f;
+        break;
+    case PROFILE_STRICT:
+        _fSensitivityThreshold = 0.85f;
+        break;
+    case PROFILE_BALANCED:
+    default:
+        _fSensitivityThreshold = 0.78f;
+        break;
+    }
+}
+
 // INamedPipeCallback Implementation (Issue 10)
 void VoiceCredential::OnStatusChanged(PCWSTR pszStatus)
 {
@@ -133,6 +168,14 @@ void VoiceCredential::OnStatusChanged(PCWSTR pszStatus)
 
 void VoiceCredential::OnAuthSuccess(PCWSTR pszUsername, PCWSTR pszSecret)
 {
+    if (_bLockedOut)
+    {
+        SetStatusText(L"Voice lockout active. Please use Windows PIN or Password.");
+        return;
+    }
+
+    _dwFailureCount = 0;
+
     if (pszUsername && *pszUsername)
     {
         StringCchCopyW(_szUsername, ARRAYSIZE(_szUsername), pszUsername);
@@ -156,27 +199,50 @@ void VoiceCredential::OnAuthSuccess(PCWSTR pszUsername, PCWSTR pszSecret)
 void VoiceCredential::OnAuthFailed(PCWSTR pszReason)
 {
     _bAuthenticated = FALSE;
+    _dwFailureCount++;
 
-    if (pszReason && wcsstr(pszReason, L"NO_SPEECH"))
+    if (_dwFailureCount >= MAX_FAILED_ATTEMPTS)
     {
-        SetStatusText(L"No speech detected. Please speak louder into the microphone.");
+        _bLockedOut = TRUE;
+        SetStatusText(L"Voice lockout: 3 failed attempts. Please use PIN or Password.");
+        if (_pEvents)
+        {
+            _pEvents->SetFieldString(this, VPFI_STATUS, _szStatus);
+            _pEvents->SetFieldState(this, VPFI_SUBMIT, CPFS_HIDDEN);
+            _pEvents->SetFieldInteractiveState(this, VPFI_SUBMIT, CPFIS_NONE);
+        }
+        return;
     }
-    else if (pszReason && wcsstr(pszReason, L"SPOOF"))
+
+    WCHAR szMessage[256];
+    if (pszReason && wcsstr(pszReason, L"SPOOF"))
     {
-        SetStatusText(L"Anti-spoof alert: Recorded audio rejected.");
+        StringCchPrintfW(szMessage, ARRAYSIZE(szMessage),
+            L"Anti-spoof alert: Audio rejected (Attempt %u of %u).",
+            _dwFailureCount, MAX_FAILED_ATTEMPTS);
     }
-    else if (pszReason && wcsstr(pszReason, L"SERVICE_OFFLINE"))
+    else if (pszReason && wcsstr(pszReason, L"NO_SPEECH"))
     {
-        SetStatusText(L"Voice service unavailable. Click Windows PIN to unlock.");
+        StringCchPrintfW(szMessage, ARRAYSIZE(szMessage),
+            L"No speech detected (Attempt %u of %u). Speak louder.",
+            _dwFailureCount, MAX_FAILED_ATTEMPTS);
     }
     else
     {
-        SetStatusText(L"Voice not recognized. Please retry or click Windows PIN.");
+        StringCchPrintfW(szMessage, ARRAYSIZE(szMessage),
+            L"Voice mismatch (Attempt %u of %u). Retry or use PIN.",
+            _dwFailureCount, MAX_FAILED_ATTEMPTS);
     }
+    SetStatusText(szMessage);
 }
 
 void VoiceCredential::SimulateAuthSuccess(PCWSTR pszUsername, PCWSTR pszPassword)
 {
+    if (_bLockedOut)
+    {
+        return;
+    }
+    _dwFailureCount = 0;
     if (pszUsername && *pszUsername)
     {
         StringCchCopyW(_szUsername, ARRAYSIZE(_szUsername), pszUsername);
@@ -187,6 +253,11 @@ void VoiceCredential::SimulateAuthSuccess(PCWSTR pszUsername, PCWSTR pszPassword
     }
     _bAuthenticated = TRUE;
     StringCchCopyW(_szStatus, ARRAYSIZE(_szStatus), L"Voice verified! Unlocking desktop...");
+}
+
+void VoiceCredential::SimulateAuthFailure(PCWSTR pszReason)
+{
+    OnAuthFailed(pszReason);
 }
 
 // IUnknown
@@ -260,6 +331,12 @@ HRESULT VoiceCredential::SetSelected(BOOL* pbAutoLogon)
         *pbAutoLogon = FALSE;
     }
 
+    if (_bLockedOut)
+    {
+        SetStatusText(L"Voice lockout: 3 failed attempts. Please use PIN or Password.");
+        return S_OK;
+    }
+
     SetStatusText(L"Listening for passphrase... Speak now.");
 
     // Start asynchronous Named Pipe IPC listener
@@ -304,8 +381,16 @@ HRESULT VoiceCredential::GetFieldState(
         break;
 
     case VPFI_SUBMIT:
-        *pcpfs = CPFS_DISPLAY_IN_SELECTED_TILE;
-        *pcpfis = CPFIS_FOCUSED;
+        if (_bLockedOut)
+        {
+            *pcpfs = CPFS_HIDDEN;
+            *pcpfis = CPFIS_NONE;
+        }
+        else
+        {
+            *pcpfs = CPFS_DISPLAY_IN_SELECTED_TILE;
+            *pcpfis = CPFIS_FOCUSED;
+        }
         break;
 
     default:
@@ -538,7 +623,7 @@ HRESULT VoiceCredential::GetSerialization(
         *pcpsiOptionalStatusIcon = CPSI_NONE;
     }
 
-    if (_bAuthenticated)
+    if (_bAuthenticated && !_bLockedOut)
     {
         HRESULT hr = PackageLogonData(_szDomain, _szUsername, _szPassword, pcpcs);
         if (SUCCEEDED(hr))
@@ -572,6 +657,8 @@ HRESULT VoiceCredential::ReportResult(
 
     if (ntsStatus == 0) // STATUS_SUCCESS
     {
+        _dwFailureCount = 0;
+        _bLockedOut = FALSE;
         SetStatusText(L"Welcome! Unlocked.");
         if (pcpsiOptionalStatusIcon)
         {
@@ -580,7 +667,16 @@ HRESULT VoiceCredential::ReportResult(
     }
     else
     {
-        SetStatusText(L"Windows logon failed. Please use your backup PIN/Password.");
+        _dwFailureCount++;
+        if (_dwFailureCount >= MAX_FAILED_ATTEMPTS)
+        {
+            _bLockedOut = TRUE;
+            SetStatusText(L"Voice lockout: 3 failed attempts. Please use PIN or Password.");
+        }
+        else
+        {
+            SetStatusText(L"Windows logon failed. Please use your backup PIN/Password.");
+        }
         if (pcpsiOptionalStatusIcon)
         {
             *pcpsiOptionalStatusIcon = CPSI_ERROR;

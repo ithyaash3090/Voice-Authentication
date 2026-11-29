@@ -4,6 +4,14 @@
 #include "common.h"
 #include "NamedPipeClient.h"
 
+// Issue 14: Biometric sensitivity profiles
+enum SensitivityProfile
+{
+    PROFILE_RELAXED = 0,   // Match Threshold: 0.70 (tolerant to ambient noise/acoustics)
+    PROFILE_BALANCED = 1,  // Match Threshold: 0.78 (balanced security and usability - default)
+    PROFILE_STRICT = 2     // Match Threshold: 0.85 (high security, strictly rejects variations)
+};
+
 class VoiceCredential : public ICredentialProviderCredential2, public INamedPipeCallback
 {
 public:
@@ -43,8 +51,18 @@ public:
     HRESULT Initialize(DWORD cpus);
     void SetStatusText(PCWSTR pszStatus);
 
+    // Issue 14: Multi-Factor Authentication Fallback and Lockout Policy
+    static const DWORD MAX_FAILED_ATTEMPTS = 3;
+    BOOL IsLockedOut() const { return _bLockedOut; }
+    DWORD GetFailureCount() const { return _dwFailureCount; }
+    void ResetLockout();
+    void SetSensitivityProfile(SensitivityProfile profile);
+    SensitivityProfile GetSensitivityProfile() const { return _sensitivityProfile; }
+    float GetSensitivityThreshold() const { return _fSensitivityThreshold; }
+
     // Testing and injection helpers
     void SimulateAuthSuccess(PCWSTR pszUsername, PCWSTR pszPassword);
+    void SimulateAuthFailure(PCWSTR pszReason);
     HRESULT PackageLogonData(PCWSTR pszDomain, PCWSTR pszUsername, PCWSTR pszPassword, CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION* pcpcs);
 
 private:
@@ -67,4 +85,10 @@ private:
     WCHAR _szDomain[128];
     WCHAR _szPassword[128];
     BOOL _bAuthenticated;
+
+    // Issue 14: Lockout Policy and Sensitivity Threshold State
+    DWORD _dwFailureCount;
+    BOOL _bLockedOut;
+    SensitivityProfile _sensitivityProfile;
+    float _fSensitivityThreshold;
 };
