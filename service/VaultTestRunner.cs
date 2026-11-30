@@ -9,6 +9,25 @@ namespace VoiceAuth.Service
     {
         public static int Main(string[] args)
         {
+            if (args.Length >= 3 && args[0].Equals("store", StringComparison.OrdinalIgnoreCase))
+            {
+                string user = args[1];
+                string pass = args[2];
+                string domain = args.Length >= 4 ? args[3] : "";
+                string targetPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vault.dat");
+                try
+                {
+                    CredentialVault.StoreCredential(user, pass, domain, targetPath);
+                    Console.WriteLine("[SUCCESS] Credential stored securely in DPAPI vault for user: " + user);
+                    return 0;
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("[ERROR] Failed to store credential: " + ex.Message);
+                    return 1;
+                }
+            }
+
             Console.WriteLine("==================================================");
             Console.WriteLine("CREDENTIAL VAULT DPAPI TEST HARNESS");
             Console.WriteLine("==================================================");
