@@ -190,7 +190,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Day 14
-- [ ] **Issue 16: Cold Boot Benchmark, Model Downloader, and Deployment Scripts**
+- [x] **Issue 16: Cold Boot Benchmark, Model Downloader, and Deployment Scripts**
   - Assignees: @ithyaash3090 and @rohitravi24
   - Objectives:
     - Ensure background service and ONNX models load in under 1.5 seconds from boot.
