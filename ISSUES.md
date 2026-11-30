@@ -179,7 +179,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Days 12 and 13
-- [ ] **Issue 15: End-to-End System Integration and Noise Robustness Testing**
+- [x] **Issue 15: End-to-End System Integration and Noise Robustness Testing**
   - Assignees: @ithyaash3090 and @rohitravi24
   - Objectives:
     - Validate end-to-end pipeline from lock screen tile selection to desktop unlock.

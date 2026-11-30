@@ -1,5 +1,5 @@
 {
-  "current_batch_index": 6,
+  "current_batch_index": 7,
   "batches": [
     {
       "batch_id": 1,
@@ -137,13 +137,16 @@
     {
       "batch_id": 7,
       "days": "Days 12 to 13",
-      "status": "pending",
+      "status": "published",
       "issues": [
         {
           "title": "Issue 15: End-to-End System Integration and Noise Robustness Testing",
           "assignee": "ithyaash3090",
           "body": "Assigned to @ithyaash3090 and @rohitravi24.\n\nTimeline: Days 12 to 13\n\nObjectives:\n1. Validate end-to-end pipeline from lock screen tile selection to desktop unlock.\n2. Benchmark performance against ambient background noise and different microphones.\n3. Conduct impostor rejection tests (unauthorized speakers speaking the target phrase).\n\nAcceptance Criteria:\nFalse Acceptance Rate (FAR) under 1 percent; False Rejection Rate (FRR) under 5 percent.\n\nReference: ISSUES.md and COLLABORATOR.md"
         }
+      ],
+      "published_urls": [
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/50"
       ]
     },
     {
