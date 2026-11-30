@@ -147,7 +147,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Days 10 and 11
-- [ ] **Issue 12: Anti-Spoofing and Spectral Liveness Filter**
+- [x] **Issue 12: Anti-Spoofing and Spectral Liveness Filter**
   - Assignee: @rohitravi24
   - Directory: core_engine/anti_spoofing.py
   - Phase: Phase 5A
