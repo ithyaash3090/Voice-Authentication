@@ -8,6 +8,7 @@ setlocal enabledelayedexpansion
 set SERVICE_NAME=VoiceAuthService
 set DISPLAY_NAME=Windows Voice Authentication Daemon
 set BASE_DIR=%~dp0
+set INSTALL_DIR=%BASE_DIR:~0,-1%
 set SERVICE_EXE=%BASE_DIR%service\VoiceAuthService.exe
 
 rem 1. Check for Administrative Privileges
@@ -63,7 +64,7 @@ if not "%PYTHON_EXE%"=="" (
     >"%BASE_DIR%service\python_path.txt" echo %PYTHON_EXE%
     reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "PythonExe" /t REG_SZ /d "%PYTHON_EXE%" /f >nul 2>&1
 )
-reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "InstallDir" /t REG_SZ /d "%BASE_DIR%" /f >nul 2>&1
+reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "InstallDir" /t REG_SZ /d "%INSTALL_DIR%" /f >nul 2>&1
 
 rem Register service under LocalSystem with Automatic boot startup
 echo [INFO] Registering service with Windows Service Control Manager...

@@ -8,6 +8,7 @@ setlocal enabledelayedexpansion
 set CLSID={B8A4620A-82E5-4C3D-88F4-44F4E25518D0}
 set PROVIDER_NAME=Voice Authentication Credential Provider
 set BASE_DIR=%~dp0
+set INSTALL_DIR=%BASE_DIR:~0,-1%
 set DLL_PATH=%BASE_DIR%credential_provider\VoiceCredentialProvider.dll
 
 rem 1. Check for Administrative Privileges
@@ -52,7 +53,7 @@ if not exist "%DLL_PATH%" (
 
 echo [INFO] Granting SYSTEM read/execute access and saving InstallDir...
 icacls "%DLL_PATH%" /grant "NT AUTHORITY\SYSTEM":(RX) >nul 2>&1
-reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "InstallDir" /t REG_SZ /d "%BASE_DIR%" /f >nul 2>&1
+reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "InstallDir" /t REG_SZ /d "%INSTALL_DIR%" /f >nul 2>&1
 
 echo [INFO] Registering COM InprocServer32...
 reg add "HKCR\CLSID\%CLSID%" /ve /t REG_SZ /d "%PROVIDER_NAME%" /f >nul
