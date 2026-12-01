@@ -72,14 +72,14 @@ int main()
     // Verify Field Descriptors
     DWORD dwFieldCount = 0;
     hr = pProvider->GetFieldDescriptorCount(&dwFieldCount);
-    if (FAILED(hr) || dwFieldCount != 4)
+    if (FAILED(hr) || dwFieldCount != 5)
     {
-        std::cerr << "FAILED: Expected 4 field descriptors, got: " << dwFieldCount << std::endl;
+        std::cerr << "FAILED: Expected 5 field descriptors, got: " << dwFieldCount << std::endl;
         pProvider->Release();
         FreeLibrary(hDll);
         return 1;
     }
-    std::cout << "[5/8] FieldDescriptors: Confirmed " << dwFieldCount << " tile fields." << std::endl;
+    std::cout << "[5/8] FieldDescriptors: Confirmed " << dwFieldCount << " tile fields (with Win11 Logo & Label GUIDs)." << std::endl;
 
     for (DWORD i = 0; i < dwFieldCount; ++i)
     {
@@ -87,6 +87,8 @@ int main()
         hr = pProvider->GetFieldDescriptorAt(i, &pcpfd);
         assert(SUCCEEDED(hr));
         assert(pcpfd != nullptr);
+        if (i == 0) assert(IsEqualGUID(pcpfd->guidFieldType, CPFG_VOICE_PROVIDER_LOGO));
+        if (i == 4) assert(IsEqualGUID(pcpfd->guidFieldType, CPFG_VOICE_PROVIDER_LABEL));
         std::wcout << L"       Field [" << i << L"]: " << pcpfd->pszLabel << L" (Type: " << pcpfd->cpft << L")" << std::endl;
     }
 
@@ -128,11 +130,14 @@ int main()
     std::wcout << L"       Selected Status: \"" << pszStatus << L"\"" << std::endl;
     CoTaskMemFree(pszStatus);
 
-    // Test bitmap icon generation
+    // Test bitmap icon generation (32-bit ARGB DIB for Windows 11 Sign-in options)
     HBITMAP hbmp = nullptr;
     hr = pCredential->GetBitmapValue(0, &hbmp); // VPFI_TILEIMAGE
     assert(SUCCEEDED(hr) && hbmp != nullptr);
-    std::cout << "       Bitmap icon: Generated valid 64x64 HBITMAP (" << hbmp << ")" << std::endl;
+    BITMAP bm = { 0 };
+    assert(GetObjectW(hbmp, sizeof(bm), &bm) == sizeof(bm));
+    assert(bm.bmWidth == 128 && bm.bmHeight == 128 && bm.bmBitsPixel == 32);
+    std::cout << "       Bitmap icon: Generated valid " << bm.bmWidth << "x" << bm.bmHeight << " " << bm.bmBitsPixel << "bpp HBITMAP (" << hbmp << ")" << std::endl;
     DeleteObject(hbmp);
 
     // -------------------------------------------------------------

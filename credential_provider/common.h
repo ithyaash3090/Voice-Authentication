@@ -14,15 +14,25 @@
 
 // CLSID for VoiceCredentialProvider: {B8A4620A-82E5-4C3D-88F4-44F4E25518D0}
 // Defined in Windows Registry under HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers
-static const GUID CLSID_VoiceCredentialProvider = 
+static const GUID CLSID_VoiceCredentialProvider =
 { 0xb8a4620a, 0x82e5, 0x4c3d, { 0x88, 0xf4, 0x44, 0xf4, 0xe2, 0x55, 0x18, 0xd0 } };
 
-// Field indices displayed on the logon tile
+// Windows 8/10/11 Credential Provider field type GUIDs for Sign-in options icon & tooltip
+// CPFG_CREDENTIAL_PROVIDER_LOGO: {2d837775-f6cd-464e-a745-482fd0b3f493}
+static const GUID CPFG_VOICE_PROVIDER_LOGO =
+{ 0x2d837775, 0xf6cd, 0x464e, { 0xa7, 0x45, 0x48, 0x2f, 0xd0, 0xb3, 0xf4, 0x93 } };
+
+// CPFG_CREDENTIAL_PROVIDER_LABEL: {286bbff3-bad4-438f-b007-79b7267c3d48}
+static const GUID CPFG_VOICE_PROVIDER_LABEL =
+{ 0x286bbff3, 0xbad4, 0x438f, { 0xb0, 0x07, 0x79, 0xb7, 0x26, 0x7c, 0x3d, 0x48 } };
+
+// Field indices displayed on the logon tile and Sign-in options list
 enum VOICE_PROVIDER_FIELD_ID
 {
-    VPFI_TILEIMAGE = 0,
-    VPFI_LABEL     = 1,
-    VPFI_STATUS    = 2,
-    VPFI_SUBMIT    = 3,
-    VPFI_NUM_FIELDS = 4
+    VPFI_TILEIMAGE  = 0,
+    VPFI_LABEL      = 1,
+    VPFI_STATUS     = 2,
+    VPFI_SUBMIT     = 3,
+    VPFI_TOOLTIP    = 4,
+    VPFI_NUM_FIELDS = 5
 };

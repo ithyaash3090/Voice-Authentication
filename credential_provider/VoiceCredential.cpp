@@ -1,12 +1,45 @@
 // VoiceCredential.cpp - Implementation of ICredentialProviderCredential2 and LSA Logon Submission
 #include "VoiceCredential.h"
 #include <sddl.h>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
 static const UINT WM_VOICE_STATUS = WM_APP + 101;
 static const UINT WM_VOICE_RESULT = WM_APP + 102;
 static const WCHAR VOICE_NOTIFY_WNDCLASS[] = L"VoiceAuthCredNotifyClass";
+
+enum VoiceToneCue
+{
+    TONE_MIC_OPEN = 1,
+    TONE_AUTH_OK = 2,
+    TONE_AUTH_FAIL = 3
+};
+
+static DWORD WINAPI PlayCueToneProc(LPVOID lpParam)
+{
+    VoiceToneCue cue = static_cast<VoiceToneCue>(reinterpret_cast<ULONG_PTR>(lpParam));
+    if (cue == TONE_MIC_OPEN)
+    {
+        Beep(880, 75);
+        Beep(1175, 100);
+    }
+    else if (cue == TONE_AUTH_OK)
+    {
+        Beep(1046, 70);
+        Beep(1318, 95);
+    }
+    else if (cue == TONE_AUTH_FAIL)
+    {
+        Beep(440, 120);
+    }
+    return 0;
+}
+
+static void PlayCueToneAsync(VoiceToneCue cue)
+{
+    QueueUserWorkItem(PlayCueToneProc, reinterpret_cast<LPVOID>(static_cast<ULONG_PTR>(cue)), WT_EXECUTEDEFAULT);
+}
 
 VoiceCredential::VoiceCredential() :
     _cRef(1),
@@ -39,6 +72,7 @@ VoiceCredential::VoiceCredential() :
     ZeroMemory(_szDomain, sizeof(_szDomain));
     ZeroMemory(_szPassword, sizeof(_szPassword));
     ZeroMemory(_szUserSid, sizeof(_szUserSid));
+    ZeroMemory(_szPassphrase, sizeof(_szPassphrase));
 
     LoadEnrolledIdentity();
 }
@@ -119,7 +153,22 @@ void VoiceCredential::LoadEnrolledIdentity()
                         *pQuote2 = '\0';
                         MultiByteToWideChar(CP_UTF8, 0, pQuote1 + 1, -1, _szUsername, ARRAYSIZE(_szUsername));
                         bLoaded = TRUE;
-                        break;
+                    }
+                }
+                continue;
+            }
+
+            char* pPhrase = strstr(line, "\"passphrase\":");
+            if (pPhrase)
+            {
+                char* pQuote1 = strchr(pPhrase + 13, '"');
+                if (pQuote1)
+                {
+                    char* pQuote2 = strchr(pQuote1 + 1, '"');
+                    if (pQuote2)
+                    {
+                        *pQuote2 = '\0';
+                        MultiByteToWideChar(CP_UTF8, 0, pQuote1 + 1, -1, _szPassphrase, ARRAYSIZE(_szPassphrase));
                     }
                 }
             }
@@ -340,7 +389,28 @@ void VoiceCredential::ApplyStatusTextUi(PCWSTR pszStatus)
 {
     if (pszStatus)
     {
-        StringCchCopyW(_szStatus, ARRAYSIZE(_szStatus), pszStatus);
+        if (wcscmp(pszStatus, L"MIC_OPEN") == 0)
+        {
+            if (_szPassphrase[0] != L'\0')
+            {
+                StringCchPrintfW(_szStatus, ARRAYSIZE(_szStatus),
+                    L"MIC OPEN - Speak NOW: \"%s\"", _szPassphrase);
+            }
+            else
+            {
+                StringCchCopyW(_szStatus, ARRAYSIZE(_szStatus),
+                    L"MIC OPEN - Speak your passphrase NOW!");
+            }
+            if (_pEvents)
+            {
+                PlayCueToneAsync(TONE_MIC_OPEN);
+            }
+        }
+        else
+        {
+            StringCchCopyW(_szStatus, ARRAYSIZE(_szStatus), pszStatus);
+        }
+
         if (_pEvents)
         {
             _pEvents->SetFieldString(this, VPFI_STATUS, _szStatus);
@@ -356,6 +426,7 @@ void VoiceCredential::ResetLockout()
     ApplyStatusTextUi(L"Ready. Click to speak your passphrase.");
     if (_pEvents)
     {
+        PlayCueToneAsync(TONE_AUTH_OK);
         _pEvents->SetFieldString(this, VPFI_STATUS, _szStatus);
         _pEvents->SetFieldState(this, VPFI_SUBMIT, CPFS_DISPLAY_IN_SELECTED_TILE);
         _pEvents->SetFieldInteractiveState(this, VPFI_SUBMIT, CPFIS_FOCUSED);
@@ -474,6 +545,7 @@ void VoiceCredential::ApplyAuthSuccessUi(PCWSTR pszUsername, PCWSTR pszSecret)
 
     if (_pEvents)
     {
+        PlayCueToneAsync(TONE_AUTH_OK);
         _pEvents->SetFieldString(this, VPFI_STATUS, _szStatus);
         _pEvents->SetFieldState(this, VPFI_SUBMIT, CPFS_DISPLAY_IN_SELECTED_TILE);
         _pEvents->SetFieldInteractiveState(this, VPFI_SUBMIT, CPFIS_FOCUSED);
@@ -490,6 +562,10 @@ void VoiceCredential::ApplyAuthFailedUi(PCWSTR pszReason)
 {
     _bAuthenticated = FALSE;
     _bAutoLogonPending = FALSE;
+    if (_pEvents)
+    {
+        PlayCueToneAsync(TONE_AUTH_FAIL);
+    }
 
     // Non-biometric service/infrastructure errors do not count against user lockout attempts
     if (pszReason && (wcsstr(pszReason, L"SERVICE_OFFLINE") || wcsstr(pszReason, L"PIPE_ERROR") ||
@@ -739,6 +815,11 @@ HRESULT VoiceCredential::GetFieldState(
         }
         break;
 
+    case VPFI_TOOLTIP:
+        *pcpfs = CPFS_DISPLAY_IN_DESELECTED_TILE;
+        *pcpfis = CPFIS_NONE;
+        break;
+
     default:
         *pcpfs = CPFS_HIDDEN;
         *pcpfis = CPFIS_NONE;
@@ -767,9 +848,39 @@ HRESULT VoiceCredential::GetStringValue(DWORD dwFieldID, PWSTR* ppsz)
     case VPFI_SUBMIT:
         return SHStrDupW(_szSubmit, ppsz);
 
+    case VPFI_TOOLTIP:
+        return SHStrDupW(_szLabel, ppsz);
+
     default:
         return E_INVALIDARG;
     }
+}
+
+static inline float Clamp01(float v)
+{
+    return (v < 0.0f) ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+static float SdfRoundedBox(float px, float py, float halfW, float halfH, float radius)
+{
+    float qx = fabsf(px) - (halfW - radius);
+    float qy = fabsf(py) - (halfH - radius);
+    float outX = (qx > 0.0f) ? qx : 0.0f;
+    float outY = (qy > 0.0f) ? qy : 0.0f;
+    float inner = (qx > qy) ? qx : qy;
+    if (inner > 0.0f) inner = 0.0f;
+    return sqrtf(outX * outX + outY * outY) + inner - radius;
+}
+
+static float SdfSegment(float px, float py, float ax, float ay, float bx, float by)
+{
+    float pax = px - ax, pay = py - ay;
+    float bax = bx - ax, bay = by - ay;
+    float denom = bax * bax + bay * bay;
+    float h = (denom > 0.0f) ? Clamp01((pax * bax + pay * bay) / denom) : 0.0f;
+    float dx = pax - bax * h;
+    float dy = pay - bay * h;
+    return sqrtf(dx * dx + dy * dy);
 }
 
 HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
@@ -782,37 +893,85 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
 
     if (dwFieldID == VPFI_TILEIMAGE)
     {
-        HDC hdcScreen = GetDC(nullptr);
-        if (!hdcScreen)
+        const int size = 128;
+        BITMAPINFO bmi = { 0 };
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = size;
+        bmi.bmiHeader.biHeight = -size; // Top-down DIB
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB;
+
+        DWORD* pPixels = nullptr;
+        HBITMAP hbmp = CreateDIBSection(nullptr, &bmi, DIB_RGB_COLORS, reinterpret_cast<void**>(&pPixels), nullptr, 0);
+        if (!hbmp || !pPixels)
         {
-            return E_FAIL;
-        }
-        HDC hdcMem = CreateCompatibleDC(hdcScreen);
-        HBITMAP hbmp = CreateCompatibleBitmap(hdcScreen, 64, 64);
-        if (!hdcMem || !hbmp)
-        {
-            if (hdcMem) DeleteDC(hdcMem);
             if (hbmp) DeleteObject(hbmp);
-            ReleaseDC(nullptr, hdcScreen);
             return E_OUTOFMEMORY;
         }
 
-        HGDIOBJ hOldBmp = SelectObject(hdcMem, hbmp);
+        // Render anti-aliased 32-bit premultiplied BGRA Microphone icon badge
+        for (int y = 0; y < size; ++y)
+        {
+            float py = (y + 0.5f) - (size * 0.5f);
+            float tGrad = static_cast<float>(y) / static_cast<float>(size);
+            for (int x = 0; x < size; ++x)
+            {
+                float px = (x + 0.5f) - (size * 0.5f);
 
-        HBRUSH hBrushBg = CreateSolidBrush(RGB(30, 41, 59));
-        RECT rc = { 0, 0, 64, 64 };
-        FillRect(hdcMem, &rc, hBrushBg);
-        DeleteObject(hBrushBg);
+                // Outer rounded square badge (transparent outside corners)
+                float dBadge = SdfRoundedBox(px, py, 56.0f, 56.0f, 22.0f);
+                float bgAlpha = Clamp01(0.75f - dBadge);
+                if (bgAlpha <= 0.0f)
+                {
+                    pPixels[y * size + x] = 0x00000000;
+                    continue;
+                }
 
-        HBRUSH hBrushMic = CreateSolidBrush(RGB(59, 130, 246));
-        HGDIOBJ hOldBrush = SelectObject(hdcMem, hBrushMic);
-        Ellipse(hdcMem, 22, 14, 42, 38);
-        SelectObject(hdcMem, hOldBrush);
-        DeleteObject(hBrushMic);
+                // Deep royal blue gradient (#2563EB -> #1E3A8A)
+                float rBg = (37.0f * (1.0f - tGrad) + 30.0f * tGrad);
+                float gBg = (99.0f * (1.0f - tGrad) + 58.0f * tGrad);
+                float bBg = (235.0f * (1.0f - tGrad) + 138.0f * tGrad);
 
-        SelectObject(hdcMem, hOldBmp);
-        DeleteDC(hdcMem);
-        ReleaseDC(nullptr, hdcScreen);
+                // White studio microphone geometry (capsule + cradle arc + stem + base)
+                float dCapsule = SdfSegment(px, py, 0.0f, -26.0f, 0.0f, 0.0f) - 12.5f;
+
+                // U-bracket cradle below/around capsule
+                float distArc = fabsf(sqrtf(px * px + (py - 0.0f) * (py - 0.0f)) - 22.0f);
+                float dCradle = (py >= -2.0f) ? (distArc - 3.2f) : SdfSegment(px, py, (px < 0 ? -22.0f : 22.0f), -2.0f, (px < 0 ? -22.0f : 22.0f), 0.0f) - 3.2f;
+                if (py < -2.0f) dCradle = 100.0f;
+
+                float dStem = SdfSegment(px, py, 0.0f, 22.0f, 0.0f, 36.0f) - 3.2f;
+                float dBase = SdfSegment(px, py, -15.0f, 36.0f, 15.0f, 36.0f) - 3.2f;
+
+                // Subtle acoustic wave arcs on left and right
+                float rWave = sqrtf(px * px + (py + 12.0f) * (py + 12.0f));
+                float dWave = (fabsf(px) > 25.0f && py >= -30.0f && py <= 6.0f) ? (fabsf(rWave - 34.0f) - 2.4f) : 100.0f;
+
+                float dFg = dCapsule;
+                if (dCradle < dFg) dFg = dCradle;
+                if (dStem < dFg) dFg = dStem;
+                if (dBase < dFg) dFg = dBase;
+
+                float fgCov = Clamp01(0.75f - dFg);
+                float waveCov = Clamp01(0.75f - dWave) * 0.78f;
+                float whiteMix = Clamp01(fgCov + waveCov * (1.0f - fgCov));
+
+                float r = rBg * (1.0f - whiteMix) + 255.0f * whiteMix;
+                float g = gBg * (1.0f - whiteMix) + 255.0f * whiteMix;
+                float b = bBg * (1.0f - whiteMix) + 255.0f * whiteMix;
+
+                BYTE aByte = static_cast<BYTE>(bgAlpha * 255.0f + 0.5f);
+                BYTE rByte = static_cast<BYTE>(r * bgAlpha + 0.5f);
+                BYTE gByte = static_cast<BYTE>(g * bgAlpha + 0.5f);
+                BYTE bByte = static_cast<BYTE>(b * bgAlpha + 0.5f);
+
+                pPixels[y * size + x] = (static_cast<DWORD>(aByte) << 24) |
+                                        (static_cast<DWORD>(rByte) << 16) |
+                                        (static_cast<DWORD>(gByte) << 8) |
+                                        static_cast<DWORD>(bByte);
+            }
+        }
 
         *phbmp = hbmp;
         return S_OK;

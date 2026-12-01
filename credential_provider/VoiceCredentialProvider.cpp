@@ -4,10 +4,11 @@
 
 static CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR s_rgFieldDescriptors[] =
 {
-    { VPFI_TILEIMAGE, CPFT_TILE_IMAGE, const_cast<PWSTR>(L"Microphone") },
-    { VPFI_LABEL,     CPFT_LARGE_TEXT, const_cast<PWSTR>(L"Voice Authentication") },
-    { VPFI_STATUS,    CPFT_SMALL_TEXT, const_cast<PWSTR>(L"Status") },
-    { VPFI_SUBMIT,    CPFT_SUBMIT_BUTTON, const_cast<PWSTR>(L"Authenticate") },
+    { VPFI_TILEIMAGE, CPFT_TILE_IMAGE,    const_cast<PWSTR>(L"Voice Authentication"), CPFG_VOICE_PROVIDER_LOGO },
+    { VPFI_LABEL,     CPFT_LARGE_TEXT,    const_cast<PWSTR>(L"Voice Authentication"), { 0 } },
+    { VPFI_STATUS,    CPFT_SMALL_TEXT,    const_cast<PWSTR>(L"Status"),               { 0 } },
+    { VPFI_SUBMIT,    CPFT_SUBMIT_BUTTON, const_cast<PWSTR>(L"Authenticate"),         { 0 } },
+    { VPFI_TOOLTIP,   CPFT_SMALL_TEXT,    const_cast<PWSTR>(L"Voice Authentication"), CPFG_VOICE_PROVIDER_LABEL },
 };
 
 VoiceCredentialProvider::VoiceCredentialProvider() :

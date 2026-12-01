@@ -389,20 +389,59 @@ void NamedPipeClient::ListenerLoop()
     {
         if (_bListening && pCallback)
         {
-            pCallback->OnStatusChanged(L"Listening for passphrase... Speak now.");
+            pCallback->OnStatusChanged(L"MIC_OPEN");
         }
 
-        // Wait up to 12 seconds for biometric verification result
-        ZeroMemory(szResp, sizeof(szResp));
-        if (!ReadLineOverlapped(hPipe, szResp, sizeof(szResp), 12000))
+        // Loop reading STATUS:TEXT:... progress lines until AUTH:SUCCESS or AUTH:FAILED arrives
+        ULONGLONG listenStart = GetTickCount64();
+        const ULONGLONG maxListenMs = 15000;
+        while (TRUE)
         {
-            if (_bListening && pCallback && WaitForSingleObject(_hStopEvent, 0) != WAIT_OBJECT_0)
+            if (!_bListening || (_hStopEvent && WaitForSingleObject(_hStopEvent, 0) == WAIT_OBJECT_0))
             {
-                pCallback->OnAuthFailed(L"TIMEOUT");
+                Disconnect();
+                InterlockedExchange(&_bListening, 0);
+                return;
             }
-            Disconnect();
-            InterlockedExchange(&_bListening, 0);
-            return;
+
+            ULONGLONG elapsed = GetTickCount64() - listenStart;
+            if (elapsed >= maxListenMs)
+            {
+                if (_bListening && pCallback)
+                {
+                    pCallback->OnAuthFailed(L"TIMEOUT");
+                }
+                Disconnect();
+                InterlockedExchange(&_bListening, 0);
+                return;
+            }
+
+            DWORD waitSlice = (DWORD)(maxListenMs - elapsed);
+            ZeroMemory(szResp, sizeof(szResp));
+            if (!ReadLineOverlapped(hPipe, szResp, sizeof(szResp), waitSlice))
+            {
+                if (_bListening && pCallback && WaitForSingleObject(_hStopEvent, 0) != WAIT_OBJECT_0)
+                {
+                    pCallback->OnAuthFailed(L"TIMEOUT");
+                }
+                Disconnect();
+                InterlockedExchange(&_bListening, 0);
+                return;
+            }
+
+            if (_strnicmp(szResp, "STATUS:TEXT:", 12) == 0)
+            {
+                WCHAR wszStatus[256] = { 0 };
+                MultiByteToWideChar(CP_UTF8, 0, szResp + 12, -1, wszStatus, ARRAYSIZE(wszStatus));
+                if (_bListening && pCallback && wszStatus[0] != L'\0')
+                {
+                    pCallback->OnStatusChanged(wszStatus);
+                }
+                continue;
+            }
+
+            // Received terminal AUTH:SUCCESS / AUTH:FAILED / error line
+            break;
         }
     }
 

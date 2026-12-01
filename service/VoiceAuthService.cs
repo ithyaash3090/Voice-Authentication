@@ -375,14 +375,34 @@ namespace VoiceAuth.Service
 
                 MemoryStream pcmStream = new MemoryStream();
                 object bufferLock = new object();
+                bool speechDetected = false;
+                long lastSpeechTick = 0;
+
                 Action<byte[]> audioHandler = chunk =>
                 {
-                    if (chunk == null || chunk.Length == 0 || token.IsCancellationRequested) return;
+                    if (chunk == null || chunk.Length < 2 || token.IsCancellationRequested) return;
+
+                    // Compute chunk RMS amplitude on 16-bit signed mono PCM
+                    double sumSq = 0.0;
+                    int samples = chunk.Length / 2;
+                    for (int i = 0; i < samples * 2; i += 2)
+                    {
+                        short sample = (short)(chunk[i] | (chunk[i + 1] << 8));
+                        double norm = sample / 32768.0;
+                        sumSq += norm * norm;
+                    }
+                    double rms = samples > 0 ? Math.Sqrt(sumSq / samples) : 0.0;
+
                     lock (bufferLock)
                     {
-                        if (pcmStream.Length < AudioSessionCapture.TargetSampleRate * 2 * 5)
+                        if (pcmStream.Length < AudioSessionCapture.TargetSampleRate * 2 * 7)
                         {
                             pcmStream.Write(chunk, 0, chunk.Length);
+                        }
+                        if (rms >= 0.012)
+                        {
+                            speechDetected = true;
+                            lastSpeechTick = Environment.TickCount & 0x7FFFFFFF;
                         }
                     }
                 };
@@ -396,13 +416,43 @@ namespace VoiceAuth.Service
                         _audioCapture.Start();
                     }
 
-                    // Record up to 3.4 seconds, checking cancellation every 50 ms
-                    for (int elapsed = 0; elapsed < 3400; elapsed += 50)
+                    bool notifiedSpeech = false;
+                    // Listen up to 6.5s max; stop 750ms after speech ends so user finishes naturally
+                    for (int elapsed = 0; elapsed < 6500; elapsed += 50)
                     {
                         if (token.IsCancellationRequested || (_shutdownEvent != null && _shutdownEvent.WaitOne(0)))
                         {
                             return;
                         }
+
+                        bool hasSpeech;
+                        long lastVoice;
+                        lock (bufferLock)
+                        {
+                            hasSpeech = speechDetected;
+                            lastVoice = lastSpeechTick;
+                        }
+
+                        if (hasSpeech)
+                        {
+                            if (!notifiedSpeech)
+                            {
+                                notifiedSpeech = true;
+                                pushResult("STATUS:TEXT:Hearing voice... Keep speaking...");
+                            }
+                            long now = Environment.TickCount & 0x7FFFFFFF;
+                            long silenceMs = (now >= lastVoice) ? (now - lastVoice) : 0;
+                            if (elapsed >= 1200 && silenceMs >= 750)
+                            {
+                                break;
+                            }
+                        }
+                        else if (elapsed >= 5500)
+                        {
+                            // User never spoke within 5.5s wait window
+                            break;
+                        }
+
                         Thread.Sleep(50);
                     }
 
@@ -414,16 +464,20 @@ namespace VoiceAuth.Service
                     }
 
                     byte[] pcmBytes;
+                    bool hadVoice;
                     lock (bufferLock)
                     {
                         pcmBytes = pcmStream.ToArray();
+                        hadVoice = speechDetected;
                     }
 
-                    if (pcmBytes.Length < 3200)
+                    if (!hadVoice || pcmBytes.Length < 3200)
                     {
                         pushResult("AUTH:FAILED:NO_SPEECH");
                         return;
                     }
+
+                    pushResult("STATUS:TEXT:Voice captured. Verifying identity...");
 
                     tempWav = Path.Combine(Path.GetTempPath(), "voice_auth_" + Guid.NewGuid().ToString("N") + ".wav");
                     WritePcm16MonoWav(tempWav, pcmBytes, AudioSessionCapture.TargetSampleRate);

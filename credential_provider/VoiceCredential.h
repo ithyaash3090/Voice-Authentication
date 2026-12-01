@@ -115,6 +115,7 @@ private:
     WCHAR _szDomain[128];
     WCHAR _szPassword[128];
     WCHAR _szUserSid[128];
+    WCHAR _szPassphrase[128];
     BOOL _bAuthenticated;
     BOOL _bAutoLogonPending;
 
