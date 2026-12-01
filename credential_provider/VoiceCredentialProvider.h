@@ -29,13 +29,19 @@ public:
 
 private:
     virtual ~VoiceCredentialProvider();
+    void ReleaseEnumeratedCredentials();
+    void RebuildCredentials();
+
+    static const DWORD MAX_CREDENTIAL_TILES = 16;
 
     LONG _cRef;
     CREDENTIAL_PROVIDER_USAGE_SCENARIO _cpus;
     DWORD _dwFlags;
+    BOOL _bUsageScenarioValid;
     ICredentialProviderEvents* _pEvents;
     UINT_PTR _upAdviseContext;
-    VoiceCredential* _pCredential;
-    BOOL _bUserArraySet;
-    BOOL _bHasUsers;
+    ICredentialProviderUserArray* _pUserArray;
+    VoiceCredential* _rgCredentials[MAX_CREDENTIAL_TILES];
+    DWORD _dwCredentialCount;
+    BOOL _bSetUserArrayCalled;
 };

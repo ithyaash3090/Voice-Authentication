@@ -90,6 +90,12 @@ int main()
         if (i == 0) assert(IsEqualGUID(pcpfd->guidFieldType, CPFG_VOICE_PROVIDER_LOGO));
         if (i == 4) assert(IsEqualGUID(pcpfd->guidFieldType, CPFG_VOICE_PROVIDER_LABEL));
         std::wcout << L"       Field [" << i << L"]: " << pcpfd->pszLabel << L" (Type: " << pcpfd->cpft << L")" << std::endl;
+        // Verify LogonUI CoTaskMemFree contract
+        if (pcpfd->pszLabel)
+        {
+            CoTaskMemFree(pcpfd->pszLabel);
+        }
+        CoTaskMemFree(pcpfd);
     }
 
     // Set usage scenario to CPUS_LOGON and query credentials
