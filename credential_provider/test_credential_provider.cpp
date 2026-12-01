@@ -88,6 +88,8 @@ int main()
         assert(SUCCEEDED(hr));
         assert(pcpfd != nullptr);
         std::wcout << L"       Field [" << i << L"]: " << pcpfd->pszLabel << L" (Type: " << pcpfd->cpft << L")" << std::endl;
+        CoTaskMemFree(pcpfd->pszLabel);
+        CoTaskMemFree(pcpfd);
     }
 
     // Set usage scenario to CPUS_LOGON and query credentials

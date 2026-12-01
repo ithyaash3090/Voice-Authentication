@@ -4,7 +4,7 @@
 #include "common.h"
 #include "VoiceCredential.h"
 
-class VoiceCredentialProvider : public ICredentialProvider
+class VoiceCredentialProvider : public ICredentialProvider, public ICredentialProviderSetUserArray
 {
 public:
     // IUnknown
@@ -22,6 +22,9 @@ public:
     IFACEMETHODIMP GetCredentialCount(DWORD* pdwCount, DWORD* pdwDefault, BOOL* pbAutoLogonWithDefault);
     IFACEMETHODIMP GetCredentialAt(DWORD dwIndex, ICredentialProviderCredential** ppcpc);
 
+    // ICredentialProviderSetUserArray (Windows 8/10/11 V2 Lock Screen integration)
+    IFACEMETHODIMP SetUserArray(ICredentialProviderUserArray* users);
+
     VoiceCredentialProvider();
 
 private:
@@ -33,4 +36,5 @@ private:
     ICredentialProviderEvents* _pEvents;
     UINT_PTR _upAdviseContext;
     VoiceCredential* _pCredential;
+    WCHAR _szTargetUserSid[128];
 };

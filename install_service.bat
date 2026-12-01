@@ -79,7 +79,7 @@ sc start "%SERVICE_NAME%"
 if %ERRORLEVEL% equ 0 (
     echo [SUCCESS] %SERVICE_NAME% is now running.
 ) else (
-    echo [NOTICE] Service start reported code %ERRORLEVEL% (may take a moment to transition).
+    echo [NOTICE] Service start reported code %ERRORLEVEL% - may take a moment to transition.
 )
 goto :END
 

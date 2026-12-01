@@ -17,6 +17,7 @@ VoiceCredentialProvider::VoiceCredentialProvider() :
     _upAdviseContext(0),
     _pCredential(nullptr)
 {
+    ZeroMemory(_szTargetUserSid, sizeof(_szTargetUserSid));
 }
 
 VoiceCredentialProvider::~VoiceCredentialProvider()
@@ -43,6 +44,12 @@ HRESULT VoiceCredentialProvider::QueryInterface(REFIID riid, void** ppv)
     if (riid == IID_IUnknown || riid == IID_ICredentialProvider)
     {
         *ppv = static_cast<ICredentialProvider*>(this);
+        AddRef();
+        return S_OK;
+    }
+    if (riid == IID_ICredentialProviderSetUserArray)
+    {
+        *ppv = static_cast<ICredentialProviderSetUserArray*>(this);
         AddRef();
         return S_OK;
     }
@@ -84,12 +91,46 @@ HRESULT VoiceCredentialProvider::SetUsageScenario(CREDENTIAL_PROVIDER_USAGE_SCEN
                 return E_OUTOFMEMORY;
             }
             _pCredential->Initialize(cpus);
+            if (_szTargetUserSid[0] != L'\0')
+            {
+                _pCredential->SetUserSid(_szTargetUserSid);
+            }
         }
         return S_OK;
 
     default:
         return E_NOTIMPL;
     }
+}
+
+HRESULT VoiceCredentialProvider::SetUserArray(ICredentialProviderUserArray* users)
+{
+    if (!users)
+    {
+        return E_INVALIDARG;
+    }
+
+    DWORD count = 0;
+    if (SUCCEEDED(users->GetCount(&count)) && count > 0)
+    {
+        ICredentialProviderUser* pUser = nullptr;
+        if (SUCCEEDED(users->GetAt(0, &pUser)) && pUser != nullptr)
+        {
+            LPWSTR pszSid = nullptr;
+            if (SUCCEEDED(pUser->GetSid(&pszSid)) && pszSid != nullptr)
+            {
+                StringCchCopyW(_szTargetUserSid, ARRAYSIZE(_szTargetUserSid), pszSid);
+                if (_pCredential)
+                {
+                    _pCredential->SetUserSid(_szTargetUserSid);
+                }
+                CoTaskMemFree(pszSid);
+            }
+            pUser->Release();
+        }
+    }
+
+    return S_OK;
 }
 
 HRESULT VoiceCredentialProvider::SetSerialization(const CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION* pcpcs)
@@ -140,12 +181,34 @@ HRESULT VoiceCredentialProvider::GetFieldDescriptorAt(DWORD dwIndex, CREDENTIAL_
     {
         return E_POINTER;
     }
+    *ppcpfd = nullptr;
+
     if (dwIndex >= VPFI_NUM_FIELDS)
     {
         return E_INVALIDARG;
     }
 
-    *ppcpfd = const_cast<CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR*>(&s_rgFieldDescriptors[dwIndex]);
+    // Microsoft Credential Provider contract requires CoTaskMemAlloc for both
+    // the descriptor struct and its pszLabel string (LogonUI calls CoTaskMemFree).
+    CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR* pDesc =
+        static_cast<CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR*>(CoTaskMemAlloc(sizeof(CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR)));
+    if (!pDesc)
+    {
+        return E_OUTOFMEMORY;
+    }
+
+    ZeroMemory(pDesc, sizeof(CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR));
+    pDesc->dwFieldID = s_rgFieldDescriptors[dwIndex].dwFieldID;
+    pDesc->cpft = s_rgFieldDescriptors[dwIndex].cpft;
+
+    HRESULT hr = SHStrDupW(s_rgFieldDescriptors[dwIndex].pszLabel, &pDesc->pszLabel);
+    if (FAILED(hr))
+    {
+        CoTaskMemFree(pDesc);
+        return hr;
+    }
+
+    *ppcpfd = pDesc;
     return S_OK;
 }
 

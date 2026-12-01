@@ -26,6 +26,10 @@ echo [INFO] Compiling service\VoiceAuthService.exe...
 
 if %ERRORLEVEL% equ 0 (
     echo [SUCCESS] Successfully compiled VoiceAuthService.exe
+    for /f "delims=" %%P in ('python -c "import sys; print(sys.executable)" 2^>nul') do (
+        echo %%P>"%~dp0python_path.txt"
+        echo [INFO] Recorded Python runtime path to service\python_path.txt: %%P
+    )
 ) else (
     echo [FAIL] Compilation failed with exit code %ERRORLEVEL%
     exit /b %ERRORLEVEL%

@@ -14,6 +14,12 @@ namespace VoiceAuth.Service
     public delegate string CommandHandler(string command);
 
     /// <summary>
+    /// Delegate for executing asynchronous biometric verification after CMD:START_LISTEN.
+    /// Returns AUTH:SUCCESS:&lt;user&gt;:&lt;secret&gt; or AUTH:FAILED:&lt;reason&gt;.
+    /// </summary>
+    public delegate string AsyncAuthHandler(CancellationToken token);
+
+    /// <summary>
     /// High-performance asynchronous Named Pipe IPC Server listening on \\.\pipe\VoiceAuthPipe.
     /// Supports low-latency (<5ms) client connections from Windows Credential Provider (Lock Screen).
     /// </summary>
@@ -23,6 +29,7 @@ namespace VoiceAuth.Service
         private const int ConcurrentListeners = 4;
         private readonly string _pipeName;
         private readonly CommandHandler _commandHandler;
+        private readonly AsyncAuthHandler _asyncAuthHandler;
         private CancellationTokenSource _cts;
         private Thread[] _listenerThreads;
         private bool _isDisposed;
@@ -32,10 +39,11 @@ namespace VoiceAuth.Service
         public event Action<string> OnLogMessage;
         public event Action<string> OnCommandReceived;
 
-        public NamedPipeServer(string pipeName = DefaultPipeName, CommandHandler commandHandler = null)
+        public NamedPipeServer(string pipeName = DefaultPipeName, CommandHandler commandHandler = null, AsyncAuthHandler asyncAuthHandler = null)
         {
             _pipeName = pipeName;
             _commandHandler = commandHandler ?? DefaultCommandHandler;
+            _asyncAuthHandler = asyncAuthHandler;
         }
 
         private void Log(string message)
@@ -179,9 +187,13 @@ namespace VoiceAuth.Service
 
         /// <summary>
         /// Handle an active connected client stream. Reads line-delimited commands and sends responses.
+        /// Supports asynchronous biometric result streaming following CMD:START_LISTEN.
         /// </summary>
         private void ProcessClient(NamedPipeServerStream stream)
         {
+            object writeLock = new object();
+            CancellationTokenSource sessionCts = null;
+
             using (stream)
             {
                 try
@@ -210,12 +222,55 @@ namespace VoiceAuth.Service
                                 OnCommandReceived(commandLine);
                             }
 
-                            // Process command through handler
+                            string upper = commandLine.ToUpperInvariant();
+                            if (upper == "CMD:CANCEL" && sessionCts != null)
+                            {
+                                try { sessionCts.Cancel(); } catch { }
+                            }
+
+                            // Process command through synchronous handler
                             string response = _commandHandler(commandLine);
 
-                            // Send response followed by newline
-                            writer.WriteLine(response);
-                            writer.Flush();
+                            // Send initial acknowledgement followed by newline
+                            lock (writeLock)
+                            {
+                                writer.WriteLine(response);
+                                writer.Flush();
+                            }
+
+                            // If CMD:START_LISTEN and async biometric handler is attached, run verification
+                            if (upper == "CMD:START_LISTEN" && _asyncAuthHandler != null)
+                            {
+                                if (sessionCts != null)
+                                {
+                                    try { sessionCts.Cancel(); sessionCts.Dispose(); } catch { }
+                                }
+                                sessionCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                                CancellationToken sessionToken = sessionCts.Token;
+
+                                ThreadPool.QueueUserWorkItem(state =>
+                                {
+                                    try
+                                    {
+                                        string authResult = _asyncAuthHandler(sessionToken);
+                                        if (!sessionToken.IsCancellationRequested && !string.IsNullOrEmpty(authResult) && stream.IsConnected)
+                                        {
+                                            lock (writeLock)
+                                            {
+                                                if (!sessionToken.IsCancellationRequested && stream.IsConnected)
+                                                {
+                                                    writer.WriteLine(authResult);
+                                                    writer.Flush();
+                                                }
+                                            }
+                                        }
+                                    }
+                                    catch
+                                    {
+                                        // Pipe closed or cancelled during biometric processing
+                                    }
+                                });
+                            }
                         }
                     }
                 }
@@ -226,6 +281,13 @@ namespace VoiceAuth.Service
                 catch (Exception ex)
                 {
                     Log(string.Format("Client handler exception: {0}", ex.Message));
+                }
+                finally
+                {
+                    if (sessionCts != null)
+                    {
+                        try { sessionCts.Cancel(); sessionCts.Dispose(); } catch { }
+                    }
                 }
             }
         }

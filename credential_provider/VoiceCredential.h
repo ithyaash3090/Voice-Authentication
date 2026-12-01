@@ -50,6 +50,7 @@ public:
     VoiceCredential();
     HRESULT Initialize(DWORD cpus);
     void SetStatusText(PCWSTR pszStatus);
+    void SetUserSid(PCWSTR pszSid);
 
     // Issue 14: Multi-Factor Authentication Fallback and Lockout Policy
     static const DWORD MAX_FAILED_ATTEMPTS = 3;
@@ -73,6 +74,7 @@ private:
 
     LONG _cRef;
     DWORD _cpus;
+    CRITICAL_SECTION _csEvents;
     ICredentialProviderCredentialEvents* _pEvents;
     WCHAR _szStatus[256];
     WCHAR _szLabel[64];
@@ -84,6 +86,7 @@ private:
     WCHAR _szUsername[128];
     WCHAR _szDomain[128];
     WCHAR _szPassword[128];
+    WCHAR _szUserSid[128];
     BOOL _bAuthenticated;
 
     // Issue 14: Lockout Policy and Sensitivity Threshold State

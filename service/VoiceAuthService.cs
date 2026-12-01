@@ -24,6 +24,10 @@ namespace VoiceAuth.Service
         private NamedPipeServer _pipeServer;
         private AudioSessionCapture _audioCapture;
         private ManualResetEvent _shutdownEvent;
+        private Process _workerProcess;
+        private ManualResetEvent _workerReadyEvent;
+        private readonly object _verifyLock = new object();
+        private bool _workerStarted;
 
         public VoiceAuthService()
         {
@@ -34,6 +38,127 @@ namespace VoiceAuth.Service
             AutoLog = true;
         }
 
+        private static string ResolveProjectRoot()
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            if (File.Exists(Path.Combine(baseDir, "core_engine", "auth_worker.py")))
+            {
+                return baseDir;
+            }
+            DirectoryInfo parent = Directory.GetParent(baseDir.TrimEnd('\\', '/'));
+            if (parent != null && File.Exists(Path.Combine(parent.FullName, "core_engine", "auth_worker.py")))
+            {
+                return parent.FullName;
+            }
+            return baseDir;
+        }
+
+        private static string ResolvePythonExecutable()
+        {
+            string serviceDir = AppDomain.CurrentDomain.BaseDirectory;
+            string configPath = Path.Combine(serviceDir, "python_path.txt");
+            if (File.Exists(configPath))
+            {
+                string configured = File.ReadAllText(configPath, Encoding.UTF8).Trim();
+                if (!string.IsNullOrEmpty(configured) && File.Exists(configured))
+                {
+                    return configured;
+                }
+            }
+
+            // Search PATH
+            string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            foreach (string dir in pathEnv.Split(';'))
+            {
+                if (string.IsNullOrEmpty(dir)) continue;
+                string candidate = Path.Combine(dir.Trim(), "python.exe");
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            // Search common Windows Python installation directories (for LocalSystem Session 0)
+            string[] commonRoots = new string[]
+            {
+                @"C:\Users\Rohit\AppData\Local\Programs\Python\Python312\python.exe",
+                @"C:\Program Files\Python312\python.exe",
+                @"C:\Program Files\Python311\python.exe",
+                @"C:\Python312\python.exe"
+            };
+            foreach (string candidate in commonRoots)
+            {
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return "python";
+        }
+
+        private void StartBiometricWorkerAsync()
+        {
+            ThreadPool.QueueUserWorkItem(state =>
+            {
+                try
+                {
+                    string projectRoot = ResolveProjectRoot();
+                    string workerScript = Path.Combine(projectRoot, "core_engine", "auth_worker.py");
+                    if (!File.Exists(workerScript))
+                    {
+                        Log("Warning: Biometric worker script not found at " + workerScript);
+                        return;
+                    }
+
+                    string pythonExe = ResolvePythonExecutable();
+                    Log(string.Format("Starting biometric AI worker: {0} \"{1}\"", pythonExe, workerScript));
+
+                    ProcessStartInfo psi = new ProcessStartInfo
+                    {
+                        FileName = pythonExe,
+                        Arguments = string.Format("-u \"{0}\"", workerScript),
+                        WorkingDirectory = projectRoot,
+                        UseShellExecute = false,
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true,
+                        StandardOutputEncoding = Encoding.UTF8,
+                        StandardErrorEncoding = Encoding.UTF8
+                    };
+
+                    Process proc = new Process { StartInfo = psi };
+                    proc.ErrorDataReceived += (s, e) =>
+                    {
+                        if (!string.IsNullOrEmpty(e.Data))
+                        {
+                            Log("[AI] " + e.Data);
+                        }
+                    };
+
+                    if (proc.Start())
+                    {
+                        _workerProcess = proc;
+                        _workerStarted = true;
+                        proc.BeginErrorReadLine();
+
+                        // Wait for READY signal on stdout
+                        string line = proc.StandardOutput.ReadLine();
+                        if (line != null && line.Trim() == "READY")
+                        {
+                            _workerReadyEvent.Set();
+                            Log("Biometric AI worker loaded and READY.");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log(string.Format("Failed to start biometric worker: {0}", ex.Message));
+                }
+            });
+        }
+
         protected override void OnStart(string[] args)
         {
             Log("VoiceAuthService starting in Session 0 under LocalSystem...");
@@ -41,17 +166,21 @@ namespace VoiceAuth.Service
             try
             {
                 _shutdownEvent = new ManualResetEvent(false);
+                _workerReadyEvent = new ManualResetEvent(false);
 
                 // Initialize Pre-Logon WASAPI Audio Ingestion
                 _audioCapture = new AudioSessionCapture();
                 _audioCapture.OnLogMessage += Log;
                 _audioCapture.SelectCaptureDevice();
 
-                // Initialize Named Pipe IPC Server
-                _pipeServer = new NamedPipeServer(NamedPipeServer.DefaultPipeName, ProcessCommand);
+                // Initialize Named Pipe IPC Server FIRST for sub-second startup latency
+                _pipeServer = new NamedPipeServer(NamedPipeServer.DefaultPipeName, ProcessCommand, ExecuteBiometricAuth);
                 _pipeServer.OnLogMessage += Log;
                 _pipeServer.OnCommandReceived += OnPipeCommand;
                 _pipeServer.Start();
+
+                // Warm up offline AI biometric models asynchronously in background
+                StartBiometricWorkerAsync();
 
                 Log("VoiceAuthService started successfully. Named Pipe server and WASAPI capture ready.");
             }
@@ -80,6 +209,30 @@ namespace VoiceAuth.Service
                 _pipeServer = null;
             }
 
+            if (_workerProcess != null)
+            {
+                try
+                {
+                    if (!_workerProcess.HasExited)
+                    {
+                        try
+                        {
+                            _workerProcess.StandardInput.WriteLine("EXIT");
+                            _workerProcess.StandardInput.Flush();
+                        }
+                        catch { }
+
+                        if (!_workerProcess.WaitForExit(1000))
+                        {
+                            _workerProcess.Kill();
+                        }
+                    }
+                    _workerProcess.Dispose();
+                }
+                catch { }
+                _workerProcess = null;
+            }
+
             if (_shutdownEvent != null)
             {
                 _shutdownEvent.Set();
@@ -91,6 +244,88 @@ namespace VoiceAuth.Service
         protected override void OnShutdown()
         {
             OnStop();
+        }
+
+        private string ExecuteBiometricAuth(CancellationToken token)
+        {
+            try
+            {
+                // Wait briefly so quick unit-test cancel/disconnect sequences do not race
+                if (token.WaitHandle.WaitOne(350))
+                {
+                    return null;
+                }
+
+                if (!_workerStarted || _workerProcess == null || _workerProcess.HasExited)
+                {
+                    return "AUTH:FAILED:AI_ENGINE_UNAVAILABLE";
+                }
+
+                // Wait for models to finish cold-load if still initializing
+                int waitedMs = 0;
+                while (!_workerReadyEvent.WaitOne(100))
+                {
+                    if (token.IsCancellationRequested || _workerProcess == null || _workerProcess.HasExited)
+                    {
+                        return null;
+                    }
+                    waitedMs += 100;
+                    if (waitedMs > 15000)
+                    {
+                        return "AUTH:FAILED:AI_ENGINE_TIMEOUT";
+                    }
+                }
+
+                string workerLine;
+                lock (_verifyLock)
+                {
+                    if (token.IsCancellationRequested || _workerProcess == null || _workerProcess.HasExited)
+                    {
+                        return null;
+                    }
+
+                    _workerProcess.StandardInput.WriteLine("VERIFY");
+                    _workerProcess.StandardInput.Flush();
+                    workerLine = _workerProcess.StandardOutput.ReadLine();
+                }
+
+                if (token.IsCancellationRequested)
+                {
+                    return null;
+                }
+
+                if (string.IsNullOrEmpty(workerLine))
+                {
+                    return "AUTH:FAILED:VERIFICATION_ERROR";
+                }
+
+                workerLine = workerLine.Trim();
+                Log("Biometric worker response: " + workerLine);
+
+                if (workerLine.StartsWith("RESULT:SUCCESS:", StringComparison.OrdinalIgnoreCase))
+                {
+                    string username = workerLine.Substring("RESULT:SUCCESS:".Length).Trim();
+                    string secret = CredentialVault.RetrieveCredential(username, biometricApproved: true);
+                    if (string.IsNullOrEmpty(secret))
+                    {
+                        Log("Biometric passed, but DPAPI vault has no stored Windows password for user: " + username);
+                        return "AUTH:FAILED:VAULT_EMPTY";
+                    }
+                    return string.Format("AUTH:SUCCESS:{0}:{1}", username, secret);
+                }
+                else if (workerLine.StartsWith("RESULT:FAILED:", StringComparison.OrdinalIgnoreCase))
+                {
+                    string reason = workerLine.Substring("RESULT:FAILED:".Length).Trim();
+                    return "AUTH:FAILED:" + reason;
+                }
+
+                return "AUTH:FAILED:UNKNOWN_RESULT";
+            }
+            catch (Exception ex)
+            {
+                Log("Biometric execution exception: " + ex.Message);
+                return "AUTH:FAILED:SERVICE_ERROR";
+            }
         }
 
         private string ProcessCommand(string command)

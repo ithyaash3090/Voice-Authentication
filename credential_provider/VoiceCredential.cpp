@@ -1,6 +1,7 @@
 // VoiceCredential.cpp - Implementation of ICredentialProviderCredential2 and LSA Logon Submission
 #include "VoiceCredential.h"
 #include <cstdio>
+#include <sddl.h>
 
 VoiceCredential::VoiceCredential() :
     _cRef(1),
@@ -13,6 +14,8 @@ VoiceCredential::VoiceCredential() :
     _sensitivityProfile(PROFILE_BALANCED),
     _fSensitivityThreshold(0.78f)
 {
+    InitializeCriticalSection(&_csEvents);
+
     StringCchCopyW(_szLabel, ARRAYSIZE(_szLabel), L"Voice Authentication");
     StringCchCopyW(_szStatus, ARRAYSIZE(_szStatus), L"Ready. Click to speak your passphrase.");
     StringCchCopyW(_szSubmit, ARRAYSIZE(_szSubmit), L"Authenticate");
@@ -20,6 +23,7 @@ VoiceCredential::VoiceCredential() :
     ZeroMemory(_szUsername, sizeof(_szUsername));
     ZeroMemory(_szDomain, sizeof(_szDomain));
     ZeroMemory(_szPassword, sizeof(_szPassword));
+    ZeroMemory(_szUserSid, sizeof(_szUserSid));
 
     LoadEnrolledIdentity();
 }
@@ -28,11 +32,14 @@ VoiceCredential::~VoiceCredential()
 {
     _pipeClient.StopListening();
 
+    EnterCriticalSection(&_csEvents);
     if (_pEvents)
     {
         _pEvents->Release();
         _pEvents = nullptr;
     }
+    LeaveCriticalSection(&_csEvents);
+    DeleteCriticalSection(&_csEvents);
 
     SecureZeroMemory(_szPassword, sizeof(_szPassword));
 }
@@ -46,11 +53,30 @@ void VoiceCredential::LoadEnrolledIdentity()
         StringCchCopyW(_szDomain, ARRAYSIZE(_szDomain), L".");
     }
 
-    // Attempt to load enrolled username from user_voiceprint.dat
+    // Attempt to load enrolled username from user_voiceprint.dat (module parent root or cwd)
+    WCHAR szProfilePath[MAX_PATH] = L"user_voiceprint.dat";
+    HMODULE hMod = nullptr;
+    if (GetModuleHandleExW(
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        reinterpret_cast<LPCWSTR>(&VoiceCredential::LookupMsv10PackageId),
+        &hMod) && hMod != nullptr)
+    {
+        WCHAR szModuleDir[MAX_PATH] = { 0 };
+        if (GetModuleFileNameW(hMod, szModuleDir, ARRAYSIZE(szModuleDir)) > 0)
+        {
+            PathRemoveFileSpecW(szModuleDir); // removes DLL filename (leaves credential_provider dir)
+            PathRemoveFileSpecW(szModuleDir); // removes credential_provider -> project root
+            StringCchPrintfW(szProfilePath, ARRAYSIZE(szProfilePath), L"%s\\user_voiceprint.dat", szModuleDir);
+        }
+    }
+
     BOOL bLoaded = FALSE;
     FILE* fp = nullptr;
-    // Check local or project-root user_voiceprint.dat
-    if (_wfopen_s(&fp, L"user_voiceprint.dat", L"r") == 0 && fp != nullptr)
+    if (_wfopen_s(&fp, szProfilePath, L"r") != 0 || fp == nullptr)
+    {
+        _wfopen_s(&fp, L"user_voiceprint.dat", L"r");
+    }
+    if (fp != nullptr)
     {
         char line[512];
         while (fgets(line, sizeof(line), fp))
@@ -122,10 +148,12 @@ void VoiceCredential::SetStatusText(PCWSTR pszStatus)
     if (pszStatus)
     {
         StringCchCopyW(_szStatus, ARRAYSIZE(_szStatus), pszStatus);
+        EnterCriticalSection(&_csEvents);
         if (_pEvents)
         {
             _pEvents->SetFieldString(this, VPFI_STATUS, _szStatus);
         }
+        LeaveCriticalSection(&_csEvents);
     }
 }
 
@@ -134,12 +162,14 @@ void VoiceCredential::ResetLockout()
     _dwFailureCount = 0;
     _bLockedOut = FALSE;
     SetStatusText(L"Ready. Click to speak your passphrase.");
+    EnterCriticalSection(&_csEvents);
     if (_pEvents)
     {
         _pEvents->SetFieldString(this, VPFI_STATUS, _szStatus);
         _pEvents->SetFieldState(this, VPFI_SUBMIT, CPFS_DISPLAY_IN_SELECTED_TILE);
         _pEvents->SetFieldInteractiveState(this, VPFI_SUBMIT, CPFIS_FOCUSED);
     }
+    LeaveCriticalSection(&_csEvents);
 }
 
 void VoiceCredential::SetSensitivityProfile(SensitivityProfile profile)
@@ -188,12 +218,14 @@ void VoiceCredential::OnAuthSuccess(PCWSTR pszUsername, PCWSTR pszSecret)
     _bAuthenticated = TRUE;
     SetStatusText(L"Voice verified! Unlocking desktop...");
 
+    EnterCriticalSection(&_csEvents);
     if (_pEvents)
     {
         _pEvents->SetFieldString(this, VPFI_STATUS, _szStatus);
         _pEvents->SetFieldState(this, VPFI_SUBMIT, CPFS_DISPLAY_IN_SELECTED_TILE);
         _pEvents->SetFieldInteractiveState(this, VPFI_SUBMIT, CPFIS_FOCUSED);
     }
+    LeaveCriticalSection(&_csEvents);
 }
 
 void VoiceCredential::OnAuthFailed(PCWSTR pszReason)
@@ -205,12 +237,14 @@ void VoiceCredential::OnAuthFailed(PCWSTR pszReason)
     {
         _bLockedOut = TRUE;
         SetStatusText(L"Voice lockout: 3 failed attempts. Please use PIN or Password.");
+        EnterCriticalSection(&_csEvents);
         if (_pEvents)
         {
             _pEvents->SetFieldString(this, VPFI_STATUS, _szStatus);
             _pEvents->SetFieldState(this, VPFI_SUBMIT, CPFS_HIDDEN);
             _pEvents->SetFieldInteractiveState(this, VPFI_SUBMIT, CPFIS_NONE);
         }
+        LeaveCriticalSection(&_csEvents);
         return;
     }
 
@@ -226,6 +260,17 @@ void VoiceCredential::OnAuthFailed(PCWSTR pszReason)
         StringCchPrintfW(szMessage, ARRAYSIZE(szMessage),
             L"No speech detected (Attempt %u of %u). Speak louder.",
             _dwFailureCount, MAX_FAILED_ATTEMPTS);
+    }
+    else if (pszReason && wcsstr(pszReason, L"PHRASE_MISMATCH"))
+    {
+        StringCchPrintfW(szMessage, ARRAYSIZE(szMessage),
+            L"Passphrase mismatch (Attempt %u of %u). Retry or use PIN.",
+            _dwFailureCount, MAX_FAILED_ATTEMPTS);
+    }
+    else if (pszReason && wcsstr(pszReason, L"VAULT_EMPTY"))
+    {
+        StringCchPrintfW(szMessage, ARRAYSIZE(szMessage),
+            L"Voice matched, but password not in vault. Run store_credential.py.");
     }
     else
     {
@@ -301,6 +346,7 @@ ULONG VoiceCredential::Release()
 // ICredentialProviderCredential
 HRESULT VoiceCredential::Advise(ICredentialProviderCredentialEvents* pcpce)
 {
+    EnterCriticalSection(&_csEvents);
     if (_pEvents)
     {
         _pEvents->Release();
@@ -310,16 +356,19 @@ HRESULT VoiceCredential::Advise(ICredentialProviderCredentialEvents* pcpce)
     {
         _pEvents->AddRef();
     }
+    LeaveCriticalSection(&_csEvents);
     return S_OK;
 }
 
 HRESULT VoiceCredential::UnAdvise()
 {
+    EnterCriticalSection(&_csEvents);
     if (_pEvents)
     {
         _pEvents->Release();
         _pEvents = nullptr;
     }
+    LeaveCriticalSection(&_csEvents);
     return S_OK;
 }
 
@@ -648,8 +697,11 @@ HRESULT VoiceCredential::ReportResult(
     CREDENTIAL_PROVIDER_STATUS_ICON* pcpsiOptionalStatusIcon)
 {
     UNREFERENCED_PARAMETER(ntsSubstatus);
-    UNREFERENCED_PARAMETER(ppszOptionalStatusText);
 
+    if (ppszOptionalStatusText)
+    {
+        *ppszOptionalStatusText = nullptr;
+    }
     if (pcpsiOptionalStatusIcon)
     {
         *pcpsiOptionalStatusIcon = CPSI_NONE;
@@ -690,6 +742,14 @@ HRESULT VoiceCredential::ReportResult(
     return S_OK;
 }
 
+void VoiceCredential::SetUserSid(PCWSTR pszSid)
+{
+    if (pszSid && *pszSid)
+    {
+        StringCchCopyW(_szUserSid, ARRAYSIZE(_szUserSid), pszSid);
+    }
+}
+
 HRESULT VoiceCredential::GetUserSid(PWSTR* ppszSid)
 {
     if (!ppszSid)
@@ -697,5 +757,38 @@ HRESULT VoiceCredential::GetUserSid(PWSTR* ppszSid)
         return E_POINTER;
     }
     *ppszSid = nullptr;
-    return E_NOTIMPL;
+
+    if (_szUserSid[0] != L'\0')
+    {
+        if (SUCCEEDED(SHStrDupW(_szUserSid, ppszSid)))
+        {
+            return S_OK;
+        }
+    }
+
+    if (_szUsername[0] != L'\0')
+    {
+        BYTE sidBuffer[SECURITY_MAX_SID_SIZE];
+        DWORD cbSid = sizeof(sidBuffer);
+        WCHAR szDomainName[128] = { 0 };
+        DWORD cchDomain = ARRAYSIZE(szDomainName);
+        SID_NAME_USE sidUse = SidTypeUser;
+
+        if (LookupAccountNameW(nullptr, _szUsername, sidBuffer, &cbSid, szDomainName, &cchDomain, &sidUse))
+        {
+            LPWSTR pszStringSid = nullptr;
+            if (ConvertSidToStringSidW(sidBuffer, &pszStringSid) && pszStringSid != nullptr)
+            {
+                HRESULT hr = SHStrDupW(pszStringSid, ppszSid);
+                LocalFree(pszStringSid);
+                if (SUCCEEDED(hr))
+                {
+                    return S_OK;
+                }
+            }
+        }
+    }
+
+    // Return S_FALSE (not E_NOTIMPL) per Windows 11 LogonUI Credential Provider V2 spec
+    return S_FALSE;
 }

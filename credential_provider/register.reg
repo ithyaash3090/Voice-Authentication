@@ -5,7 +5,7 @@ Windows Registry Editor Version 5.00
 @="Voice Authentication Credential Provider"
 
 [HKEY_CLASSES_ROOT\CLSID\{B8A4620A-82E5-4C3D-88F4-44F4E25518D0}\InprocServer32]
-@="C:\\backup\\college\\Projects\\Voice Authentication\\credential_provider\\VoiceCredentialProvider.dll"
+@="C:\\Projects\\Voice Authetication\\credential_provider\\VoiceCredentialProvider.dll"
 "ThreadingModel"="Apartment"
 
 ; Register with Windows Logon Credential Providers Filter
