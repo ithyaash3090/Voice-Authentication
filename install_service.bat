@@ -37,6 +37,17 @@ echo ===========================================================================
 echo Installing %DISPLAY_NAME% (%SERVICE_NAME%)...
 echo ==============================================================================
 
+rem Stop and delete existing service BEFORE compiling so VoiceAuthService.exe is unlocked
+sc query "%SERVICE_NAME%" >nul 2>&1
+if %ERRORLEVEL% equ 0 (
+    echo [INFO] Existing %SERVICE_NAME% found. Stopping and removing...
+    sc stop "%SERVICE_NAME%" >nul 2>&1
+    timeout /t 2 /nobreak >nul 2>&1
+    taskkill /F /IM VoiceAuthService.exe >nul 2>&1
+    sc delete "%SERVICE_NAME%" >nul 2>&1
+    timeout /t 1 /nobreak >nul 2>&1
+)
+
 rem Compile service to ensure latest binary is active
 echo [INFO] Compiling VoiceAuthService.exe via service\build.bat...
 call "%BASE_DIR%service\build.bat"
@@ -53,16 +64,6 @@ if not "%PYTHON_EXE%"=="" (
     reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "PythonExe" /t REG_SZ /d "%PYTHON_EXE%" /f >nul 2>&1
 )
 reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "InstallDir" /t REG_SZ /d "%BASE_DIR%" /f >nul 2>&1
-
-rem Stop and delete existing service if present
-sc query "%SERVICE_NAME%" >nul 2>&1
-if %ERRORLEVEL% equ 0 (
-    echo [INFO] Existing %SERVICE_NAME% found. Stopping and removing...
-    sc stop "%SERVICE_NAME%" >nul 2>&1
-    timeout /t 2 /nobreak >nul 2>&1
-    sc delete "%SERVICE_NAME%" >nul 2>&1
-    timeout /t 1 /nobreak >nul 2>&1
-)
 
 rem Register service under LocalSystem with Automatic boot startup
 echo [INFO] Registering service with Windows Service Control Manager...
