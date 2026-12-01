@@ -37,15 +37,22 @@ echo ===========================================================================
 echo Installing %DISPLAY_NAME% (%SERVICE_NAME%)...
 echo ==============================================================================
 
-rem Compile service if executable does not exist
-if not exist "%SERVICE_EXE%" (
-    echo [INFO] VoiceAuthService.exe not found. Compiling via service\build.bat...
-    call "%BASE_DIR%service\build.bat"
-    if %ERRORLEVEL% neq 0 (
-        echo [ERROR] Failed to compile VoiceAuthService.exe.
-        exit /b %ERRORLEVEL%
-    )
+rem Compile service to ensure latest binary is active
+echo [INFO] Compiling VoiceAuthService.exe via service\build.bat...
+call "%BASE_DIR%service\build.bat"
+if %ERRORLEVEL% neq 0 (
+    echo [ERROR] Failed to compile VoiceAuthService.exe.
+    exit /b %ERRORLEVEL%
 )
+
+rem Persist active Python executable path for LocalSystem Session 0 worker
+for /f "delims=" %%P in ('python -c "import sys; print(sys.executable)" 2^>nul') do set PYTHON_EXE=%%P
+if not "%PYTHON_EXE%"=="" (
+    echo [INFO] Recording Python runtime for LocalSystem service: %PYTHON_EXE%
+    >"%BASE_DIR%service\python_path.txt" echo %PYTHON_EXE%
+    reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "PythonExe" /t REG_SZ /d "%PYTHON_EXE%" /f >nul 2>&1
+)
+reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "InstallDir" /t REG_SZ /d "%BASE_DIR%" /f >nul 2>&1
 
 rem Stop and delete existing service if present
 sc query "%SERVICE_NAME%" >nul 2>&1

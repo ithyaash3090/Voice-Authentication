@@ -31,6 +31,7 @@ namespace VoiceAuth.Service
 
         public event Action<string> OnLogMessage;
         public event Action<string> OnCommandReceived;
+        public event Action<Action<string>, CancellationToken> OnListenSessionRequested;
 
         public NamedPipeServer(string pipeName = DefaultPipeName, CommandHandler commandHandler = null)
         {
@@ -179,17 +180,39 @@ namespace VoiceAuth.Service
 
         /// <summary>
         /// Handle an active connected client stream. Reads line-delimited commands and sends responses.
+        /// Supports asynchronous push responses for CMD:START_LISTEN sessions.
         /// </summary>
         private void ProcessClient(NamedPipeServerStream stream)
         {
             using (stream)
             {
+                CancellationTokenSource sessionCts = null;
+                object writeLock = new object();
+                bool streamDisposed = false;
+
                 try
                 {
                     UTF8Encoding utf8NoBom = new UTF8Encoding(false);
                     using (StreamReader reader = new StreamReader(stream, utf8NoBom))
                     using (StreamWriter writer = new StreamWriter(stream, utf8NoBom) { AutoFlush = true })
                     {
+                        Action<string> safeWriteLine = line =>
+                        {
+                            lock (writeLock)
+                            {
+                                if (!streamDisposed && stream.IsConnected && !string.IsNullOrEmpty(line))
+                                {
+                                    try
+                                    {
+                                        writer.WriteLine(line);
+                                        writer.Flush();
+                                    }
+                                    catch (IOException) { }
+                                    catch (ObjectDisposedException) { }
+                                }
+                            }
+                        };
+
                         while (stream.IsConnected && !_cts.IsCancellationRequested)
                         {
                             string commandLine = reader.ReadLine();
@@ -210,12 +233,36 @@ namespace VoiceAuth.Service
                                 OnCommandReceived(commandLine);
                             }
 
+                            string upper = commandLine.ToUpperInvariant();
+                            if (upper == "CMD:CANCEL" && sessionCts != null)
+                            {
+                                try { sessionCts.Cancel(); } catch { }
+                            }
+
                             // Process command through handler
                             string response = _commandHandler(commandLine);
 
-                            // Send response followed by newline
-                            writer.WriteLine(response);
-                            writer.Flush();
+                            // Send synchronous response followed by newline
+                            safeWriteLine(response);
+
+                            // Trigger asynchronous biometric listen session if subscribed
+                            if (upper == "CMD:START_LISTEN" && OnListenSessionRequested != null)
+                            {
+                                if (sessionCts != null)
+                                {
+                                    try { sessionCts.Cancel(); sessionCts.Dispose(); } catch { }
+                                }
+                                sessionCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                                CancellationToken sessionToken = sessionCts.Token;
+                                Action<string> sessionPush = line =>
+                                {
+                                    if (!sessionToken.IsCancellationRequested)
+                                    {
+                                        safeWriteLine(line);
+                                    }
+                                };
+                                OnListenSessionRequested(sessionPush, sessionToken);
+                            }
                         }
                     }
                 }
@@ -226,6 +273,14 @@ namespace VoiceAuth.Service
                 catch (Exception ex)
                 {
                     Log(string.Format("Client handler exception: {0}", ex.Message));
+                }
+                finally
+                {
+                    streamDisposed = true;
+                    if (sessionCts != null)
+                    {
+                        try { sessionCts.Cancel(); sessionCts.Dispose(); } catch { }
+                    }
                 }
             }
         }

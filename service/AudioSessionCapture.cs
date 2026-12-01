@@ -118,7 +118,7 @@ namespace VoiceAuth.Service
         int GetState(out DeviceState pdwState);
     }
 
-    [Guid("1CB9AD4C-DBFA-4c32-B1A2-72FBF0764523"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IAudioClient
     {
         [PreserveSig]
@@ -193,7 +193,7 @@ namespace VoiceAuth.Service
     /// </summary>
     public class AudioSessionCapture : IMMNotificationClient, IDisposable
     {
-        private static readonly Guid IID_IAudioClient = new Guid("1CB9AD4C-DBFA-4c32-B1A2-72FBF0764523");
+        private static readonly Guid IID_IAudioClient = new Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2");
         private static readonly Guid IID_IAudioCaptureClient = new Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317");
         private static readonly Guid KSDATAFORMAT_SUBTYPE_IEEE_FLOAT = new Guid("00000003-0000-0010-8000-00aa00389b71");
 

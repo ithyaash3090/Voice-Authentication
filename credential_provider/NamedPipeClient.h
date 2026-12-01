@@ -1,4 +1,4 @@
-// NamedPipeClient.h - Win32 Named Pipe client for VoiceAuthService IPC
+// NamedPipeClient.h - Overlapped Win32 Named Pipe client for VoiceAuthService IPC
 #pragma once
 
 #include "common.h"
@@ -19,10 +19,10 @@ public:
     NamedPipeClient();
     ~NamedPipeClient();
 
-    BOOL Connect(DWORD dwTimeoutMs = 1500);
+    BOOL Connect(DWORD dwTimeoutMs = 300);
     void Disconnect();
 
-    BOOL SendCommand(const char* pszCommand, char* pszResponse, DWORD cbResponse, DWORD dwTimeoutMs = 3000);
+    BOOL SendCommand(const char* pszCommand, char* pszResponse, DWORD cbResponse, DWORD dwTimeoutMs = 2000);
 
     BOOL StartListening(INamedPipeCallback* pCallback);
     void StopListening();
@@ -33,11 +33,13 @@ public:
 private:
     static DWORD WINAPI ListenerThreadProc(LPVOID lpParam);
     void ListenerLoop();
+    BOOL WriteLineOverlapped(HANDLE hPipe, const char* pszLine, DWORD dwTimeoutMs);
+    BOOL ReadLineOverlapped(HANDLE hPipe, char* pszOut, DWORD cbOut, DWORD dwTimeoutMs);
 
     HANDLE _hPipe;
     HANDLE _hThread;
     HANDLE _hStopEvent;
     INamedPipeCallback* _pCallback;
-    BOOL _bListening;
+    volatile LONG _bListening;
     CRITICAL_SECTION _cs;
 };

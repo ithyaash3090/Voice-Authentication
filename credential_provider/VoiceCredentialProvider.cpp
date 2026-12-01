@@ -1,5 +1,6 @@
-// VoiceCredentialProvider.cpp - Implementation of ICredentialProvider interface
+// VoiceCredentialProvider.cpp - Implementation of ICredentialProvider and ICredentialProviderSetUserArray
 #include "VoiceCredentialProvider.h"
+#include <sddl.h>
 
 static CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR s_rgFieldDescriptors[] =
 {
@@ -15,7 +16,9 @@ VoiceCredentialProvider::VoiceCredentialProvider() :
     _dwFlags(0),
     _pEvents(nullptr),
     _upAdviseContext(0),
-    _pCredential(nullptr)
+    _pCredential(nullptr),
+    _bUserArraySet(FALSE),
+    _bHasUsers(TRUE)
 {
 }
 
@@ -23,6 +26,7 @@ VoiceCredentialProvider::~VoiceCredentialProvider()
 {
     if (_pCredential)
     {
+        _pCredential->SetProviderEvents(nullptr, 0);
         _pCredential->Release();
         _pCredential = nullptr;
     }
@@ -43,6 +47,12 @@ HRESULT VoiceCredentialProvider::QueryInterface(REFIID riid, void** ppv)
     if (riid == IID_IUnknown || riid == IID_ICredentialProvider)
     {
         *ppv = static_cast<ICredentialProvider*>(this);
+        AddRef();
+        return S_OK;
+    }
+    if (riid == IID_ICredentialProviderSetUserArray)
+    {
+        *ppv = static_cast<ICredentialProviderSetUserArray*>(this);
         AddRef();
         return S_OK;
     }
@@ -71,7 +81,6 @@ HRESULT VoiceCredentialProvider::SetUsageScenario(CREDENTIAL_PROVIDER_USAGE_SCEN
     _cpus = cpus;
     _dwFlags = dwFlags;
 
-    // Support Windows Unlock and Logon scenarios
     switch (cpus)
     {
     case CPUS_LOGON:
@@ -83,6 +92,14 @@ HRESULT VoiceCredentialProvider::SetUsageScenario(CREDENTIAL_PROVIDER_USAGE_SCEN
             {
                 return E_OUTOFMEMORY;
             }
+            _pCredential->Initialize(cpus);
+            if (_pEvents)
+            {
+                _pCredential->SetProviderEvents(_pEvents, _upAdviseContext);
+            }
+        }
+        else
+        {
             _pCredential->Initialize(cpus);
         }
         return S_OK;
@@ -110,17 +127,108 @@ HRESULT VoiceCredentialProvider::Advise(ICredentialProviderEvents* pcpe, UINT_PT
     {
         _pEvents->AddRef();
     }
+    if (_pCredential)
+    {
+        _pCredential->SetProviderEvents(_pEvents, _upAdviseContext);
+    }
     return S_OK;
 }
 
 HRESULT VoiceCredentialProvider::UnAdvise()
 {
+    if (_pCredential)
+    {
+        _pCredential->SetProviderEvents(nullptr, 0);
+    }
     if (_pEvents)
     {
         _pEvents->Release();
         _pEvents = nullptr;
     }
     _upAdviseContext = 0;
+    return S_OK;
+}
+
+HRESULT VoiceCredentialProvider::SetUserArray(ICredentialProviderUserArray* users)
+{
+    if (!users)
+    {
+        return E_INVALIDARG;
+    }
+
+    _bUserArraySet = TRUE;
+    DWORD dwUserCount = 0;
+    HRESULT hr = users->GetCount(&dwUserCount);
+    if (FAILED(hr) || dwUserCount == 0)
+    {
+        _bHasUsers = FALSE;
+        return S_OK;
+    }
+
+    _bHasUsers = TRUE;
+    if (!_pCredential)
+    {
+        return S_OK;
+    }
+
+    PCWSTR pszEnrolledUser = _pCredential->GetEnrolledUsername();
+    WCHAR szBestSid[128] = { 0 };
+    WCHAR szBestDomain[128] = { 0 };
+    WCHAR szBestUser[128] = { 0 };
+    BOOL bMatchedEnrolled = FALSE;
+
+    for (DWORD i = 0; i < dwUserCount; ++i)
+    {
+        ICredentialProviderUser* pUser = nullptr;
+        if (FAILED(users->GetAt(i, &pUser)) || !pUser)
+        {
+            continue;
+        }
+
+        LPWSTR pszSid = nullptr;
+        if (SUCCEEDED(pUser->GetSid(&pszSid)) && pszSid)
+        {
+            WCHAR szAccount[128] = { 0 };
+            WCHAR szDomain[128] = { 0 };
+            PSID pSid = nullptr;
+            if (ConvertStringSidToSidW(pszSid, &pSid) && pSid)
+            {
+                DWORD cchAccount = ARRAYSIZE(szAccount);
+                DWORD cchDomain = ARRAYSIZE(szDomain);
+                SID_NAME_USE sidUse = SidTypeUnknown;
+                LookupAccountSidW(nullptr, pSid, szAccount, &cchAccount, szDomain, &cchDomain, &sidUse);
+                LocalFree(pSid);
+            }
+
+            BOOL isMatch = (pszEnrolledUser && *pszEnrolledUser && szAccount[0] != L'\0' &&
+                            _wcsicmp(szAccount, pszEnrolledUser) == 0);
+
+            if (isMatch || szBestSid[0] == L'\0')
+            {
+                StringCchCopyW(szBestSid, ARRAYSIZE(szBestSid), pszSid);
+                StringCchCopyW(szBestDomain, ARRAYSIZE(szBestDomain), szDomain);
+                StringCchCopyW(szBestUser, ARRAYSIZE(szBestUser), szAccount);
+                if (isMatch)
+                {
+                    bMatchedEnrolled = TRUE;
+                }
+            }
+
+            CoTaskMemFree(pszSid);
+        }
+        pUser->Release();
+
+        if (bMatchedEnrolled)
+        {
+            break;
+        }
+    }
+
+    if (szBestSid[0] != L'\0')
+    {
+        _pCredential->SetUserIdentity(szBestSid, szBestDomain, szBestUser);
+    }
+
     return S_OK;
 }
 
@@ -156,11 +264,21 @@ HRESULT VoiceCredentialProvider::GetCredentialCount(DWORD* pdwCount, DWORD* pdwD
         return E_POINTER;
     }
 
-    if (_pCredential && (_cpus == CPUS_LOGON || _cpus == CPUS_UNLOCK_WORKSTATION))
+    if (_pCredential && (_cpus == CPUS_LOGON || _cpus == CPUS_UNLOCK_WORKSTATION) &&
+        (!_bUserArraySet || _bHasUsers))
     {
         *pdwCount = 1;
-        *pdwDefault = 0;
-        *pbAutoLogonWithDefault = FALSE;
+        if (_pCredential->IsAutoLogonPending())
+        {
+            *pdwDefault = 0;
+            *pbAutoLogonWithDefault = TRUE;
+        }
+        else
+        {
+            // Keep Windows PIN/Password as the safe default tile; never lock screen into Voice tile on boot
+            *pdwDefault = CREDENTIAL_PROVIDER_NO_DEFAULT;
+            *pbAutoLogonWithDefault = FALSE;
+        }
     }
     else
     {

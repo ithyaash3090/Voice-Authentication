@@ -63,6 +63,7 @@ x86/
 *.pem
 *.key
 credentials.vault
+service/python_path.txt
 
 # IDEs & Editors
 .vscode/

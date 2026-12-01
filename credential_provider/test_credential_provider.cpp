@@ -99,7 +99,9 @@ int main()
     hr = pProvider->GetCredentialCount(&dwCount, &dwDefault, &bAutoLogon);
     assert(SUCCEEDED(hr));
     assert(dwCount == 1);
-    std::cout << "[6/8] UsageScenario: CPUS_LOGON registered. Active tile count: " << dwCount << std::endl;
+    assert(dwDefault == CREDENTIAL_PROVIDER_NO_DEFAULT);
+    assert(bAutoLogon == FALSE);
+    std::cout << "[6/8] UsageScenario: CPUS_LOGON registered. Active tile count: " << dwCount << " (Safe default: NO_DEFAULT)" << std::endl;
 
     ICredentialProviderCredential* pCredential = nullptr;
     hr = pProvider->GetCredentialAt(0, &pCredential);
@@ -206,6 +208,13 @@ int main()
     {
         VoiceCredential* pVoiceCred = static_cast<VoiceCredential*>(pCredential);
         pVoiceCred->ResetLockout();
+        assert(!pVoiceCred->IsLockedOut());
+        assert(pVoiceCred->GetFailureCount() == 0);
+
+        // Verify infrastructure errors (SERVICE_OFFLINE / VAULT_EMPTY / TIMEOUT) do NOT lock out user
+        pVoiceCred->SimulateAuthFailure(L"SERVICE_OFFLINE");
+        pVoiceCred->SimulateAuthFailure(L"VAULT_EMPTY");
+        pVoiceCred->SimulateAuthFailure(L"TIMEOUT");
         assert(!pVoiceCred->IsLockedOut());
         assert(pVoiceCred->GetFailureCount() == 0);
 

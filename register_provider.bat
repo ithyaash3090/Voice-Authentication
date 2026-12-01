@@ -35,17 +35,24 @@ echo ===========================================================================
 echo Registering %PROVIDER_NAME% (%CLSID%)...
 echo ==============================================================================
 
-rem Check DLL existence
-if not exist "%DLL_PATH%" (
-    echo [INFO] VoiceCredentialProvider.dll not found. Attempting build...
+rem Always rebuild VoiceCredentialProvider.dll if mingw32-make is available so latest safety fixes apply
+where mingw32-make >nul 2>&1
+if %ERRORLEVEL% equ 0 (
+    echo [INFO] Building latest VoiceCredentialProvider.dll...
     pushd "%BASE_DIR%credential_provider"
     call mingw32-make all
     popd
-    if not exist "%DLL_PATH%" (
-        echo [ERROR] Failed to locate or compile VoiceCredentialProvider.dll at %DLL_PATH%.
-        exit /b 1
-    )
 )
+
+rem Check DLL existence
+if not exist "%DLL_PATH%" (
+    echo [ERROR] Failed to locate or compile VoiceCredentialProvider.dll at %DLL_PATH%.
+    exit /b 1
+)
+
+echo [INFO] Granting SYSTEM read/execute access and saving InstallDir...
+icacls "%DLL_PATH%" /grant "NT AUTHORITY\SYSTEM":(RX) >nul 2>&1
+reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "InstallDir" /t REG_SZ /d "%BASE_DIR%" /f >nul 2>&1
 
 echo [INFO] Registering COM InprocServer32...
 reg add "HKCR\CLSID\%CLSID%" /ve /t REG_SZ /d "%PROVIDER_NAME%" /f >nul

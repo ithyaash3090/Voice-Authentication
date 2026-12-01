@@ -1,4 +1,4 @@
-// VoiceCredential.h - Interface declaration for ICredentialProviderCredential2
+// VoiceCredential.h - Interface declaration for ICredentialProviderCredential2 and LSA Logon Submission
 #pragma once
 
 #include "common.h"
@@ -42,13 +42,17 @@ public:
     // ICredentialProviderCredential2
     IFACEMETHODIMP GetUserSid(PWSTR* ppszSid);
 
-    // INamedPipeCallback
+    // INamedPipeCallback (invoked from background IPC thread; marshaled safely to STA UI thread)
     virtual void OnStatusChanged(PCWSTR pszStatus) override;
     virtual void OnAuthSuccess(PCWSTR pszUsername, PCWSTR pszSecret) override;
     virtual void OnAuthFailed(PCWSTR pszReason) override;
 
     VoiceCredential();
     HRESULT Initialize(DWORD cpus);
+    void SetProviderEvents(ICredentialProviderEvents* pProviderEvents, UINT_PTR upAdviseContext);
+    void SetUserIdentity(PCWSTR pszSid, PCWSTR pszDomain, PCWSTR pszUsername);
+    PCWSTR GetEnrolledUsername() const { return _szUsername; }
+    BOOL IsAutoLogonPending() const { return _bAutoLogonPending; }
     void SetStatusText(PCWSTR pszStatus);
 
     // Issue 14: Multi-Factor Authentication Fallback and Lockout Policy
@@ -68,23 +72,51 @@ public:
 private:
     virtual ~VoiceCredential();
 
+    enum PendingEventType
+    {
+        EVENT_NONE = 0,
+        EVENT_STATUS = 1,
+        EVENT_AUTH_SUCCESS = 2,
+        EVENT_AUTH_FAILED = 3
+    };
+
     void LoadEnrolledIdentity();
     static ULONG LookupMsv10PackageId();
+    void EnsureNotifyWindow();
+    void DestroyNotifyWindow();
+    void ProcessPendingUiEvent();
+    void ApplyStatusTextUi(PCWSTR pszStatus);
+    void ApplyAuthSuccessUi(PCWSTR pszUsername, PCWSTR pszSecret);
+    void ApplyAuthFailedUi(PCWSTR pszReason);
+    static LRESULT CALLBACK NotifyWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
     LONG _cRef;
     DWORD _cpus;
     ICredentialProviderCredentialEvents* _pEvents;
+    ICredentialProviderEvents* _pProviderEvents;
+    UINT_PTR _upAdviseContext;
     WCHAR _szStatus[256];
     WCHAR _szLabel[64];
     WCHAR _szSubmit[32];
     BOOL _bSelected;
+
+    // STA message-only window and thread-safe IPC event staging
+    HWND _hwndNotify;
+    CRITICAL_SECTION _csState;
+    PendingEventType _pendingType;
+    WCHAR _szPendingStatus[256];
+    WCHAR _szPendingUser[128];
+    WCHAR _szPendingSecret[128];
+    WCHAR _szPendingReason[128];
 
     // Biometric authentication state & LSA credentials
     NamedPipeClient _pipeClient;
     WCHAR _szUsername[128];
     WCHAR _szDomain[128];
     WCHAR _szPassword[128];
+    WCHAR _szUserSid[128];
     BOOL _bAuthenticated;
+    BOOL _bAutoLogonPending;
 
     // Issue 14: Lockout Policy and Sensitivity Threshold State
     DWORD _dwFailureCount;

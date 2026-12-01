@@ -4,10 +4,12 @@ using System.Configuration.Install;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
+using System.Security;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Threading;
+using Microsoft.Win32;
 
 namespace VoiceAuth.Service
 {
@@ -24,6 +26,11 @@ namespace VoiceAuth.Service
         private NamedPipeServer _pipeServer;
         private AudioSessionCapture _audioCapture;
         private ManualResetEvent _shutdownEvent;
+        private readonly object _workerLock = new object();
+        private Process _pythonWorker;
+        private StreamWriter _workerStdin;
+        private StreamReader _workerStdout;
+        private bool _workerReady;
 
         public VoiceAuthService()
         {
@@ -51,7 +58,14 @@ namespace VoiceAuth.Service
                 _pipeServer = new NamedPipeServer(NamedPipeServer.DefaultPipeName, ProcessCommand);
                 _pipeServer.OnLogMessage += Log;
                 _pipeServer.OnCommandReceived += OnPipeCommand;
+                _pipeServer.OnListenSessionRequested += HandleAsyncListenSession;
                 _pipeServer.Start();
+
+                // Preload Python offline biometric worker in the background when running as a Windows Service
+                if (!Environment.UserInteractive)
+                {
+                    ThreadPool.QueueUserWorkItem(_ => EnsurePythonWorkerReady());
+                }
 
                 Log("VoiceAuthService started successfully. Named Pipe server and WASAPI capture ready.");
             }
@@ -65,6 +79,11 @@ namespace VoiceAuth.Service
         protected override void OnStop()
         {
             Log("VoiceAuthService stopping...");
+
+            if (_shutdownEvent != null)
+            {
+                _shutdownEvent.Set();
+            }
 
             if (_audioCapture != null)
             {
@@ -80,10 +99,7 @@ namespace VoiceAuth.Service
                 _pipeServer = null;
             }
 
-            if (_shutdownEvent != null)
-            {
-                _shutdownEvent.Set();
-            }
+            StopPythonWorker();
 
             Log("VoiceAuthService stopped.");
         }
@@ -122,6 +138,354 @@ namespace VoiceAuth.Service
         private void OnPipeCommand(string command)
         {
             // Extensible hook for Phase 2/3 pipeline actions
+        }
+
+        private string GetProjectRootDir()
+        {
+            string serviceDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
+            DirectoryInfo parent = Directory.GetParent(serviceDir);
+            return parent != null ? parent.FullName : serviceDir;
+        }
+
+        private string ResolvePythonExecutable()
+        {
+            string serviceDir = AppDomain.CurrentDomain.BaseDirectory;
+            string configFile = Path.Combine(serviceDir, "python_path.txt");
+            if (File.Exists(configFile))
+            {
+                try
+                {
+                    string candidate = File.ReadAllText(configFile, Encoding.UTF8).Trim();
+                    if (!string.IsNullOrEmpty(candidate) && File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
+                }
+                catch { }
+            }
+
+            try
+            {
+                using (RegistryKey rk = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (RegistryKey sub = rk.OpenSubKey(@"SOFTWARE\VoiceAuthentication"))
+                {
+                    if (sub != null)
+                    {
+                        object val = sub.GetValue("PythonExe");
+                        if (val != null && File.Exists(val.ToString()))
+                        {
+                            return val.ToString();
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return "python";
+        }
+
+        private bool EnsurePythonWorkerReady()
+        {
+            lock (_workerLock)
+            {
+                if (_workerReady && _pythonWorker != null && !_pythonWorker.HasExited)
+                {
+                    return true;
+                }
+
+                StopPythonWorkerUnlocked();
+
+                try
+                {
+                    string rootDir = GetProjectRootDir();
+                    string workerScript = Path.Combine(rootDir, "scripts", "service_auth_worker.py");
+                    if (!File.Exists(workerScript))
+                    {
+                        Log("Biometric worker script not found: " + workerScript);
+                        return false;
+                    }
+
+                    string pythonExe = ResolvePythonExecutable();
+                    ProcessStartInfo psi = new ProcessStartInfo
+                    {
+                        FileName = pythonExe,
+                        Arguments = string.Format("\"{0}\"", workerScript),
+                        WorkingDirectory = rootDir,
+                        UseShellExecute = false,
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true,
+                        StandardOutputEncoding = Encoding.UTF8
+                    };
+
+                    _pythonWorker = Process.Start(psi);
+                    if (_pythonWorker == null)
+                    {
+                        return false;
+                    }
+
+                    _workerStdin = _pythonWorker.StandardInput;
+                    _workerStdout = _pythonWorker.StandardOutput;
+
+                    // Wait up to 25 seconds for cold model load READY signal
+                    string readyLine = null;
+                    Thread readThread = new Thread(() =>
+                    {
+                        try { readyLine = _workerStdout.ReadLine(); } catch { }
+                    }) { IsBackground = true };
+                    readThread.Start();
+
+                    if (!readThread.Join(25000) || readyLine == null || readyLine.Trim() != "READY")
+                    {
+                        Log("Python biometric worker failed to signal READY cleanly.");
+                        StopPythonWorkerUnlocked();
+                        return false;
+                    }
+
+                    _workerReady = true;
+                    Log("Python biometric worker READY.");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    Log("Failed starting Python biometric worker: " + ex.Message);
+                    StopPythonWorkerUnlocked();
+                    return false;
+                }
+            }
+        }
+
+        private void StopPythonWorker()
+        {
+            lock (_workerLock)
+            {
+                StopPythonWorkerUnlocked();
+            }
+        }
+
+        private void StopPythonWorkerUnlocked()
+        {
+            _workerReady = false;
+            try
+            {
+                if (_workerStdin != null)
+                {
+                    _workerStdin.WriteLine("EXIT");
+                    _workerStdin.Flush();
+                    _workerStdin.Dispose();
+                    _workerStdin = null;
+                }
+            }
+            catch { }
+
+            try
+            {
+                if (_workerStdout != null)
+                {
+                    _workerStdout.Dispose();
+                    _workerStdout = null;
+                }
+            }
+            catch { }
+
+            try
+            {
+                if (_pythonWorker != null)
+                {
+                    if (!_pythonWorker.HasExited && !_pythonWorker.WaitForExit(1000))
+                    {
+                        _pythonWorker.Kill();
+                    }
+                    _pythonWorker.Dispose();
+                    _pythonWorker = null;
+                }
+            }
+            catch { }
+        }
+
+        private string VerifyWavWithWorker(string wavPath)
+        {
+            lock (_workerLock)
+            {
+                if (!EnsurePythonWorkerReady())
+                {
+                    return "FAIL:SERVICE_ERROR";
+                }
+
+                try
+                {
+                    _workerStdin.WriteLine("VERIFY:" + wavPath);
+                    _workerStdin.Flush();
+
+                    string resultLine = null;
+                    Thread readThread = new Thread(() =>
+                    {
+                        try { resultLine = _workerStdout.ReadLine(); } catch { }
+                    }) { IsBackground = true };
+                    readThread.Start();
+
+                    if (!readThread.Join(8000) || string.IsNullOrEmpty(resultLine))
+                    {
+                        StopPythonWorkerUnlocked();
+                        return "FAIL:SERVICE_ERROR";
+                    }
+
+                    return resultLine.Trim();
+                }
+                catch
+                {
+                    StopPythonWorkerUnlocked();
+                    return "FAIL:SERVICE_ERROR";
+                }
+            }
+        }
+
+        private static void WritePcm16MonoWav(string filePath, byte[] pcmBytes, int sampleRate)
+        {
+            using (FileStream fs = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (BinaryWriter bw = new BinaryWriter(fs))
+            {
+                int dataLength = pcmBytes.Length;
+                bw.Write(Encoding.ASCII.GetBytes("RIFF"));
+                bw.Write(36 + dataLength);
+                bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+                bw.Write(Encoding.ASCII.GetBytes("fmt "));
+                bw.Write(16);
+                bw.Write((short)1); // PCM
+                bw.Write((short)1); // Mono
+                bw.Write(sampleRate);
+                bw.Write(sampleRate * 2);
+                bw.Write((short)2);
+                bw.Write((short)16);
+                bw.Write(Encoding.ASCII.GetBytes("data"));
+                bw.Write(dataLength);
+                bw.Write(pcmBytes);
+            }
+        }
+
+        private void HandleAsyncListenSession(Action<string> pushResult, CancellationToken token)
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                if (_audioCapture == null || pushResult == null)
+                {
+                    return;
+                }
+
+                MemoryStream pcmStream = new MemoryStream();
+                object bufferLock = new object();
+                Action<byte[]> audioHandler = chunk =>
+                {
+                    if (chunk == null || chunk.Length == 0 || token.IsCancellationRequested) return;
+                    lock (bufferLock)
+                    {
+                        if (pcmStream.Length < AudioSessionCapture.TargetSampleRate * 2 * 5)
+                        {
+                            pcmStream.Write(chunk, 0, chunk.Length);
+                        }
+                    }
+                };
+
+                string tempWav = null;
+                try
+                {
+                    _audioCapture.OnAudioDataAvailable += audioHandler;
+                    if (!_audioCapture.IsCapturing)
+                    {
+                        _audioCapture.Start();
+                    }
+
+                    // Record up to 3.4 seconds, checking cancellation every 50 ms
+                    for (int elapsed = 0; elapsed < 3400; elapsed += 50)
+                    {
+                        if (token.IsCancellationRequested || (_shutdownEvent != null && _shutdownEvent.WaitOne(0)))
+                        {
+                            return;
+                        }
+                        Thread.Sleep(50);
+                    }
+
+                    _audioCapture.Stop();
+
+                    if (token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    byte[] pcmBytes;
+                    lock (bufferLock)
+                    {
+                        pcmBytes = pcmStream.ToArray();
+                    }
+
+                    if (pcmBytes.Length < 3200)
+                    {
+                        pushResult("AUTH:FAILED:NO_SPEECH");
+                        return;
+                    }
+
+                    tempWav = Path.Combine(Path.GetTempPath(), "voice_auth_" + Guid.NewGuid().ToString("N") + ".wav");
+                    WritePcm16MonoWav(tempWav, pcmBytes, AudioSessionCapture.TargetSampleRate);
+
+                    string workerResult = VerifyWavWithWorker(tempWav);
+                    if (token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    if (workerResult.StartsWith("OK:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string username = workerResult.Substring(3).Trim();
+                        string vaultPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vault.dat");
+                        try
+                        {
+                            string password = CredentialVault.RetrieveCredential(username, biometricApproved: true, vaultPath: vaultPath);
+                            if (string.IsNullOrEmpty(password))
+                            {
+                                pushResult("AUTH:FAILED:VAULT_EMPTY");
+                            }
+                            else
+                            {
+                                pushResult(string.Format("AUTH:SUCCESS:{0}:{1}", username, password));
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Log("CredentialVault lookup failed: " + ex.Message);
+                            pushResult("AUTH:FAILED:VAULT_EMPTY");
+                        }
+                    }
+                    else if (workerResult.StartsWith("FAIL:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        pushResult("AUTH:FAILED:" + workerResult.Substring(5).Trim());
+                    }
+                    else
+                    {
+                        pushResult("AUTH:FAILED:SERVICE_ERROR");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log("Async listen session error: " + ex.Message);
+                    if (!token.IsCancellationRequested)
+                    {
+                        pushResult("AUTH:FAILED:SERVICE_ERROR");
+                    }
+                }
+                finally
+                {
+                    if (_audioCapture != null)
+                    {
+                        _audioCapture.OnAudioDataAvailable -= audioHandler;
+                    }
+                    pcmStream.Dispose();
+                    if (!string.IsNullOrEmpty(tempWav) && File.Exists(tempWav))
+                    {
+                        try { File.Delete(tempWav); } catch { }
+                    }
+                }
+            });
         }
 
         private static void Log(string message)

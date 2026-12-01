@@ -1,4 +1,4 @@
-// NamedPipeClient.cpp - Win32 Named Pipe client implementation for VoiceAuthService IPC
+// NamedPipeClient.cpp - Non-blocking overlapped Win32 Named Pipe client for VoiceAuthService IPC
 #include "NamedPipeClient.h"
 #include <cstdio>
 #include <cstring>
@@ -10,7 +10,7 @@ NamedPipeClient::NamedPipeClient() :
     _hThread(nullptr),
     _hStopEvent(nullptr),
     _pCallback(nullptr),
-    _bListening(FALSE)
+    _bListening(0)
 {
     InitializeCriticalSection(&_cs);
     _hStopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -32,96 +32,237 @@ NamedPipeClient::~NamedPipeClient()
 BOOL NamedPipeClient::Connect(DWORD dwTimeoutMs)
 {
     EnterCriticalSection(&_cs);
-
     if (_hPipe != INVALID_HANDLE_VALUE && _hPipe != nullptr)
     {
         LeaveCriticalSection(&_cs);
         return TRUE;
     }
+    LeaveCriticalSection(&_cs);
 
-    // Wait for pipe availability if busy
-    if (!WaitNamedPipeW(PipeName, dwTimeoutMs))
-    {
-        // Try direct open once before failing
-    }
-
-    _hPipe = CreateFileW(
+    // Try opening immediately with FILE_FLAG_OVERLAPPED so ReadFile/WriteFile never deadlock CloseHandle
+    HANDLE hPipe = CreateFileW(
         PipeName,
         GENERIC_READ | GENERIC_WRITE,
         0,
         nullptr,
         OPEN_EXISTING,
-        0,
+        FILE_FLAG_OVERLAPPED,
         nullptr
     );
 
-    BOOL bSuccess = (_hPipe != INVALID_HANDLE_VALUE);
+    if (hPipe == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY)
+    {
+        DWORD waitMs = (dwTimeoutMs > 500) ? 500 : dwTimeoutMs;
+        if (WaitNamedPipeW(PipeName, waitMs))
+        {
+            hPipe = CreateFileW(
+                PipeName,
+                GENERIC_READ | GENERIC_WRITE,
+                0,
+                nullptr,
+                OPEN_EXISTING,
+                FILE_FLAG_OVERLAPPED,
+                nullptr
+            );
+        }
+    }
+
+    if (hPipe == INVALID_HANDLE_VALUE)
+    {
+        return FALSE;
+    }
+
+    EnterCriticalSection(&_cs);
+    if (_hPipe != INVALID_HANDLE_VALUE && _hPipe != nullptr)
+    {
+        CloseHandle(hPipe);
+    }
+    else
+    {
+        _hPipe = hPipe;
+    }
     LeaveCriticalSection(&_cs);
-    return bSuccess;
+    return TRUE;
 }
 
 void NamedPipeClient::Disconnect()
 {
+    HANDLE hToClose = INVALID_HANDLE_VALUE;
     EnterCriticalSection(&_cs);
     if (_hPipe != INVALID_HANDLE_VALUE && _hPipe != nullptr)
     {
-        CloseHandle(_hPipe);
+        hToClose = _hPipe;
         _hPipe = INVALID_HANDLE_VALUE;
     }
     LeaveCriticalSection(&_cs);
+
+    if (hToClose != INVALID_HANDLE_VALUE && hToClose != nullptr)
+    {
+        CancelIoEx(hToClose, nullptr);
+        CloseHandle(hToClose);
+    }
 }
 
-BOOL NamedPipeClient::SendCommand(const char* pszCommand, char* pszResponse, DWORD cbResponse, DWORD dwTimeoutMs)
+BOOL NamedPipeClient::WriteLineOverlapped(HANDLE hPipe, const char* pszLine, DWORD dwTimeoutMs)
 {
-    UNREFERENCED_PARAMETER(dwTimeoutMs);
-
-    EnterCriticalSection(&_cs);
-    if (!Connect(1000))
+    if (hPipe == INVALID_HANDLE_VALUE || !pszLine)
     {
-        LeaveCriticalSection(&_cs);
         return FALSE;
     }
 
     char sendBuffer[512];
-    StringCbPrintfA(sendBuffer, sizeof(sendBuffer), "%s\n", pszCommand);
+    if (FAILED(StringCbPrintfA(sendBuffer, sizeof(sendBuffer), "%s\n", pszLine)))
+    {
+        return FALSE;
+    }
+
+    OVERLAPPED ov = { 0 };
+    ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!ov.hEvent)
+    {
+        return FALSE;
+    }
+
     DWORD cbToSend = (DWORD)strlen(sendBuffer);
     DWORD cbWritten = 0;
+    BOOL ok = WriteFile(hPipe, sendBuffer, cbToSend, &cbWritten, &ov);
 
-    BOOL bWrite = WriteFile(_hPipe, sendBuffer, cbToSend, &cbWritten, nullptr);
-    if (!bWrite || cbWritten != cbToSend)
+    if (!ok)
+    {
+        DWORD err = GetLastError();
+        if (err == ERROR_IO_PENDING)
+        {
+            HANDLE waitHandles[2] = { _hStopEvent, ov.hEvent };
+            DWORD waitCount = _hStopEvent ? 2 : 1;
+            HANDLE* pHandles = _hStopEvent ? waitHandles : &ov.hEvent;
+            DWORD dwWait = WaitForMultipleObjects(waitCount, pHandles, FALSE, dwTimeoutMs);
+
+            if ((_hStopEvent && dwWait == WAIT_OBJECT_0) || dwWait == WAIT_TIMEOUT || dwWait == WAIT_FAILED)
+            {
+                CancelIoEx(hPipe, &ov);
+                GetOverlappedResult(hPipe, &ov, &cbWritten, TRUE);
+                CloseHandle(ov.hEvent);
+                return FALSE;
+            }
+            ok = GetOverlappedResult(hPipe, &ov, &cbWritten, FALSE);
+        }
+    }
+
+    CloseHandle(ov.hEvent);
+    return ok && (cbWritten == cbToSend);
+}
+
+BOOL NamedPipeClient::ReadLineOverlapped(HANDLE hPipe, char* pszOut, DWORD cbOut, DWORD dwTimeoutMs)
+{
+    if (hPipe == INVALID_HANDLE_VALUE || !pszOut || cbOut < 2)
+    {
+        return FALSE;
+    }
+
+    ZeroMemory(pszOut, cbOut);
+    DWORD cbReadTotal = 0;
+    ULONGLONG startTick = GetTickCount64();
+
+    OVERLAPPED ov = { 0 };
+    ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!ov.hEvent)
+    {
+        return FALSE;
+    }
+
+    BOOL result = FALSE;
+    while (cbReadTotal + 1 < cbOut)
+    {
+        if (_hStopEvent && WaitForSingleObject(_hStopEvent, 0) == WAIT_OBJECT_0)
+        {
+            break;
+        }
+
+        ULONGLONG elapsed = GetTickCount64() - startTick;
+        if (elapsed >= dwTimeoutMs)
+        {
+            break;
+        }
+        DWORD remaining = (DWORD)(dwTimeoutMs - elapsed);
+
+        ResetEvent(ov.hEvent);
+        char ch = 0;
+        DWORD dwRead = 0;
+        BOOL ok = ReadFile(hPipe, &ch, 1, &dwRead, &ov);
+
+        if (!ok)
+        {
+            DWORD err = GetLastError();
+            if (err == ERROR_IO_PENDING)
+            {
+                HANDLE waitHandles[2] = { _hStopEvent, ov.hEvent };
+                DWORD waitCount = _hStopEvent ? 2 : 1;
+                HANDLE* pHandles = _hStopEvent ? waitHandles : &ov.hEvent;
+                DWORD dwWait = WaitForMultipleObjects(waitCount, pHandles, FALSE, remaining);
+
+                if ((_hStopEvent && dwWait == WAIT_OBJECT_0) || dwWait == WAIT_TIMEOUT || dwWait == WAIT_FAILED)
+                {
+                    CancelIoEx(hPipe, &ov);
+                    GetOverlappedResult(hPipe, &ov, &dwRead, TRUE);
+                    break;
+                }
+                if (!GetOverlappedResult(hPipe, &ov, &dwRead, FALSE) || dwRead == 0)
+                {
+                    break;
+                }
+            }
+            else
+            {
+                break;
+            }
+        }
+        else if (dwRead == 0)
+        {
+            break;
+        }
+
+        if (ch == '\r')
+        {
+            continue;
+        }
+        if (ch == '\n')
+        {
+            result = TRUE;
+            break;
+        }
+        pszOut[cbReadTotal++] = ch;
+    }
+
+    pszOut[cbReadTotal] = '\0';
+    CloseHandle(ov.hEvent);
+    return result && cbReadTotal > 0;
+}
+
+BOOL NamedPipeClient::SendCommand(const char* pszCommand, char* pszResponse, DWORD cbResponse, DWORD dwTimeoutMs)
+{
+    if (!Connect(300))
+    {
+        return FALSE;
+    }
+
+    EnterCriticalSection(&_cs);
+    HANDLE hPipe = _hPipe;
+    LeaveCriticalSection(&_cs);
+
+    if (!WriteLineOverlapped(hPipe, pszCommand, dwTimeoutMs))
     {
         Disconnect();
-        LeaveCriticalSection(&_cs);
         return FALSE;
     }
 
     if (pszResponse && cbResponse > 0)
     {
-        ZeroMemory(pszResponse, cbResponse);
-        DWORD cbReadTotal = 0;
-
-        while (cbReadTotal + 1 < cbResponse)
+        if (!ReadLineOverlapped(hPipe, pszResponse, cbResponse, dwTimeoutMs))
         {
-            char ch = 0;
-            DWORD dwRead = 0;
-            if (!ReadFile(_hPipe, &ch, 1, &dwRead, nullptr) || dwRead == 0)
-            {
-                break;
-            }
-            if (ch == '\r')
-            {
-                continue;
-            }
-            if (ch == '\n')
-            {
-                break;
-            }
-            pszResponse[cbReadTotal++] = ch;
+            return FALSE;
         }
-        pszResponse[cbReadTotal] = '\0';
     }
 
-    LeaveCriticalSection(&_cs);
     return TRUE;
 }
 
@@ -130,8 +271,11 @@ BOOL NamedPipeClient::StartListening(INamedPipeCallback* pCallback)
     StopListening();
 
     _pCallback = pCallback;
-    _bListening = TRUE;
-    ResetEvent(_hStopEvent);
+    InterlockedExchange(&_bListening, 1);
+    if (_hStopEvent)
+    {
+        ResetEvent(_hStopEvent);
+    }
 
     _hThread = CreateThread(
         nullptr,
@@ -142,33 +286,44 @@ BOOL NamedPipeClient::StartListening(INamedPipeCallback* pCallback)
         nullptr
     );
 
-    return (_hThread != nullptr);
+    if (!_hThread)
+    {
+        InterlockedExchange(&_bListening, 0);
+        return FALSE;
+    }
+
+    return TRUE;
 }
 
 void NamedPipeClient::StopListening()
 {
-    if (!_bListening)
+    if (InterlockedCompareExchange(&_bListening, 0, 1) == 0 && !_hThread)
     {
         return;
     }
 
-    _bListening = FALSE;
     if (_hStopEvent)
     {
         SetEvent(_hStopEvent);
     }
 
-    // Send cancel command to reset background service
-    SendCommand("CMD:CANCEL", nullptr, 0, 500);
-    Disconnect();
+    // Cancel any pending overlapped I/O immediately without blocking UI thread
+    EnterCriticalSection(&_cs);
+    HANDLE hPipe = _hPipe;
+    LeaveCriticalSection(&_cs);
+    if (hPipe != INVALID_HANDLE_VALUE && hPipe != nullptr)
+    {
+        CancelIoEx(hPipe, nullptr);
+    }
 
     if (_hThread)
     {
-        WaitForSingleObject(_hThread, 800);
+        WaitForSingleObject(_hThread, 1500);
         CloseHandle(_hThread);
         _hThread = nullptr;
     }
 
+    Disconnect();
     _pCallback = nullptr;
 }
 
@@ -184,84 +339,82 @@ DWORD WINAPI NamedPipeClient::ListenerThreadProc(LPVOID lpParam)
 
 void NamedPipeClient::ListenerLoop()
 {
-    if (_pCallback)
+    INamedPipeCallback* pCallback = _pCallback;
+    if (pCallback)
     {
-        _pCallback->OnStatusChanged(L"Connecting to voice service...");
+        pCallback->OnStatusChanged(L"Connecting to voice service...");
     }
 
-    // Connect to named pipe
-    if (!Connect(2000))
+    if (!Connect(300))
     {
-        if (_pCallback)
+        if (_bListening && pCallback)
         {
-            _pCallback->OnStatusChanged(L"Voice service unavailable. Click Windows PIN.");
-            _pCallback->OnAuthFailed(L"SERVICE_OFFLINE");
+            pCallback->OnStatusChanged(L"Voice service offline. Click Windows PIN or Password.");
+            pCallback->OnAuthFailed(L"SERVICE_OFFLINE");
         }
-        _bListening = FALSE;
+        InterlockedExchange(&_bListening, 0);
         return;
     }
 
-    // Send CMD:START_LISTEN
-    char szResp[256] = { 0 };
-    if (!SendCommand("CMD:START_LISTEN", szResp, sizeof(szResp), 2000))
+    EnterCriticalSection(&_cs);
+    HANDLE hPipe = _hPipe;
+    LeaveCriticalSection(&_cs);
+
+    if (!WriteLineOverlapped(hPipe, "CMD:START_LISTEN", 1000))
     {
-        if (_pCallback)
+        if (_bListening && pCallback)
         {
-            _pCallback->OnStatusChanged(L"Voice service connection lost. Please retry.");
-            _pCallback->OnAuthFailed(L"PIPE_ERROR");
+            pCallback->OnStatusChanged(L"Voice service connection lost. Use PIN or retry.");
+            pCallback->OnAuthFailed(L"PIPE_ERROR");
         }
-        _bListening = FALSE;
+        Disconnect();
+        InterlockedExchange(&_bListening, 0);
         return;
     }
 
-    // Handle initial state acknowledgment
+    char szResp[512] = { 0 };
+    if (!ReadLineOverlapped(hPipe, szResp, sizeof(szResp), 2000))
+    {
+        if (_bListening && pCallback)
+        {
+            pCallback->OnStatusChanged(L"Voice service did not respond. Use PIN or retry.");
+            pCallback->OnAuthFailed(L"PIPE_ERROR");
+        }
+        Disconnect();
+        InterlockedExchange(&_bListening, 0);
+        return;
+    }
+
     if (_strnicmp(szResp, "STATUS:LISTENING", 16) == 0)
     {
-        if (_pCallback)
+        if (_bListening && pCallback)
         {
-            _pCallback->OnStatusChanged(L"Listening for passphrase... Speak now.");
+            pCallback->OnStatusChanged(L"Listening for passphrase... Speak now.");
+        }
+
+        // Wait up to 12 seconds for biometric verification result
+        ZeroMemory(szResp, sizeof(szResp));
+        if (!ReadLineOverlapped(hPipe, szResp, sizeof(szResp), 12000))
+        {
+            if (_bListening && pCallback && WaitForSingleObject(_hStopEvent, 0) != WAIT_OBJECT_0)
+            {
+                pCallback->OnAuthFailed(L"TIMEOUT");
+            }
+            Disconnect();
+            InterlockedExchange(&_bListening, 0);
+            return;
         }
     }
-    else if (_strnicmp(szResp, "AUTH:SUCCESS", 12) == 0)
-    {
-        // Immediate auth result returned
-        goto HandleAuthResult;
-    }
 
-    // Await authentication result stream line
-    ZeroMemory(szResp, sizeof(szResp));
+    if (!_bListening || (_hStopEvent && WaitForSingleObject(_hStopEvent, 0) == WAIT_OBJECT_0))
     {
-        DWORD cbReadTotal = 0;
-        while (_bListening && WaitForSingleObject(_hStopEvent, 0) == WAIT_TIMEOUT && cbReadTotal + 1 < sizeof(szResp))
-        {
-            char ch = 0;
-            DWORD dwRead = 0;
-            if (!ReadFile(_hPipe, &ch, 1, &dwRead, nullptr) || dwRead == 0)
-            {
-                break;
-            }
-            if (ch == '\r')
-            {
-                continue;
-            }
-            if (ch == '\n')
-            {
-                break;
-            }
-            szResp[cbReadTotal++] = ch;
-        }
-        szResp[cbReadTotal] = '\0';
-    }
-
-HandleAuthResult:
-    if (!_bListening || WaitForSingleObject(_hStopEvent, 0) != WAIT_TIMEOUT)
-    {
+        Disconnect();
+        InterlockedExchange(&_bListening, 0);
         return;
     }
 
     if (_strnicmp(szResp, "AUTH:SUCCESS", 12) == 0)
     {
-        // Parse format: AUTH:SUCCESS[:username[:secret]]
         WCHAR wszUser[128] = { 0 };
         WCHAR wszSecret[128] = { 0 };
 
@@ -282,11 +435,12 @@ HandleAuthResult:
             }
         }
 
-        if (_pCallback)
+        if (pCallback)
         {
-            _pCallback->OnStatusChanged(L"Voice verified! Unlocking desktop...");
-            _pCallback->OnAuthSuccess(wszUser, wszSecret);
+            pCallback->OnAuthSuccess(wszUser, wszSecret);
         }
+        SecureZeroMemory(wszSecret, sizeof(wszSecret));
+        SecureZeroMemory(szResp, sizeof(szResp));
     }
     else if (_strnicmp(szResp, "AUTH:FAILED", 11) == 0)
     {
@@ -296,12 +450,19 @@ HandleAuthResult:
             MultiByteToWideChar(CP_UTF8, 0, szResp + 12, -1, wszReason, ARRAYSIZE(wszReason));
         }
 
-        if (_pCallback)
+        if (pCallback)
         {
-            _pCallback->OnStatusChanged(L"Voice not recognized. Please retry or click Windows PIN.");
-            _pCallback->OnAuthFailed(wszReason);
+            pCallback->OnAuthFailed(wszReason);
+        }
+    }
+    else
+    {
+        if (pCallback)
+        {
+            pCallback->OnAuthFailed(L"PIPE_ERROR");
         }
     }
 
-    _bListening = FALSE;
+    Disconnect();
+    InterlockedExchange(&_bListening, 0);
 }

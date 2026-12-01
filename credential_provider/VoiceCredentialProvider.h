@@ -1,10 +1,10 @@
-// VoiceCredentialProvider.h - Declaration of ICredentialProvider interface
+// VoiceCredentialProvider.h - Declaration of ICredentialProvider and ICredentialProviderSetUserArray
 #pragma once
 
 #include "common.h"
 #include "VoiceCredential.h"
 
-class VoiceCredentialProvider : public ICredentialProvider
+class VoiceCredentialProvider : public ICredentialProvider, public ICredentialProviderSetUserArray
 {
 public:
     // IUnknown
@@ -22,6 +22,9 @@ public:
     IFACEMETHODIMP GetCredentialCount(DWORD* pdwCount, DWORD* pdwDefault, BOOL* pbAutoLogonWithDefault);
     IFACEMETHODIMP GetCredentialAt(DWORD dwIndex, ICredentialProviderCredential** ppcpc);
 
+    // ICredentialProviderSetUserArray (V2 Windows 10/11 LogonUI support)
+    IFACEMETHODIMP SetUserArray(ICredentialProviderUserArray* users);
+
     VoiceCredentialProvider();
 
 private:
@@ -33,4 +36,6 @@ private:
     ICredentialProviderEvents* _pEvents;
     UINT_PTR _upAdviseContext;
     VoiceCredential* _pCredential;
+    BOOL _bUserArraySet;
+    BOOL _bHasUsers;
 };
