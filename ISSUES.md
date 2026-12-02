@@ -198,3 +198,133 @@ This document defines the 14-day task backlog for developing and testing the off
     - Provide install_service.bat and register_provider.bat installation scripts.
     - Update documentation with setup instructions and performance figures.
   - Acceptance Criteria: Fresh Windows 11 installation completes setup and functions within 10 minutes.
+
+---
+
+## Release v2.0: Open-Source Platform, Fluent UI Redesign, and Web Portal (Phases 7 to 10)
+
+### Work Division Overview (64% @ithyaash3090 / 36% @rohitravi24)
+- **@ithyaash3090 (7 Issues)**: Issue 17 (Fluent Lock Screen Icon), Issue 18 (Windows 11 Release Packager), Issue 19 (Open-Source Governance & Templates), Issue 21 (Automated GitHub Releases Workflow), Issue 22 (Website Landing & Windows 11 Downloader), Issue 23 (Interactive Architecture & Benchmark Showcase), Issue 25 (GitHub Pages Live Deployment)
+- **@rohitravi24 (4 Issues)**: Issue 20 (GitHub Actions CI Test & Build Workflow), Issue 24 (Open-Source Contributor Portal & Good-First-Issue Explorer), Issue 26 (README Download Badges & Changelog), Issue 27 (End-to-End Web Portal & Installer QA)
+
+---
+
+### Phase 7: Windows 11 Native Fluent Lock Screen Icon & Release Packaging
+- [ ] **Issue 17: Windows 11 Fluent Lock Screen Microphone Icon Redesign**
+  - Assignee: @ithyaash3090
+  - Branch: issue-17-fluent-lockscreen-icon
+  - Directory: credential_provider/VoiceCredential.cpp
+  - Phase: Phase 7
+  - Objectives:
+    - Replace the blue square tile badge with a crisp monochrome Windows 11 Fluent Design white outline microphone and acoustic wave glyph.
+    - Render high-DPI 128x128 32-bit premultiplied ARGB DIB transparency matching native Windows Hello Face, PIN, and Key icons in Sign-in options.
+  - Acceptance Criteria: Native Fluent outline icon compiles into VoiceCredentialProvider.dll and renders crisply on Windows 11 Sign-in options.
+
+- [ ] **Issue 18: Windows 11 Standalone Release Bundle & Checksum Generator**
+  - Assignee: @ithyaash3090
+  - Branch: issue-18-win11-release-packager
+  - Directory: scripts/build_release_bundle.py
+  - Phase: Phase 7
+  - Objectives:
+    - Package precompiled DLL/EXE binaries, setup scripts, Python modules, README, and MIT license into dist/VoiceAuth-Win11-Setup.zip.
+    - Add one-shot guided Windows 11 installer script (install_win11.bat) and generate SHA256SUMS.txt.
+  - Acceptance Criteria: Packager outputs reproducible ZIP bundle and SHA256 checksums cleanly for GitHub Releases.
+
+---
+
+### Phase 8: GitHub Open-Source Governance & Automation
+- [ ] **Issue 19: Open-Source Community Docs, Templates, and Governance**
+  - Assignee: @ithyaash3090
+  - Branch: issue-19-opensource-community-docs
+  - Directory: CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md, .github/
+  - Phase: Phase 8
+  - Objectives:
+    - Author CONTRIBUTING.md, CODE_OF_CONDUCT.md, and biometric/DPAPI SECURITY.md.
+    - Create .github/ISSUE_TEMPLATE/ bug report and feature request templates plus PULL_REQUEST_TEMPLATE.md.
+  - Acceptance Criteria: Repository meets GitHub Community Standards checklist for open-source contributors.
+
+- [ ] **Issue 20: GitHub Actions CI Pipeline for Python Tests & Build Verification**
+  - Assignee: @rohitravi24
+  - Branch: issue-20-ci-workflow-automation
+  - Directory: .github/workflows/ci.yml
+  - Phase: Phase 8
+  - Objectives:
+    - Configure GitHub Actions CI running on windows-latest for every PR and push to main.
+    - Verify Python unit tests, C# service compilation, and MinGW C++ COM test harness.
+  - Acceptance Criteria: Automated CI status checks run cleanly on PRs.
+
+- [ ] **Issue 21: Automated GitHub Releases Workflow for Windows 11 Downloads**
+  - Assignee: @ithyaash3090
+  - Branch: issue-21-precompiled-release-workflow
+  - Directory: .github/workflows/release.yml
+  - Phase: Phase 8
+  - Objectives:
+    - Trigger automated Windows 11 bundle builds on version tags (v*).
+    - Upload VoiceAuth-Win11-Setup.zip and SHA256SUMS.txt directly to GitHub Releases.
+  - Acceptance Criteria: Tagged releases automatically publish downloadable Windows 11 packages.
+
+---
+
+### Phase 9: Official Website & Windows 11 Download Portal
+- [ ] **Issue 22: Website Landing Page, Hero UI, and Windows 11 Download Center**
+  - Assignee: @ithyaash3090
+  - Branch: issue-22-website-hero-download
+  - Directory: docs/index.html, docs/styles.css
+  - Phase: Phase 9
+  - Objectives:
+    - Build a clean Windows 11 Fluent-themed static website hosted from docs/ for GitHub Pages.
+    - Provide direct Windows 11 ZIP download button, one-line PowerShell quick-install command with copy button, and system prerequisites.
+  - Acceptance Criteria: Website renders responsively on desktop/mobile and links directly to Windows 11 GitHub Release downloads.
+
+- [ ] **Issue 23: Interactive Architecture Pipeline & Benchmark Showcase**
+  - Assignee: @ithyaash3090
+  - Branch: issue-23-website-architecture-benchmarks
+  - Directory: docs/index.html, docs/app.js
+  - Phase: Phase 9
+  - Objectives:
+    - Add interactive step-by-step architecture visualizer (LogonUI -> Named Pipe -> WASAPI -> Vosk/ECAPA-TDNN/Liveness -> DPAPI -> CredPack LSA).
+    - Display verified CPU performance benchmarks (FAR 0.00%, FRR 2.22%, ~280ms latency, 1.28s cold boot).
+  - Acceptance Criteria: Interactive walkthrough and benchmark metrics work without external runtime frameworks.
+
+- [ ] **Issue 24: Open-Source Contributor Portal & Good-First-Issue Explorer**
+  - Assignee: @rohitravi24
+  - Branch: issue-24-website-opensource-guide
+  - Directory: docs/contribute.html, docs/app.js
+  - Phase: Phase 9
+  - Objectives:
+    - Add dedicated contributor page highlighting module ownership, architecture entry points, and GitHub workflow.
+    - Fetch live GitHub open issues / stars via public REST API with graceful offline fallback.
+  - Acceptance Criteria: Contributor portal displays open issues cleanly and provides one-click fork/PR onboarding links.
+
+---
+
+### Phase 10: Live Web Deployment, Documentation & Launch QA
+- [ ] **Issue 25: GitHub Pages Automated Deployment Pipeline**
+  - Assignee: @ithyaash3090
+  - Branch: issue-25-github-pages-deploy
+  - Directory: .github/workflows/pages.yml
+  - Phase: Phase 10
+  - Objectives:
+    - Configure GitHub Actions workflow using actions/deploy-pages to publish docs/ on push to main.
+    - Enable GitHub Pages on the repository and verify live URL availability.
+  - Acceptance Criteria: Website deploys automatically to https://ithyaash3090.github.io/Voice-Authentication/.
+
+- [ ] **Issue 26: Update README, Website Links, and Release Changelog**
+  - Assignee: @rohitravi24
+  - Branch: issue-26-readme-download-badges
+  - Directory: README.md, CHANGELOG.md
+  - Phase: Phase 10
+  - Objectives:
+    - Add live website, GitHub Release download badges, and CONTRIBUTING links to README.md.
+    - Document v1.0.0 and v2.0.0 milestones in CHANGELOG.md.
+  - Acceptance Criteria: README directs Windows 11 users to one-click download and contributors to open issues.
+
+- [ ] **Issue 27: End-to-End Web Portal & Installer Release QA**
+  - Assignee: @rohitravi24
+  - Branch: issue-27-web-deployment-qa
+  - Directory: scripts/verify_release_deployment.py
+  - Phase: Phase 10
+  - Objectives:
+    - Validate docs/ HTML/CSS/JS integrity, zero broken internal links, and release ZIP contents.
+    - Verify Fluent lock screen icon generation and installer script checks pass.
+  - Acceptance Criteria: Automated release QA script passes cleanly prior to announcement.
