@@ -1,5 +1,13 @@
 # Windows 11 Offline Voice Authentication System
 
+[![Release](https://img.shields.io/github/v/release/ithyaash3090/Voice-Authentication?label=Windows%2011%20Release)](https://github.com/ithyaash3090/Voice-Authentication/releases/latest)
+[![Website](https://img.shields.io/badge/Website-Live%20Portal-0284c7)](https://ithyaash3090.github.io/Voice-Authentication/)
+[![CI](https://img.shields.io/github/actions/workflow/status/ithyaash3090/Voice-Authentication/ci.yml?label=CI%20Build%20%26%20Tests)](https://github.com/ithyaash3090/Voice-Authentication/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+**Official Website & Download Portal:** https://ithyaash3090.github.io/Voice-Authentication/  
+**Direct Windows 11 Installer ZIP:** [Download VoiceAuth-Win11-Setup.zip](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip)
+
 A local, offline voice biometrics authentication system designed for Windows 11 logon (Windows Hello style). It allows users to unlock their laptop or PC using a spoken passphrase and biometric speaker verification without requiring an internet connection or a dedicated GPU.
 
 ---
@@ -14,7 +22,7 @@ A local, offline voice biometrics authentication system designed for Windows 11 
   3. *Liveness and Anti-Replay Defense*: Spectral roll-off and phase jitter filter to prevent replay attacks from external phone/tablet/PC speakers.
   4. *Multi-Factor Lockout Policy*: Automatic fallback to Windows PIN or Password after 3 consecutive failed attempts.
 - **Hardware-Backed Credential Security**: Encrypted Windows user secrets using Windows DPAPI (`CryptProtectData`) bound to physical hardware identity via machine-level entropy.
-- **Windows Logon Integration**: Windows Credential Provider (V2) COM interface registering a Voice Recognition tile directly on the Windows 11 lock screen with `MSV1_0_INTERACTIVE_LOGON` LSA submission.
+- **Windows Logon Integration**: Windows Credential Provider (V2) COM interface with `ICredentialProviderSetUserArray`, monochrome Fluent outline microphone icon, `CREDENTIAL_PROVIDER_NO_DEFAULT` coexistence alongside Face/PIN/Password, and `CredPackAuthenticationBufferW` LSA logon submission.
 
 ---
 
@@ -146,6 +154,18 @@ python -m unittest discover -s enrollment_app -p "test_*.py"
 
 ---
 
+## Open Source & Documentation
+
+- **Contributor Guide**: [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Contributor Portal**: https://ithyaash3090.github.io/Voice-Authentication/contribute.html
+- **Security Policy**: [SECURITY.md](SECURITY.md)
+- **Code of Conduct**: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- **Release History**: [CHANGELOG.md](CHANGELOG.md)
+
+## Quick One-Shot Setup (`install_win11.bat`)
+
+Download [VoiceAuth-Win11-Setup.zip](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip), extract it, right-click `install_win11.bat`, and choose **Run as administrator** to install dependencies, download offline models, enroll your voiceprint, encrypt your password into DPAPI, and activate the lock-screen tile automatically.
+
 ## License
 
-MIT License - see [LICENSE](file:///c:/backup/college/Projects/Voice%20Authentication/LICENSE) for details.
+MIT License - see [LICENSE](LICENSE) for details.

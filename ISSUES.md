@@ -210,7 +210,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Phase 7: Windows 11 Native Fluent Lock Screen Icon & Release Packaging
-- [ ] **Issue 17: Windows 11 Fluent Lock Screen Microphone Icon Redesign**
+- [x] **Issue 17: Windows 11 Fluent Lock Screen Microphone Icon Redesign**
   - Assignee: @ithyaash3090
   - Branch: issue-17-fluent-lockscreen-icon
   - Directory: credential_provider/VoiceCredential.cpp
@@ -220,7 +220,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Render high-DPI 128x128 32-bit premultiplied ARGB DIB transparency matching native Windows Hello Face, PIN, and Key icons in Sign-in options.
   - Acceptance Criteria: Native Fluent outline icon compiles into VoiceCredentialProvider.dll and renders crisply on Windows 11 Sign-in options.
 
-- [ ] **Issue 18: Windows 11 Standalone Release Bundle & Checksum Generator**
+- [x] **Issue 18: Windows 11 Standalone Release Bundle & Checksum Generator**
   - Assignee: @ithyaash3090
   - Branch: issue-18-win11-release-packager
   - Directory: scripts/build_release_bundle.py
@@ -233,7 +233,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Phase 8: GitHub Open-Source Governance & Automation
-- [ ] **Issue 19: Open-Source Community Docs, Templates, and Governance**
+- [x] **Issue 19: Open-Source Community Docs, Templates, and Governance**
   - Assignee: @ithyaash3090
   - Branch: issue-19-opensource-community-docs
   - Directory: CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md, .github/
@@ -243,7 +243,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Create .github/ISSUE_TEMPLATE/ bug report and feature request templates plus PULL_REQUEST_TEMPLATE.md.
   - Acceptance Criteria: Repository meets GitHub Community Standards checklist for open-source contributors.
 
-- [ ] **Issue 20: GitHub Actions CI Pipeline for Python Tests & Build Verification**
+- [x] **Issue 20: GitHub Actions CI Pipeline for Python Tests & Build Verification**
   - Assignee: @rohitravi24
   - Branch: issue-20-ci-workflow-automation
   - Directory: .github/workflows/ci.yml
@@ -253,7 +253,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Verify Python unit tests, C# service compilation, and MinGW C++ COM test harness.
   - Acceptance Criteria: Automated CI status checks run cleanly on PRs.
 
-- [ ] **Issue 21: Automated GitHub Releases Workflow for Windows 11 Downloads**
+- [x] **Issue 21: Automated GitHub Releases Workflow for Windows 11 Downloads**
   - Assignee: @ithyaash3090
   - Branch: issue-21-precompiled-release-workflow
   - Directory: .github/workflows/release.yml
@@ -266,7 +266,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Phase 9: Official Website & Windows 11 Download Portal
-- [ ] **Issue 22: Website Landing Page, Hero UI, and Windows 11 Download Center**
+- [x] **Issue 22: Website Landing Page, Hero UI, and Windows 11 Download Center**
   - Assignee: @ithyaash3090
   - Branch: issue-22-website-hero-download
   - Directory: docs/index.html, docs/styles.css
@@ -276,7 +276,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Provide direct Windows 11 ZIP download button, one-line PowerShell quick-install command with copy button, and system prerequisites.
   - Acceptance Criteria: Website renders responsively on desktop/mobile and links directly to Windows 11 GitHub Release downloads.
 
-- [ ] **Issue 23: Interactive Architecture Pipeline & Benchmark Showcase**
+- [x] **Issue 23: Interactive Architecture Pipeline & Benchmark Showcase**
   - Assignee: @ithyaash3090
   - Branch: issue-23-website-architecture-benchmarks
   - Directory: docs/index.html, docs/app.js
@@ -286,7 +286,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Display verified CPU performance benchmarks (FAR 0.00%, FRR 2.22%, ~280ms latency, 1.28s cold boot).
   - Acceptance Criteria: Interactive walkthrough and benchmark metrics work without external runtime frameworks.
 
-- [ ] **Issue 24: Open-Source Contributor Portal & Good-First-Issue Explorer**
+- [x] **Issue 24: Open-Source Contributor Portal & Good-First-Issue Explorer**
   - Assignee: @rohitravi24
   - Branch: issue-24-website-opensource-guide
   - Directory: docs/contribute.html, docs/app.js
@@ -299,7 +299,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Phase 10: Live Web Deployment, Documentation & Launch QA
-- [ ] **Issue 25: GitHub Pages Automated Deployment Pipeline**
+- [x] **Issue 25: GitHub Pages Automated Deployment Pipeline**
   - Assignee: @ithyaash3090
   - Branch: issue-25-github-pages-deploy
   - Directory: .github/workflows/pages.yml
@@ -309,7 +309,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Enable GitHub Pages on the repository and verify live URL availability.
   - Acceptance Criteria: Website deploys automatically to https://ithyaash3090.github.io/Voice-Authentication/.
 
-- [ ] **Issue 26: Update README, Website Links, and Release Changelog**
+- [x] **Issue 26: Update README, Website Links, and Release Changelog**
   - Assignee: @rohitravi24
   - Branch: issue-26-readme-download-badges
   - Directory: README.md, CHANGELOG.md
