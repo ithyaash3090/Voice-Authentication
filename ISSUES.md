@@ -328,3 +328,180 @@ This document defines the 14-day task backlog for developing and testing the off
     - Validate docs/ HTML/CSS/JS integrity, zero broken internal links, and release ZIP contents.
     - Verify Fluent lock screen icon generation and installer script checks pass.
   - Acceptance Criteria: Automated release QA script passes cleanly prior to announcement.
+
+---
+
+## Release v3.0: Unified Desktop App, Lock Screen Reliability & Refurbished Website (Phases 11 to 14)
+
+### Work Division Overview (62.5% @ithyaash3090 / 37.5% @rohitravi24)
+- **@ithyaash3090 (10 Issues)**: Issues 29, 30 (Phase 11), Issues 32, 33, 34 (Phase 12), Issues 36, 37 (Phase 13), Issues 40, 41, 42 (Phase 14)
+- **@rohitravi24 (6 Issues)**: Issues 28, 31 (Phase 11), Issue 35 (Phase 12), Issues 38, 39 (Phase 13), Issue 43 (Phase 14)
+
+---
+
+### Phase 11 (Days 1 to 2): Lock Screen Service Reliability & Silent Setup Engine
+- [ ] **Issue 28: Fix Named Pipe ACLs & Session 0 LogonUI Connection Reliability**
+  - Assignee: @rohitravi24
+  - Branch: issue-28-lockscreen-pipe-acl
+  - Directory: service/VoiceAuthService.cs, credential_provider/NamedPipeClient.cpp
+  - Phase: Phase 11
+  - Objectives:
+    - Configure explicit `PipeSecurity` ACLs on `\\.\pipe\VoiceAuthPipe` permitting `NT AUTHORITY\SYSTEM`, `LOCAL SERVICE`, and `LogonUI` access across Session 0 and Lock Screen.
+    - Add connection retry backoff and clear status diagnostics in `NamedPipeClient.cpp` so Windows 11 Lock Screen never fails with "Voice service not available".
+  - Acceptance Criteria: Selecting the Voice Authentication tile on `Win + L` connects to `VoiceAuthService` reliably and transitions to `Listening for passphrase...`.
+
+- [ ] **Issue 29: Silent Background Service & Credential Provider Setup Engine**
+  - Assignee: @ithyaash3090
+  - Branch: issue-29-silent-setup-engine
+  - Directory: scripts/silent_setup.py
+  - Phase: Phase 11
+  - Objectives:
+    - Replace batch/terminal-based setup steps with an importable Python orchestrator running service build/install and Credential Provider registration using `CREATE_NO_WINDOW`.
+    - Stream step progress and errors directly to callbacks for GUI consumption with zero visible console windows.
+  - Acceptance Criteria: Service and Credential Provider install, start, and verify cleanly from Python without spawning terminal windows.
+
+- [ ] **Issue 30: Embedded Offline AI Model Manager & Progress Streamer**
+  - Assignee: @ithyaash3090
+  - Branch: issue-30-embedded-model-manager
+  - Directory: download_models.py
+  - Phase: Phase 11
+  - Objectives:
+    - Refactor `download_models.py` into an importable thread-safe manager reporting download percentage, MB transferred, and SHA256 verification status.
+    - Auto-skip already verified models (`ecapa_tdnn.onnx` and `vosk-model-small-en-us-0.15`) cleanly.
+  - Acceptance Criteria: GUI receives live progress events when downloading or verifying models in the background.
+
+- [ ] **Issue 31: Lock Screen Pre-Flight Diagnostic & Pipe Health Probe**
+  - Assignee: @rohitravi24
+  - Branch: issue-31-lockscreen-diagnostics
+  - Directory: service/test_named_pipe.py, credential_provider/test_credential_provider.cpp
+  - Phase: Phase 11
+  - Objectives:
+    - Add pre-flight diagnostics verifying `VoiceAuthService` running state, Named Pipe ACLs/handshake, `user_voiceprint.dat`, `service/vault.dat`, and CLSID registry entries.
+    - Surface human-readable health status codes for the desktop app dashboard.
+  - Acceptance Criteria: Diagnostic suite catches missing service/ACL/vault issues and passes 100% when healthy.
+
+---
+
+### Phase 12 (Days 3 to 4): Unified Windows 11 Fluent Desktop App (GUI Redesign)
+- [ ] **Issue 32: Redesigned Windows 11 Fluent App Shell & Navigation Sidebar**
+  - Assignee: @ithyaash3090
+  - Branch: issue-32-fluent-desktop-shell
+  - Directory: enrollment_app/app.py, enrollment_app/theme.py
+  - Phase: Phase 12
+  - Objectives:
+    - Redesign the desktop UI with a modern Windows 11 Fluent dark/light aesthetic, left navigation rail (`Overview`, `Setup`, `Enroll Voice`, `Security`, `Settings`), and status pills.
+    - Replace cluttered single-frame layout with clean responsive cards and typography.
+  - Acceptance Criteria: Application launches cleanly into a modern multi-view Fluent shell with zero terminal windows.
+
+- [ ] **Issue 33: In-App One-Click Setup & Auto-Elevation Orchestrator**
+  - Assignee: @ithyaash3090
+  - Branch: issue-33-inapp-setup-orchestrator
+  - Directory: enrollment_app/setup_wizard.py
+  - Phase: Phase 12
+  - Objectives:
+    - Connect the `Setup` view to `silent_setup.py` and `download_models.py` with a unified step-by-step progress bar.
+    - Trigger standard Windows UAC elevation automatically when admin privileges are needed for service/provider installation.
+  - Acceptance Criteria: Customers complete model download, service install, and lock screen registration from one button inside the GUI.
+
+- [ ] **Issue 34: GUI DPAPI Windows Password Vault Setup & Validation**
+  - Assignee: @ithyaash3090
+  - Branch: issue-34-gui-dpapi-vault
+  - Directory: enrollment_app/security_view.py, scripts/store_credential.py
+  - Phase: Phase 12
+  - Objectives:
+    - Move Windows password encryption into a dedicated `Security` tab with masked password input, show/hide toggle, and instant DPAPI vault status feedback.
+    - Eliminate CLI `getpass` terminal prompts for end users.
+  - Acceptance Criteria: Users encrypt and verify their Windows logon secret inside the desktop app.
+
+- [ ] **Issue 35: Upgraded Acoustic Waveform Meter & Guided 3-Take Enrollment**
+  - Assignee: @rohitravi24
+  - Branch: issue-35-guided-waveform-enrollment
+  - Directory: enrollment_app/enrollment_wizard.py
+  - Phase: Phase 12
+  - Objectives:
+    - Upgrade the `Enroll Voice` tab with a smooth live waveform/level bar, clear 3-take progress indicators, and an in-app `Test Voice Match` button.
+    - Display passphrase match, speaker similarity, and liveness check results directly in the UI.
+  - Acceptance Criteria: Users can enroll and test-verify their voice completely inside the GUI without running `verify_voice.py`.
+
+---
+
+### Phase 13 (Days 5 to 6): Single-Click Customer App Packaging (.exe Installer)
+- [ ] **Issue 36: Standalone Windowed Desktop Executable (`VoiceAuth.exe`)**
+  - Assignee: @ithyaash3090
+  - Branch: issue-36-standalone-exe-packager
+  - Directory: scripts/build_desktop_exe.py
+  - Phase: Phase 13
+  - Objectives:
+    - Bundle the unified Fluent desktop app using PyInstaller (`--windowed --noconsole`) with a custom Windows 11 microphone `.ico` icon.
+    - Ensure background helper tasks execute silently without flashing console windows.
+  - Acceptance Criteria: Double-clicking `VoiceAuth.exe` opens the desktop GUI directly with zero terminal windows.
+
+- [ ] **Issue 37: Single-Click Windows 11 Installer (`VoiceAuth-Setup.exe`) & Shortcuts**
+  - Assignee: @ithyaash3090
+  - Branch: issue-37-win11-installer-wizard
+  - Directory: scripts/build_release_bundle.py, installer/VoiceAuth.iss
+  - Phase: Phase 13
+  - Objectives:
+    - Package `VoiceAuth.exe`, `VoiceAuthService.exe`, `VoiceCredentialProvider.dll`, and runtime assets into a standard Windows installer (`VoiceAuth-Setup.exe`).
+    - Create Start Menu / Desktop shortcuts and launch `VoiceAuth.exe` automatically when installation completes.
+  - Acceptance Criteria: Customers run one `.exe` installer and land directly inside the desktop app.
+
+- [ ] **Issue 38: Release Pipeline Update for Direct `.exe` & `.zip` Artifacts**
+  - Assignee: @rohitravi24
+  - Branch: issue-38-release-exe-pipeline
+  - Directory: .github/workflows/release.yml
+  - Phase: Phase 13
+  - Objectives:
+    - Build `VoiceAuth.exe` and `VoiceAuth-Setup.exe` cleanly on `windows-latest` during tagged releases (`v*`).
+    - Attach `VoiceAuth-Setup.exe`, `VoiceAuth-Win11-Setup.zip`, and `SHA256SUMS.txt` to GitHub Releases.
+  - Acceptance Criteria: Tagged releases publish a working single-click `.exe` installer automatically.
+
+- [ ] **Issue 39: In-App Service Repair, Lock Screen Toggle & Clean Uninstaller**
+  - Assignee: @rohitravi24
+  - Branch: issue-39-inapp-repair-uninstall
+  - Directory: enrollment_app/settings_view.py
+  - Phase: Phase 13
+  - Objectives:
+    - Add `Settings` controls to restart `VoiceAuthService`, re-register `VoiceCredentialProvider.dll`, or cleanly disable/uninstall Lock Screen integration.
+  - Acceptance Criteria: Users can troubleshoot or toggle Lock Screen voice unlock from the GUI without touching PowerShell.
+
+---
+
+### Phase 14 (Days 7 to 8): Refurbished Product Website & Direct Download Flow
+- [ ] **Issue 40: Website Visual Refurbish — Authentic Windows Software Design**
+  - Assignee: @ithyaash3090
+  - Branch: issue-40-website-visual-refurbish
+  - Directory: docs/index.html, docs/styles.css
+  - Phase: Phase 14
+  - Objectives:
+    - Replace AI-style neon gradients, decorative badges, and generic cards with a crisp, restrained Windows software product layout.
+    - Showcase authentic product visuals (app setup flow + lock screen unlock experience) and clear 3-step customer instructions.
+  - Acceptance Criteria: Website reads and looks like a genuine native Windows utility landing page.
+
+- [ ] **Issue 41: Direct Windows Installer Download (Zero GitHub Repo Redirects)**
+  - Assignee: @ithyaash3090
+  - Branch: issue-41-direct-download-flow
+  - Directory: docs/index.html, docs/app.js
+  - Phase: Phase 14
+  - Objectives:
+    - Point primary download buttons directly to the latest `VoiceAuth-Setup.exe` / `VoiceAuth-Win11-Setup.zip` binary asset URL so clicking Download starts the file download immediately instead of redirecting to the GitHub repository.
+    - Keep open-source/repository links subtle in the footer for developers only.
+  - Acceptance Criteria: Clicking "Download for Windows 11" triggers an immediate file download without leaving the product page.
+
+- [ ] **Issue 42: Customer Getting Started & Lock Screen Troubleshooting Guide**
+  - Assignee: @ithyaash3090
+  - Branch: issue-42-customer-getting-started
+  - Directory: docs/guide.html, docs/index.html
+  - Phase: Phase 14
+  - Objectives:
+    - Replace developer-heavy instructions on the main customer path with a plain-English setup guide (`Download -> Open VoiceAuth -> Win + L`) and Lock Screen troubleshooting FAQ.
+  - Acceptance Criteria: First-time non-technical Windows 11 users can follow the guide without opening a terminal.
+
+- [ ] **Issue 43: End-to-End Customer Flow QA (Website -> Installer -> GUI -> Lock Screen)**
+  - Assignee: @rohitravi24
+  - Branch: issue-43-v3-end-to-end-qa
+  - Directory: scripts/verify_release_deployment.py
+  - Phase: Phase 14
+  - Objectives:
+    - Update automated QA to verify direct binary download URLs (no repo redirects on primary CTAs), refurbished `docs/` integrity, `VoiceAuth.exe` build checks, and Named Pipe ACL diagnostics.
+  - Acceptance Criteria: Full v3.0 release QA suite passes 100% before tagging `v3.0.0`.
