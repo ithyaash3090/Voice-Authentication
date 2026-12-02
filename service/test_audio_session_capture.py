@@ -62,9 +62,13 @@ class TestAudioSessionCapture(unittest.TestCase):
                 # Allow ingestion loop to stream
                 time.sleep(0.3)
 
-                # 2. Cancel listen
+                # 2. Cancel listen (drain any streaming STATUS:TEXT progress notifications)
                 pipe.write(b"CMD:CANCEL\n")
-                resp2 = pipe.readline().decode("utf-8").strip()
+                resp2 = ""
+                for _ in range(5):
+                    resp2 = pipe.readline().decode("utf-8").strip()
+                    if not resp2.startswith("STATUS:TEXT:"):
+                        break
                 self.assertEqual(resp2, "STATUS:READY")
         finally:
             proc.terminate()
