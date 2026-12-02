@@ -1,5 +1,5 @@
 {
-  "current_batch_index": 12,
+  "current_batch_index": 13,
   "batches": [
     {
       "batch_id": 1,
@@ -291,7 +291,7 @@
     {
       "batch_id": 13,
       "days": "v3.0 Phase 11 (Days 1 to 2: Lock Screen Reliability & Silent Setup)",
-      "status": "pending",
+      "status": "published",
       "issues": [
         {
           "title": "Issue 28: Fix Named Pipe ACLs & Session 0 LogonUI Connection Reliability",
@@ -321,6 +321,12 @@
           "directory": "service/test_named_pipe.py",
           "body": "Assigned to @rohitravi24.\n\nPhase: Phase 11 (Lock Screen Reliability & Silent Setup)\nDirectory: service/test_named_pipe.py, credential_provider/test_credential_provider.cpp\nBranch: issue-31-lockscreen-diagnostics\n\nObjectives:\n1. Add pre-flight diagnostics verifying VoiceAuthService running state, Named Pipe ACLs/handshake, voiceprint, vault, and CLSID registry entries.\n2. Surface human-readable health status codes for the desktop app dashboard.\n\nAcceptance Criteria:\nDiagnostic suite catches missing service/ACL/vault issues and passes 100% when healthy.\n\nReference: ISSUES.md"
         }
+      ],
+      "published_urls": [
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/73",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/74",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/75",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/76"
       ]
     },
     {
