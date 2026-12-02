@@ -64,6 +64,7 @@ x86/
 *.key
 credentials.vault
 service/python_path.txt
+service/auth_debug.log
 
 # IDEs & Editors
 .vscode/

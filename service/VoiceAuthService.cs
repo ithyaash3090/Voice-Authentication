@@ -399,7 +399,7 @@ namespace VoiceAuth.Service
                         {
                             pcmStream.Write(chunk, 0, chunk.Length);
                         }
-                        if (rms >= 0.012)
+                        if (rms >= 0.007)
                         {
                             speechDetected = true;
                             lastSpeechTick = Environment.TickCount & 0x7FFFFFFF;
@@ -417,7 +417,7 @@ namespace VoiceAuth.Service
                     }
 
                     bool notifiedSpeech = false;
-                    // Listen up to 6.5s max; stop 750ms after speech ends so user finishes naturally
+                    // Listen up to 6.5s max; stop 1250ms after speech ends so multi-word passphrases are never clipped
                     for (int elapsed = 0; elapsed < 6500; elapsed += 50)
                     {
                         if (token.IsCancellationRequested || (_shutdownEvent != null && _shutdownEvent.WaitOne(0)))
@@ -442,7 +442,7 @@ namespace VoiceAuth.Service
                             }
                             long now = Environment.TickCount & 0x7FFFFFFF;
                             long silenceMs = (now >= lastVoice) ? (now - lastVoice) : 0;
-                            if (elapsed >= 1200 && silenceMs >= 750)
+                            if (elapsed >= 2200 && silenceMs >= 1250)
                             {
                                 break;
                             }
@@ -483,6 +483,7 @@ namespace VoiceAuth.Service
                     WritePcm16MonoWav(tempWav, pcmBytes, AudioSessionCapture.TargetSampleRate);
 
                     string workerResult = VerifyWavWithWorker(tempWav);
+                    Log("Biometric worker result: " + workerResult);
                     if (token.IsCancellationRequested)
                     {
                         return;

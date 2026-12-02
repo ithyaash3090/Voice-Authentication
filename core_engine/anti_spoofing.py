@@ -153,12 +153,17 @@ class SpectralLivenessFilter:
         # 1. Feature 1: High-Frequency Spectral Roll-off (85th percentile of pre-emphasized energy)
         rolloff_85 = self._compute_spectral_rolloff(pre_power_spec, freqs, percentile=0.85)
 
-        # 2. Feature 2: High-Frequency Energy Ratio (f >= 3800 Hz vs f >= 100 Hz on pre-emphasized spectrum)
+        # 2. Feature 2: High-Frequency Energy Ratio & Upper-Band Continuity ([3800..7500] vs [1800..3400])
+        # Upper-band continuity avoids penalizing real human speech whose fundamental vowel energy peaks < 1 kHz,
+        # while catching sharp loudspeaker physical cutoffs above 3.3 - 3.8 kHz.
         hf_mask = freqs >= 3800.0
+        mid_mask = (freqs >= 1800.0) & (freqs < 3400.0)
         total_mask = freqs >= 100.0
         total_energy = np.sum(pre_power_spec[:, total_mask])
         hf_energy = np.sum(pre_power_spec[:, hf_mask])
+        mid_energy = np.sum(pre_power_spec[:, mid_mask])
         hf_ratio = float(hf_energy / max(1e-12, total_energy))
+        upper_band_ratio = float(hf_energy / max(1e-12, mid_energy))
 
         # 3. Feature 3: Phase Jitter & Instantaneous Phase Dynamics
         phase_jitter = self._compute_phase_jitter(complex_spec)
@@ -168,24 +173,25 @@ class SpectralLivenessFilter:
         spectral_flatness = self._compute_spectral_flatness(pre_power_spec[:, voice_mask])
 
         # 5. Composite Liveness Scoring
-        # Live human speech expectations:
-        # - rolloff_85: >= 4200 Hz
-        # - hf_ratio: >= 0.08
-        # - phase_jitter: >= 0.10
         rolloff_score = min(1.0, max(0.0, (rolloff_85 - 3200.0) / (6000.0 - 3200.0)))
-        hf_score = min(1.0, max(0.0, (hf_ratio - 0.03) / (0.30 - 0.03)))
+        upper_score = min(1.0, max(0.0, (upper_band_ratio - 0.048) / (0.10 - 0.048)))
+        hf_score = max(
+            min(1.0, max(0.0, (hf_ratio - 0.03) / (0.30 - 0.03))),
+            upper_score,
+        )
         jitter_score = min(1.0, max(0.0, (phase_jitter - 0.06) / (0.24 - 0.06)))
 
-        # Weighted combination
-        liveness_score = float(0.40 * rolloff_score + 0.35 * hf_score + 0.25 * jitter_score)
+        # Weighted combination (uses upper-band continuity for real microphone vocal tracts)
+        spectral_component = max(rolloff_score, upper_score)
+        liveness_score = float(0.40 * spectral_component + 0.35 * hf_score + 0.25 * jitter_score)
 
         # Replay penalty checks:
         spoof_reasons = []
-        if rolloff_85 < self.min_rolloff_hz:
+        if rolloff_85 < self.min_rolloff_hz and upper_band_ratio < 0.055:
             spoof_reasons.append(
-                f"Severe high-frequency attenuation / cutoff ({rolloff_85:.0f} Hz < {self.min_rolloff_hz:.0f} Hz)"
+                f"Severe high-frequency attenuation / cutoff ({rolloff_85:.0f} Hz < {self.min_rolloff_hz:.0f} Hz, upper_ratio={upper_band_ratio:.4f})"
             )
-        if hf_ratio < self.min_hf_ratio:
+        if hf_ratio < self.min_hf_ratio and upper_band_ratio < 0.055:
             spoof_reasons.append(
                 f"Deficient high-frequency energy ratio ({hf_ratio:.4f} < {self.min_hf_ratio:.4f})"
             )
@@ -206,6 +212,7 @@ class SpectralLivenessFilter:
         metrics = {
             "rolloff_85_hz": float(rolloff_85),
             "hf_ratio": float(hf_ratio),
+            "upper_band_ratio": float(upper_band_ratio),
             "phase_jitter": float(phase_jitter),
             "spectral_flatness": float(spectral_flatness),
             "liveness_score": float(liveness_score),

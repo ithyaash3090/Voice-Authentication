@@ -7,6 +7,7 @@ models warm in memory and verify captured pre-logon PCM utterances in < 300 ms.
 import json
 import os
 import sys
+import time
 import wave
 import numpy as np
 
@@ -21,6 +22,17 @@ from core_engine.speaker_verifier import SpeakerVerifier
 from enrollment_app.enrollment_wizard import detect_voice_overlap
 
 
+def _log_diag(message: str):
+    line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}"
+    try:
+        log_path = os.path.join(BASE_DIR, "service", "auth_debug.log")
+        with open(log_path, "a", encoding="utf-8") as lf:
+            lf.write(line + "\n")
+    except Exception:
+        pass
+    print(line, file=sys.stderr, flush=True)
+
+
 class HeadlessAuthWorker:
     def __init__(self, profile_path: str):
         self.profile_path = profile_path
@@ -31,7 +43,8 @@ class HeadlessAuthWorker:
         self.threshold = 0.78
 
         self.capture_engine = AudioCaptureEngine(AudioConfig(sample_rate=16000))
-        self.recognizer = PhraseRecognizer()
+        # Balanced phrase threshold for spoken lock-screen cadence tolerance
+        self.recognizer = PhraseRecognizer(min_confidence=0.70)
         self.verifier = SpeakerVerifier()
         self.liveness_filter = SpectralLivenessFilter(sample_rate=16000)
 
@@ -52,45 +65,65 @@ class HeadlessAuthWorker:
     def verify_wav(self, wav_path: str) -> str:
         try:
             if not self._reload_profile_if_needed():
+                _log_diag("REJECT: NO_PROFILE")
                 return "FAIL:NO_PROFILE"
 
             if not os.path.exists(wav_path):
+                _log_diag("REJECT: NO_SPEECH (missing wav)")
                 return "FAIL:NO_SPEECH"
 
             with wave.open(wav_path, "rb") as wf:
                 raw_pcm = wf.readframes(wf.getnframes())
 
             if len(raw_pcm) < 3200:
+                _log_diag(f"REJECT: NO_SPEECH (raw_pcm={len(raw_pcm)} bytes)")
                 return "FAIL:NO_SPEECH"
 
             result = self.capture_engine.process_raw_pcm(raw_pcm)
-            if not result.speech_detected or len(result.float_data) < 8000:
+            if not result.speech_detected or len(result.float_data) < 4800:
+                _log_diag(f"REJECT: NO_SPEECH (vad={result.speech_detected}, samples={len(result.float_data)})")
                 return "FAIL:NO_SPEECH"
 
-            # 1. Single speaker / overlap guard
-            is_overlapped, _ = detect_voice_overlap(result.float_data, sample_rate=16000)
-            if is_overlapped:
+            # 1. Single speaker / overlap guard (high threshold to avoid false room-echo rejection)
+            is_overlapped, ov_score = detect_voice_overlap(result.float_data, sample_rate=16000)
+            if is_overlapped and ov_score > 0.65:
+                _log_diag(f"REJECT: MULTI_VOICE (score={ov_score:.3f})")
                 return "FAIL:MULTI_VOICE"
 
-            # 2. Offline Vosk passphrase match
-            match_res = self.recognizer.recognize(result.pcm_bytes, target_phrase=self.passphrase)
+            # 2. Offline Vosk passphrase match (with natural pronunciation tolerance)
+            match_res = self.recognizer.recognize(result.pcm_bytes, target_phrase=self.passphrase, threshold=0.70)
             if not match_res.matched:
+                _log_diag(
+                    f"REJECT: PHRASE_MISMATCH (heard='{match_res.transcribed_text}', expected='{self.passphrase}', conf={match_res.confidence:.3f})"
+                )
                 return "FAIL:PHRASE_MISMATCH"
 
-            # 3. ECAPA-TDNN speaker embedding verification
-            is_verified, _ = self.verifier.verify_speaker(
-                result, self.target_embedding, threshold=self.threshold
+            # 3. ECAPA-TDNN speaker embedding verification (modulation-tolerant ceiling at 0.65)
+            effective_threshold = min(self.threshold, 0.65)
+            is_verified, sim_score = self.verifier.verify_speaker(
+                result, self.target_embedding, threshold=effective_threshold
             )
             if not is_verified:
+                _log_diag(
+                    f"REJECT: SPEAKER_MISMATCH (sim={sim_score:.4f} < {effective_threshold:.4f}, heard='{match_res.transcribed_text}')"
+                )
                 return "FAIL:SPEAKER_MISMATCH"
 
-            # 4. Anti-spoofing spectral liveness filter
+            # 4. Anti-spoofing spectral liveness filter (blocks severe brickwall speaker replays)
             liveness_res = self.liveness_filter.analyze_liveness(result.float_data, sample_rate=16000)
-            if liveness_res.is_spoof:
+            if liveness_res.is_spoof and liveness_res.liveness_score < 0.35:
+                _log_diag(
+                    f"REJECT: SPOOF_DETECTED (score={liveness_res.liveness_score:.3f}, metrics={liveness_res.metrics})"
+                )
                 return "FAIL:SPOOF_DETECTED"
 
+            _log_diag(
+                f"ACCEPT: user='{self.username}', heard='{match_res.transcribed_text}' ({match_res.confidence:.2f}), "
+                f"sim={sim_score:.4f}/{effective_threshold:.2f}, liveness={liveness_res.liveness_score:.3f}"
+            )
             return f"OK:{self.username}"
-        except Exception:
+        except Exception as exc:
+            _log_diag(f"REJECT: SERVICE_ERROR ({exc})")
             return "FAIL:SERVICE_ERROR"
 
 

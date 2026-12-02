@@ -172,16 +172,18 @@ int main()
         assert(cpcs.cbSerialization > sizeof(MSV1_0_INTERACTIVE_LOGON));
         assert(cpcs.rgbSerialization != nullptr);
 
-        // Inspect serialized MSV1_0_INTERACTIVE_LOGON struct
+        // Inspect serialized CredPackAuthenticationBufferW struct (relative offsets)
         PMSV1_0_INTERACTIVE_LOGON pLogon = (PMSV1_0_INTERACTIVE_LOGON)cpcs.rgbSerialization;
         assert(pLogon->MessageType == MsV1_0InteractiveLogon);
 
-        // Inspect Username
+        // Inspect Username & Domain via relative offsets from cpcs.rgbSerialization
         assert(pLogon->UserName.Length > 0);
         assert(pLogon->UserName.Buffer != nullptr);
+        PWSTR pszPackedUser = reinterpret_cast<PWSTR>(cpcs.rgbSerialization + reinterpret_cast<uintptr_t>(pLogon->UserName.Buffer));
+        PWSTR pszPackedDomain = reinterpret_cast<PWSTR>(cpcs.rgbSerialization + reinterpret_cast<uintptr_t>(pLogon->LogonDomainName.Buffer));
         std::wcout << L"       LSA Package ID: " << cpcs.ulAuthenticationPackage << std::endl;
-        std::wcout << L"       Serialized User: " << std::wstring(pLogon->UserName.Buffer, pLogon->UserName.Length / sizeof(WCHAR)) << std::endl;
-        std::wcout << L"       Serialized Domain: " << std::wstring(pLogon->LogonDomainName.Buffer, pLogon->LogonDomainName.Length / sizeof(WCHAR)) << std::endl;
+        std::wcout << L"       Serialized User: " << std::wstring(pszPackedUser, pLogon->UserName.Length / sizeof(WCHAR)) << std::endl;
+        std::wcout << L"       Serialized Domain: " << std::wstring(pszPackedDomain, pLogon->LogonDomainName.Length / sizeof(WCHAR)) << std::endl;
         std::wcout << L"       Serialized Buffer Size: " << cpcs.cbSerialization << L" bytes" << std::endl;
 
         // Clean up CoTaskMemAlloc allocated serialization buffer

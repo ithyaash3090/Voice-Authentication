@@ -1,6 +1,7 @@
 // VoiceCredential.cpp - Implementation of ICredentialProviderCredential2 and LSA Logon Submission
 #include "VoiceCredential.h"
 #include <sddl.h>
+#include <wincred.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1047,7 +1048,9 @@ HRESULT VoiceCredential::CommandLinkClicked(DWORD dwFieldID)
     return E_NOTIMPL;
 }
 
-// Issue 11: LSA MSV1_0_INTERACTIVE_LOGON Serialization Packaging
+// Issue 11: LSA KERB_INTERACTIVE_UNLOCK_LOGON / MSV1_0 Serialization Packaging
+// Uses CredPackAuthenticationBufferW so UNICODE_STRING.Buffer fields contain
+// cross-process relative offsets required by LogonUI.exe / Winlogon.exe.
 HRESULT VoiceCredential::PackageLogonData(
     PCWSTR pszDomain,
     PCWSTR pszUsername,
@@ -1059,63 +1062,56 @@ HRESULT VoiceCredential::PackageLogonData(
         return E_POINTER;
     }
 
-    size_t cchDomain = pszDomain ? wcslen(pszDomain) : 0;
-    size_t cchUser = pszUsername ? wcslen(pszUsername) : 0;
-    size_t cchPassword = pszPassword ? wcslen(pszPassword) : 0;
+    WCHAR szFullUser[256] = { 0 };
+    if (pszDomain && *pszDomain && wcscmp(pszDomain, L".") != 0)
+    {
+        StringCchPrintfW(szFullUser, ARRAYSIZE(szFullUser), L"%s\\%s", pszDomain, pszUsername ? pszUsername : L"");
+    }
+    else
+    {
+        StringCchCopyW(szFullUser, ARRAYSIZE(szFullUser), pszUsername ? pszUsername : L"");
+    }
 
-    DWORD cbDomain = (DWORD)(cchDomain * sizeof(WCHAR));
-    DWORD cbUser = (DWORD)(cchUser * sizeof(WCHAR));
-    DWORD cbPassword = (DWORD)(cchPassword * sizeof(WCHAR));
+    WCHAR szPassCopy[128] = { 0 };
+    if (pszPassword)
+    {
+        StringCchCopyW(szPassCopy, ARRAYSIZE(szPassCopy), pszPassword);
+    }
 
-    DWORD cbLogonStruct = sizeof(MSV1_0_INTERACTIVE_LOGON);
-    DWORD cbTotal = cbLogonStruct + cbDomain + cbUser + cbPassword;
+    DWORD cbPacked = 0;
+    CredPackAuthenticationBufferW(0, szFullUser, szPassCopy, nullptr, &cbPacked);
+    if (cbPacked == 0)
+    {
+        SecureZeroMemory(szPassCopy, sizeof(szPassCopy));
+        return HRESULT_FROM_WIN32(GetLastError());
+    }
 
-    BYTE* pBuffer = (BYTE*)CoTaskMemAlloc(cbTotal);
+    BYTE* pBuffer = static_cast<BYTE*>(CoTaskMemAlloc(cbPacked));
     if (!pBuffer)
     {
+        SecureZeroMemory(szPassCopy, sizeof(szPassCopy));
         return E_OUTOFMEMORY;
     }
-    ZeroMemory(pBuffer, cbTotal);
+    ZeroMemory(pBuffer, cbPacked);
 
-    PMSV1_0_INTERACTIVE_LOGON pLogon = (PMSV1_0_INTERACTIVE_LOGON)pBuffer;
-    pLogon->MessageType = (_cpus == CPUS_UNLOCK_WORKSTATION) ?
-        MsV1_0WorkstationUnlockLogon : MsV1_0InteractiveLogon;
-
-    BYTE* pCursor = pBuffer + cbLogonStruct;
-
-    // Domain
-    pLogon->LogonDomainName.Length = (USHORT)cbDomain;
-    pLogon->LogonDomainName.MaximumLength = (USHORT)cbDomain;
-    pLogon->LogonDomainName.Buffer = (PWSTR)pCursor;
-    if (cbDomain > 0)
+    BOOL ok = CredPackAuthenticationBufferW(0, szFullUser, szPassCopy, pBuffer, &cbPacked);
+    SecureZeroMemory(szPassCopy, sizeof(szPassCopy));
+    if (!ok)
     {
-        CopyMemory(pCursor, pszDomain, cbDomain);
-        pCursor += cbDomain;
+        HRESULT hrErr = HRESULT_FROM_WIN32(GetLastError());
+        CoTaskMemFree(pBuffer);
+        return hrErr;
     }
 
-    // Username
-    pLogon->UserName.Length = (USHORT)cbUser;
-    pLogon->UserName.MaximumLength = (USHORT)cbUser;
-    pLogon->UserName.Buffer = (PWSTR)pCursor;
-    if (cbUser > 0)
+    if (_cpus == CPUS_UNLOCK_WORKSTATION && cbPacked >= sizeof(KERB_INTERACTIVE_UNLOCK_LOGON))
     {
-        CopyMemory(pCursor, pszUsername, cbUser);
-        pCursor += cbUser;
-    }
-
-    // Password
-    pLogon->Password.Length = (USHORT)cbPassword;
-    pLogon->Password.MaximumLength = (USHORT)cbPassword;
-    pLogon->Password.Buffer = (PWSTR)pCursor;
-    if (cbPassword > 0)
-    {
-        CopyMemory(pCursor, pszPassword, cbPassword);
-        pCursor += cbPassword;
+        PKERB_INTERACTIVE_UNLOCK_LOGON pUnlock = reinterpret_cast<PKERB_INTERACTIVE_UNLOCK_LOGON>(pBuffer);
+        pUnlock->Logon.MessageType = KerbWorkstationUnlockLogon;
     }
 
     pcpcs->ulAuthenticationPackage = LookupMsv10PackageId();
     pcpcs->clsidCredentialProvider = CLSID_VoiceCredentialProvider;
-    pcpcs->cbSerialization = cbTotal;
+    pcpcs->cbSerialization = cbPacked;
     pcpcs->rgbSerialization = pBuffer;
 
     return S_OK;

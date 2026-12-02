@@ -503,14 +503,35 @@ namespace VoiceAuth.Service
                 float[] buffer = new float[totalFloats];
                 Marshal.Copy(pData, buffer, 0, totalFloats);
 
-                for (int i = 0; i < numFrames; i++)
+                if (_nativeChannels == 1)
                 {
-                    float sum = 0f;
+                    Array.Copy(buffer, monoSamples, numFrames);
+                }
+                else
+                {
+                    // Pick the strongest active microphone array channel to avoid phase cancellation
+                    // and 4x attenuation across silent/beamformed channels.
+                    int bestCh = 0;
+                    double bestEnergy = -1.0;
                     for (int ch = 0; ch < _nativeChannels; ch++)
                     {
-                        sum += buffer[i * _nativeChannels + ch];
+                        double chEnergy = 0.0;
+                        for (int i = 0; i < numFrames; i++)
+                        {
+                            float s = buffer[i * _nativeChannels + ch];
+                            chEnergy += s * s;
+                        }
+                        if (chEnergy > bestEnergy)
+                        {
+                            bestEnergy = chEnergy;
+                            bestCh = ch;
+                        }
                     }
-                    monoSamples[i] = sum / _nativeChannels;
+
+                    for (int i = 0; i < numFrames; i++)
+                    {
+                        monoSamples[i] = buffer[i * _nativeChannels + bestCh];
+                    }
                 }
             }
             else if (!_nativeIsFloat && _nativeBitsPerSample == 16)
@@ -519,14 +540,36 @@ namespace VoiceAuth.Service
                 short[] buffer = new short[totalShorts];
                 Marshal.Copy(pData, buffer, 0, totalShorts);
 
-                for (int i = 0; i < numFrames; i++)
+                if (_nativeChannels == 1)
                 {
-                    int sum = 0;
+                    for (int i = 0; i < numFrames; i++)
+                    {
+                        monoSamples[i] = buffer[i] / 32768.0f;
+                    }
+                }
+                else
+                {
+                    int bestCh = 0;
+                    double bestEnergy = -1.0;
                     for (int ch = 0; ch < _nativeChannels; ch++)
                     {
-                        sum += buffer[i * _nativeChannels + ch];
+                        double chEnergy = 0.0;
+                        for (int i = 0; i < numFrames; i++)
+                        {
+                            double s = buffer[i * _nativeChannels + ch] / 32768.0;
+                            chEnergy += s * s;
+                        }
+                        if (chEnergy > bestEnergy)
+                        {
+                            bestEnergy = chEnergy;
+                            bestCh = ch;
+                        }
                     }
-                    monoSamples[i] = (sum / (float)_nativeChannels) / 32768.0f;
+
+                    for (int i = 0; i < numFrames; i++)
+                    {
+                        monoSamples[i] = buffer[i * _nativeChannels + bestCh] / 32768.0f;
+                    }
                 }
             }
 
