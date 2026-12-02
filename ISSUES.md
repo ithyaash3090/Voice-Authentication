@@ -319,7 +319,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Document v1.0.0 and v2.0.0 milestones in CHANGELOG.md.
   - Acceptance Criteria: README directs Windows 11 users to one-click download and contributors to open issues.
 
-- [ ] **Issue 27: End-to-End Web Portal & Installer Release QA**
+- [x] **Issue 27: End-to-End Web Portal & Installer Release QA**
   - Assignee: @rohitravi24
   - Branch: issue-27-web-deployment-qa
   - Directory: scripts/verify_release_deployment.py
