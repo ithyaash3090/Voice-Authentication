@@ -23,6 +23,6 @@ test: $(TEST_TARGET) $(DLL_TARGET)
 	./$(TEST_TARGET)
 
 clean:
-	-cmd /c del /f /q $(DLL_TARGET) $(TEST_TARGET) 2>nul
+	-python -c "import os; [os.remove(f) for f in ('$(DLL_TARGET)','$(TEST_TARGET)') if os.path.exists(f)]"
 
 .PHONY: all test clean

@@ -55,6 +55,10 @@ EXCLUDED_FILENAMES = {
     "auth_debug.log",
     "test_user_voiceprint.dat",
     "test_temp_roundtrip.wav",
+    "nul",
+    "con",
+    "prn",
+    "aux",
 }
 
 
@@ -104,8 +108,15 @@ def build_bundle(output_dir: str, require_binaries: bool = False) -> str:
         for root, dirs, files in os.walk(folder_path):
             dirs[:] = sorted(d for d in dirs if d != "__pycache__" and not d.startswith("."))
             for file in sorted(files):
+                if file.lower() in EXCLUDED_FILENAMES:
+                    continue
                 full = os.path.join(root, file)
-                rel = os.path.relpath(full, BASE_DIR)
+                try:
+                    if not os.path.isfile(full):
+                        continue
+                    rel = os.path.relpath(full, BASE_DIR)
+                except ValueError:
+                    continue
                 if should_include(rel, file):
                     collected.append((full, rel))
 
