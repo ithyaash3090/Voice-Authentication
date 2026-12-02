@@ -1,0 +1,77 @@
+name: Continuous Integration (Windows 11 Build & Tests)
+
+on:
+  push:
+    branches:
+      - "main"
+  pull_request:
+    branches:
+      - "main"
+
+jobs:
+  verify-build-and-tests:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            core_engine/requirements.txt
+            enrollment_app/requirements.txt
+
+      - name: Install Python dependencies
+        shell: cmd
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r core_engine\requirements.txt -r enrollment_app\requirements.txt
+
+      - name: Download & Verify Offline AI Models
+        shell: cmd
+        run: |
+          python download_models.py
+          python download_models.py --check
+
+      - name: Set up MSYS2 UCRT64 C++ Toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-binutils
+
+      - name: Build & Test C++ Credential Provider DLL
+        shell: msys2 {0}
+        run: |
+          cd credential_provider
+          mingw32-make clean
+          mingw32-make all
+          ./test_credential_provider.exe
+          if objdump -p VoiceCredentialProvider.dll | grep -qiE "libwinpthread|libstdc\+\+|libgcc_s"; then
+            echo "ERROR: External MinGW runtime DLL detected in VoiceCredentialProvider.dll"
+            exit 1
+          fi
+
+      - name: Build & Test C# Service + DPAPI Vault
+        shell: cmd
+        run: |
+          call service\build.bat
+          C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /out:service\VaultTestRunner.exe /r:System.Security.dll /r:System.dll service\CredentialVault.cs service\VaultTestRunner.cs
+          service\VaultTestRunner.exe
+          service\VoiceAuthService.exe --test
+
+      - name: Run Python Unit Test Suites
+        shell: cmd
+        run: |
+          python -m unittest discover -s core_engine -p "test_*.py" -v
+          python -m unittest discover -s enrollment_app -p "test_*.py" -v
+          python -m unittest discover -s service -p "test_*.py" -v
+
+      - name: Verify Release Bundle Packaging & Website HTML
+        shell: cmd
+        run: |
+          python scripts\build_release_bundle.py --require-binaries
+          python -c "from html.parser import HTMLParser; p=HTMLParser(); p.feed(open('docs/index.html', encoding='utf-8').read())"
