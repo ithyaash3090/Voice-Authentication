@@ -2,6 +2,7 @@
 Unit and smoke tests for Issue 02: Audio Device Enumeration and Level Calculation
 """
 
+import os
 import unittest
 import numpy as np
 import sounddevice as sd
@@ -12,6 +13,8 @@ class TestAudioDeviceSelector(unittest.TestCase):
         """Verify sounddevice can query system audio devices."""
         devices = sd.query_devices()
         self.assertIsInstance(devices, (list, sd.DeviceList))
+        if len(devices) == 0 and os.environ.get("CI"):
+            self.skipTest("Headless CI runner has no audio hardware endpoints.")
         self.assertGreater(len(devices), 0, "At least one audio endpoint should exist.")
 
     def test_find_input_devices(self):

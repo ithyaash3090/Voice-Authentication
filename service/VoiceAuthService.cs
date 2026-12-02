@@ -585,7 +585,17 @@ namespace VoiceAuth.Service
                 Environment.Exit(0);
             };
 
-            Console.ReadLine();
+            if (Console.IsInputRedirected)
+            {
+                if (service._shutdownEvent != null)
+                {
+                    service._shutdownEvent.WaitOne();
+                }
+            }
+            else
+            {
+                Console.ReadLine();
+            }
             service.OnStop();
         }
 
