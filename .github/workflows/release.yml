@@ -1,0 +1,57 @@
+name: Build & Publish Windows 11 Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up MSYS2 MinGW64 / UCRT64 C++ Toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make
+
+      - name: Build Credential Provider COM DLL & Test Harness
+        shell: msys2 {0}
+        run: |
+          cd credential_provider
+          mingw32-make clean
+          mingw32-make all
+          ./test_credential_provider.exe
+
+      - name: Compile Windows Background Service (C# .NET Framework)
+        shell: cmd
+        run: |
+          call service\build.bat
+          C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /out:service\VaultTestRunner.exe /r:System.Security.dll /r:System.dll service\CredentialVault.cs service\VaultTestRunner.cs
+          service\VaultTestRunner.exe
+
+      - name: Package Windows 11 Release Bundle & Checksums
+        shell: cmd
+        run: python scripts\build_release_bundle.py --require-binaries
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/VoiceAuth-Win11-Setup.zip
+            dist/SHA256SUMS.txt
