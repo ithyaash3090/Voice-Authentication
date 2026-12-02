@@ -144,54 +144,91 @@ function initCopyButtons() {
   });
 }
 
+async function fetchGitHubRepoStats() {
+  const starsEl = document.getElementById("stat-stars");
+  const forksEl = document.getElementById("stat-forks");
+  const issuesEl = document.getElementById("stat-issues");
+  if (!starsEl && !forksEl && !issuesEl) return;
+
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}`);
+    if (res.ok) {
+      const repo = await res.json();
+      if (starsEl) starsEl.textContent = String(repo.stargazers_count ?? 0);
+      if (forksEl) forksEl.textContent = String(repo.forks_count ?? 0);
+      if (issuesEl) issuesEl.textContent = String(repo.open_issues_count ?? 0);
+    }
+  } catch (_) {
+    // Keep '--' gracefully offline
+  }
+}
+
 async function fetchGitHubReleaseAndIssues() {
   const releaseTagEl = document.getElementById("release-version");
   const releaseSizeEl = document.getElementById("release-size");
   const downloadBtn = document.getElementById("download-win11-btn");
   const shaLink = document.getElementById("sha-link");
 
-  try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.tag_name) {
-        releaseTagEl.textContent = `Latest Release: ${data.tag_name}`;
+  if (releaseTagEl && downloadBtn) {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.tag_name) {
+          releaseTagEl.textContent = `Latest Release: ${data.tag_name}`;
+        }
+        const zipAsset = (data.assets || []).find((a) => a.name.endsWith(".zip"));
+        const shaAsset = (data.assets || []).find((a) => a.name === "SHA256SUMS.txt");
+        if (zipAsset) {
+          downloadBtn.href = zipAsset.browser_download_url;
+          const mb = (zipAsset.size / (1024 * 1024)).toFixed(2);
+          if (releaseSizeEl) {
+            releaseSizeEl.textContent = `Package Size: ${mb} MB | Windows 11 x64`;
+          }
+        }
+        if (shaAsset && shaLink) {
+          shaLink.href = shaAsset.browser_download_url;
+        }
       }
-      const zipAsset = (data.assets || []).find((a) => a.name.endsWith(".zip"));
-      const shaAsset = (data.assets || []).find((a) => a.name === "SHA256SUMS.txt");
-      if (zipAsset) {
-        downloadBtn.href = zipAsset.browser_download_url;
-        const mb = (zipAsset.size / (1024 * 1024)).toFixed(2);
-        releaseSizeEl.textContent = `Package Size: ${mb} MB | Windows 11 x64`;
-      }
-      if (shaAsset && shaLink) {
-        shaLink.href = shaAsset.browser_download_url;
-      }
+    } catch (_) {
+      // Graceful offline fallback keeps default /releases/latest/download link
     }
-  } catch (_) {
-    // Graceful offline fallback keeps default /releases/latest/download link
   }
 
   const issueContainer = document.getElementById("open-issues-grid");
   if (!issueContainer) return;
 
-  let issues = FALLBACK_OPEN_ISSUES;
+  let issues = null;
   try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/issues?state=open&per_page=6`);
+    const res = await fetch(`https://api.github.com/repos/${REPO}/issues?state=open&per_page=8`);
     if (res.ok) {
       const live = await res.json();
-      const filtered = live.filter((item) => !item.pull_request);
-      if (filtered.length > 0) {
-        issues = filtered.map((i) => ({
+      issues = live
+        .filter((item) => !item.pull_request)
+        .map((i) => ({
           number: i.number,
           title: i.title,
           assignee: i.assignee ? i.assignee.login : "open",
           url: i.html_url
         }));
-      }
     }
   } catch (_) {
-    // Use fallback list
+    issues = FALLBACK_OPEN_ISSUES;
+  }
+
+  if (!issues || issues.length === 0) {
+    issueContainer.innerHTML = `
+      <div class="issue-card" style="grid-column: 1 / -1;">
+        <div class="issue-card-meta">
+          <span>All v2.0 Sprint Issues Completed</span>
+          <span>Open for Community Proposals</span>
+        </div>
+        <a href="https://github.com/${REPO}/issues/new/choose" target="_blank" rel="noopener noreferrer">
+          No open backlog items right now — open a Feature Request or Bug Report on GitHub to contribute!
+        </a>
+      </div>
+    `;
+    return;
   }
 
   issueContainer.innerHTML = issues
@@ -214,5 +251,6 @@ document.addEventListener("DOMContentLoaded", () => {
   initPipelineExplorer();
   initLockScreenSimulator();
   initCopyButtons();
+  fetchGitHubRepoStats();
   fetchGitHubReleaseAndIssues();
 });

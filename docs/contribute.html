@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contribute | Windows 11 Offline Voice Authentication</title>
+  <meta name="description" content="Open-source contributor guide, module architecture map, and live GitHub issue explorer for Windows 11 Offline Voice Authentication." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav-wrap">
+    <nav class="container nav">
+      <a class="brand" href="index.html">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 128 128" fill="none">
+            <rect x="52" y="19" width="24" height="53" rx="12" stroke="currentColor" stroke-width="7"/>
+            <path d="M41 52v8c0 12.7 10.3 23 23 23s23-10.3 23-23v-8" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+            <path d="M64 83v19M49 102h30" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>Voice Authentication for Windows 11</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html#pipeline">Architecture</a>
+        <a href="index.html#benchmarks">Benchmarks</a>
+        <a href="index.html#setup">Install Guide</a>
+        <a href="contribute.html" style="color:var(--text);">Contribute</a>
+        <a class="nav-cta" href="index.html#download">Download Win 11</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="section" style="border-top:none; padding-top:46px;">
+      <div class="pill">Open Source Community | MIT License | Windows 11</div>
+      <h1 style="font-size:clamp(1.9rem, 3.5vw, 2.7rem); margin-bottom:12px;">
+        Contribute to Windows 11 Voice Authentication
+      </h1>
+      <p class="hero-lead">
+        Help build a privacy-first offline biometric alternative for Windows Hello. Explore codebase modules, verify builds via CI, or pick up an open issue.
+      </p>
+
+      <div class="grid-4" style="margin-bottom:26px;">
+        <div class="card">
+          <div id="stat-stars" class="metric-value">--</div>
+          <div class="metric-label">GitHub Stars</div>
+        </div>
+        <div class="card">
+          <div id="stat-forks" class="metric-value">--</div>
+          <div class="metric-label">Repository Forks</div>
+        </div>
+        <div class="card">
+          <div id="stat-issues" class="metric-value">--</div>
+          <div class="metric-label">Open Issues</div>
+        </div>
+        <div class="card">
+          <div class="metric-value">MIT</div>
+          <div class="metric-label">Open Source License</div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <a class="btn btn-primary" href="https://github.com/ithyaash3090/Voice-Authentication/issues/new/choose" target="_blank" rel="noopener noreferrer">
+          Open a Feature or Bug Issue
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/ithyaash3090/Voice-Authentication/fork" target="_blank" rel="noopener noreferrer">
+          Fork Repository
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/ithyaash3090/Voice-Authentication/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">
+          CONTRIBUTING.md
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/ithyaash3090/Voice-Authentication/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">
+          SECURITY.md
+        </a>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-header">
+        <h2>Module Architecture Map</h2>
+        <p>Clear directory ownership so you can jump straight into Python AI, C# Windows Services, C++ COM, or Web.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <h3><span class="mono-tag">core_engine/</span></h3>
+          <p>WebRTC VAD audio preprocessing, Vosk offline phrase spotting, ECAPA-TDNN ONNX verification, and spectral anti-spoofing liveness filter.</p>
+        </div>
+        <div class="card">
+          <h3><span class="mono-tag">service/</span></h3>
+          <p>LocalSystem daemon (`VoiceAuthService.cs`), Session 0 WASAPI multi-channel capture, `NamedPipeServer`, and DPAPI `CredentialVault`.</p>
+        </div>
+        <div class="card">
+          <h3><span class="mono-tag">credential_provider/</span></h3>
+          <p>Win32 V2 COM Credential Provider DLL, monochrome Fluent DIB icon, non-blocking overlapped pipe IPC, and `CredPackAuthenticationBufferW` LSA logon.</p>
+        </div>
+        <div class="card">
+          <h3><span class="mono-tag">enrollment_app/</span></h3>
+          <p>CustomTkinter setup GUI with live VU volume meter, multi-take consistency validator, and `user_voiceprint.dat` serializer.</p>
+        </div>
+        <div class="card">
+          <h3><span class="mono-tag">scripts/</span></h3>
+          <p>DPAPI vault CLI helper, persistent headless auth worker, FAR/FRR noise benchmarks, and Windows 11 ZIP bundle packager.</p>
+        </div>
+        <div class="card">
+          <h3><span class="mono-tag">docs/</span> &amp; <span class="mono-tag">.github/</span></h3>
+          <p>GitHub Pages download portal, contributor explorer, issue/PR templates, CI verification, and automated Windows 11 tag releases.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-header">
+        <h2>Quick Contributor Workflow</h2>
+        <p>Standard fork, branch, local verification, and Pull Request steps.</p>
+      </div>
+      <div class="cmd-box" style="margin-top:0; margin-bottom:12px;">
+        <code id="contrib-clone-cmd">git clone https://github.com/&lt;your-username&gt;/Voice-Authentication.git; cd Voice-Authentication; git checkout -b feat/my-improvement</code>
+        <button class="copy-btn" data-copy-target="contrib-clone-cmd" type="button">Copy</button>
+      </div>
+      <div class="cmd-box" style="margin-top:0;">
+        <code id="contrib-test-cmd">python -m unittest discover -s core_engine -p "test_*.py"; python -m unittest discover -s enrollment_app -p "test_*.py"; python scripts/verify_e2e_integration.py</code>
+        <button class="copy-btn" data-copy-target="contrib-test-cmd" type="button">Copy</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-header">
+        <h2>Live GitHub Issues Explorer</h2>
+        <p>Pulled directly from <span class="mono-tag">ithyaash3090/Voice-Authentication</span>. When active sprint issues are all completed, feel free to propose new features!</p>
+      </div>
+      <div id="open-issues-grid" class="issue-list"></div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <span>Windows 11 Offline Voice Authentication | MIT License</span>
+    <span>Core Maintainers: @ithyaash3090 &amp; @rohitravi24</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
