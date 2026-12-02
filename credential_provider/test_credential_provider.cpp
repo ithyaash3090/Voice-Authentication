@@ -136,14 +136,22 @@ int main()
     std::wcout << L"       Selected Status: \"" << pszStatus << L"\"" << std::endl;
     CoTaskMemFree(pszStatus);
 
-    // Test bitmap icon generation (32-bit ARGB DIB for Windows 11 Sign-in options)
+    // Test bitmap icon generation (Windows 11 Fluent 32-bit ARGB outline microphone DIB)
     HBITMAP hbmp = nullptr;
     hr = pCredential->GetBitmapValue(0, &hbmp); // VPFI_TILEIMAGE
     assert(SUCCEEDED(hr) && hbmp != nullptr);
     BITMAP bm = { 0 };
     assert(GetObjectW(hbmp, sizeof(bm), &bm) == sizeof(bm));
     assert(bm.bmWidth == 128 && bm.bmHeight == 128 && bm.bmBitsPixel == 32);
-    std::cout << "       Bitmap icon: Generated valid " << bm.bmWidth << "x" << bm.bmHeight << " " << bm.bmBitsPixel << "bpp HBITMAP (" << hbmp << ")" << std::endl;
+    DWORD* pBits = static_cast<DWORD*>(bm.bmBits);
+    assert(pBits != nullptr && pBits[0] == 0x00000000);
+    int visiblePixels = 0;
+    for (int i = 0; i < 128 * 128; ++i)
+    {
+        if ((pBits[i] >> 24) > 200) visiblePixels++;
+    }
+    assert(visiblePixels > 300 && visiblePixels < 6000);
+    std::cout << "       Bitmap icon: Fluent monochrome outline " << bm.bmWidth << "x" << bm.bmHeight << " 32bpp DIB (" << visiblePixels << " glyph px)" << std::endl;
     DeleteObject(hbmp);
 
     // -------------------------------------------------------------

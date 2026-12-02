@@ -862,17 +862,6 @@ static inline float Clamp01(float v)
     return (v < 0.0f) ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
-static float SdfRoundedBox(float px, float py, float halfW, float halfH, float radius)
-{
-    float qx = fabsf(px) - (halfW - radius);
-    float qy = fabsf(py) - (halfH - radius);
-    float outX = (qx > 0.0f) ? qx : 0.0f;
-    float outY = (qy > 0.0f) ? qy : 0.0f;
-    float inner = (qx > qy) ? qx : qy;
-    if (inner > 0.0f) inner = 0.0f;
-    return sqrtf(outX * outX + outY * outY) + inner - radius;
-}
-
 static float SdfSegment(float px, float py, float ax, float ay, float bx, float by)
 {
     float pax = px - ax, pay = py - ay;
@@ -882,6 +871,20 @@ static float SdfSegment(float px, float py, float ax, float ay, float bx, float 
     float dx = pax - bax * h;
     float dy = pay - bay * h;
     return sqrtf(dx * dx + dy * dy);
+}
+
+static float SdfSymmetricSideArc(float px, float py, float cy, float radius, float maxAngleRad)
+{
+    float ax = fabsf(px);
+    float dy = py - cy;
+    float theta = atan2f(dy, ax);
+    if (theta > maxAngleRad) theta = maxAngleRad;
+    if (theta < -maxAngleRad) theta = -maxAngleRad;
+    float cx = radius * cosf(theta);
+    float sy = radius * sinf(theta);
+    float dx = ax - cx;
+    float ddy = dy - sy;
+    return sqrtf(dx * dx + ddy * ddy);
 }
 
 HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
@@ -911,66 +914,63 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
             return E_OUTOFMEMORY;
         }
 
-        // Render anti-aliased 32-bit premultiplied BGRA Microphone icon badge
+        // Render Windows 11 Fluent Design monochrome white outline microphone + voice wave glyph
+        // on a transparent 32-bit premultiplied BGRA canvas (matching Face/PIN/Password icons).
+        const float stroke = 2.75f;
+        const float waveStroke = 2.40f;
+
         for (int y = 0; y < size; ++y)
         {
             float py = (y + 0.5f) - (size * 0.5f);
-            float tGrad = static_cast<float>(y) / static_cast<float>(size);
             for (int x = 0; x < size; ++x)
             {
                 float px = (x + 0.5f) - (size * 0.5f);
 
-                // Outer rounded square badge (transparent outside corners)
-                float dBadge = SdfRoundedBox(px, py, 56.0f, 56.0f, 22.0f);
-                float bgAlpha = Clamp01(0.75f - dBadge);
-                if (bgAlpha <= 0.0f)
+                // 1. Hollow Fluent microphone capsule outline
+                float dCapsuleFill = SdfSegment(px, py, 0.0f, -33.0f, 0.0f, -4.0f) - 12.0f;
+                float dCapsule = fabsf(dCapsuleFill) - stroke;
+
+                // 2. Open U-cradle arc around capsule base with vertical rounded tips
+                float dU = 100.0f;
+                if (py >= -4.0f)
+                {
+                    float rU = sqrtf(px * px + (py + 4.0f) * (py + 4.0f));
+                    dU = fabsf(rU - 23.0f) - stroke;
+                }
+                else
+                {
+                    dU = SdfSegment(fabsf(px), py, 23.0f, -12.0f, 23.0f, -4.0f) - stroke;
+                }
+
+                // 3. Stand stem and horizontal base
+                float dStem = SdfSegment(px, py, 0.0f, 19.0f, 0.0f, 38.0f) - stroke;
+                float dBase = SdfSegment(px, py, -15.0f, 38.0f, 15.0f, 38.0f) - stroke;
+
+                // 4. Symmetric rounded acoustic wave arcs on both sides
+                float dWaveInner = SdfSymmetricSideArc(px, py, -18.5f, 34.0f, 0.44f) - waveStroke;
+                float dWaveOuter = SdfSymmetricSideArc(px, py, -18.5f, 45.0f, 0.54f) - waveStroke;
+
+                float dGlyph = dCapsule;
+                if (dU < dGlyph) dGlyph = dU;
+                if (dStem < dGlyph) dGlyph = dStem;
+                if (dBase < dGlyph) dGlyph = dBase;
+
+                float mainAlpha = Clamp01(0.75f - dGlyph);
+                float waveMin = (dWaveInner < dWaveOuter) ? dWaveInner : dWaveOuter;
+                float waveAlpha = Clamp01(0.75f - waveMin) * 0.85f;
+                float alpha = (mainAlpha > waveAlpha) ? mainAlpha : waveAlpha;
+
+                if (alpha <= 0.0f)
                 {
                     pPixels[y * size + x] = 0x00000000;
                     continue;
                 }
 
-                // Deep royal blue gradient (#2563EB -> #1E3A8A)
-                float rBg = (37.0f * (1.0f - tGrad) + 30.0f * tGrad);
-                float gBg = (99.0f * (1.0f - tGrad) + 58.0f * tGrad);
-                float bBg = (235.0f * (1.0f - tGrad) + 138.0f * tGrad);
-
-                // White studio microphone geometry (capsule + cradle arc + stem + base)
-                float dCapsule = SdfSegment(px, py, 0.0f, -26.0f, 0.0f, 0.0f) - 12.5f;
-
-                // U-bracket cradle below/around capsule
-                float distArc = fabsf(sqrtf(px * px + (py - 0.0f) * (py - 0.0f)) - 22.0f);
-                float dCradle = (py >= -2.0f) ? (distArc - 3.2f) : SdfSegment(px, py, (px < 0 ? -22.0f : 22.0f), -2.0f, (px < 0 ? -22.0f : 22.0f), 0.0f) - 3.2f;
-                if (py < -2.0f) dCradle = 100.0f;
-
-                float dStem = SdfSegment(px, py, 0.0f, 22.0f, 0.0f, 36.0f) - 3.2f;
-                float dBase = SdfSegment(px, py, -15.0f, 36.0f, 15.0f, 36.0f) - 3.2f;
-
-                // Subtle acoustic wave arcs on left and right
-                float rWave = sqrtf(px * px + (py + 12.0f) * (py + 12.0f));
-                float dWave = (fabsf(px) > 25.0f && py >= -30.0f && py <= 6.0f) ? (fabsf(rWave - 34.0f) - 2.4f) : 100.0f;
-
-                float dFg = dCapsule;
-                if (dCradle < dFg) dFg = dCradle;
-                if (dStem < dFg) dFg = dStem;
-                if (dBase < dFg) dFg = dBase;
-
-                float fgCov = Clamp01(0.75f - dFg);
-                float waveCov = Clamp01(0.75f - dWave) * 0.78f;
-                float whiteMix = Clamp01(fgCov + waveCov * (1.0f - fgCov));
-
-                float r = rBg * (1.0f - whiteMix) + 255.0f * whiteMix;
-                float g = gBg * (1.0f - whiteMix) + 255.0f * whiteMix;
-                float b = bBg * (1.0f - whiteMix) + 255.0f * whiteMix;
-
-                BYTE aByte = static_cast<BYTE>(bgAlpha * 255.0f + 0.5f);
-                BYTE rByte = static_cast<BYTE>(r * bgAlpha + 0.5f);
-                BYTE gByte = static_cast<BYTE>(g * bgAlpha + 0.5f);
-                BYTE bByte = static_cast<BYTE>(b * bgAlpha + 0.5f);
-
-                pPixels[y * size + x] = (static_cast<DWORD>(aByte) << 24) |
-                                        (static_cast<DWORD>(rByte) << 16) |
-                                        (static_cast<DWORD>(gByte) << 8) |
-                                        static_cast<DWORD>(bByte);
+                BYTE v = static_cast<BYTE>(alpha * 255.0f + 0.5f);
+                pPixels[y * size + x] = (static_cast<DWORD>(v) << 24) |
+                                        (static_cast<DWORD>(v) << 16) |
+                                        (static_cast<DWORD>(v) << 8) |
+                                        static_cast<DWORD>(v);
             }
         }
 
