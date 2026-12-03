@@ -39,31 +39,78 @@ BOOL NamedPipeClient::Connect(DWORD dwTimeoutMs)
     }
     LeaveCriticalSection(&_cs);
 
-    // Try opening immediately with FILE_FLAG_OVERLAPPED so ReadFile/WriteFile never deadlock CloseHandle
-    HANDLE hPipe = CreateFileW(
-        PipeName,
-        GENERIC_READ | GENERIC_WRITE,
-        0,
-        nullptr,
-        OPEN_EXISTING,
-        FILE_FLAG_OVERLAPPED,
-        nullptr
-    );
+    // Exponential retry backoff so Win + L never fails transiently while service binds/recycles
+    DWORD elapsedMs = 0;
+    DWORD backoffMs = 25;
+    DWORD attempt = 0;
+    HANDLE hPipe = INVALID_HANDLE_VALUE;
+    DWORD lastErr = ERROR_SUCCESS;
 
-    if (hPipe == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY)
+    while (TRUE)
     {
-        DWORD waitMs = (dwTimeoutMs > 500) ? 500 : dwTimeoutMs;
-        if (WaitNamedPipeW(PipeName, waitMs))
+        attempt++;
+        if (_hStopEvent && WaitForSingleObject(_hStopEvent, 0) == WAIT_OBJECT_0)
         {
-            hPipe = CreateFileW(
-                PipeName,
-                GENERIC_READ | GENERIC_WRITE,
-                0,
-                nullptr,
-                OPEN_EXISTING,
-                FILE_FLAG_OVERLAPPED,
-                nullptr
-            );
+            return FALSE;
+        }
+
+        hPipe = CreateFileW(
+            PipeName,
+            GENERIC_READ | GENERIC_WRITE,
+            0,
+            nullptr,
+            OPEN_EXISTING,
+            FILE_FLAG_OVERLAPPED,
+            nullptr
+        );
+
+        if (hPipe != INVALID_HANDLE_VALUE)
+        {
+            break;
+        }
+
+        lastErr = GetLastError();
+        if (lastErr == ERROR_ACCESS_DENIED)
+        {
+            OutputDebugStringW(L"[VoiceAuth][NamedPipeClient] Connect failed: ERROR_ACCESS_DENIED (check PipeSecurity ACLs).\n");
+            break;
+        }
+
+        if (elapsedMs >= dwTimeoutMs)
+        {
+            WCHAR szDbg[160];
+            StringCchPrintfW(szDbg, ARRAYSIZE(szDbg),
+                L"[VoiceAuth][NamedPipeClient] Connect timed out after %lu attempts (%lu ms). LastError=%lu\n",
+                attempt, elapsedMs, lastErr);
+            OutputDebugStringW(szDbg);
+            break;
+        }
+
+        if (lastErr == ERROR_PIPE_BUSY)
+        {
+            DWORD waitSlice = (backoffMs > 200) ? 200 : backoffMs;
+            WaitNamedPipeW(PipeName, waitSlice);
+        }
+        else
+        {
+            DWORD sleepSlice = (elapsedMs + backoffMs > dwTimeoutMs) ? (dwTimeoutMs - elapsedMs) : backoffMs;
+            if (_hStopEvent)
+            {
+                if (WaitForSingleObject(_hStopEvent, sleepSlice) == WAIT_OBJECT_0)
+                {
+                    return FALSE;
+                }
+            }
+            else
+            {
+                Sleep(sleepSlice);
+            }
+        }
+
+        elapsedMs += backoffMs;
+        if (backoffMs < 400)
+        {
+            backoffMs *= 2;
         }
     }
 
