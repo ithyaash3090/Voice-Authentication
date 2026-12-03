@@ -41,6 +41,7 @@ logger = logging.getLogger("EnrollmentWizard")
 
 _current_tts_process = None
 _tts_lock = threading.Lock()
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
 
 def stop_voice_prompt():
@@ -49,11 +50,12 @@ def stop_voice_prompt():
     with _tts_lock:
         if _current_tts_process is not None:
             try:
-                # Use taskkill /F /T to terminate powershell and any child SAPI host processes
+                kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+                if os.name == "nt":
+                    kwargs["creationflags"] = CREATE_NO_WINDOW
                 subprocess.run(
                     ["taskkill", "/F", "/T", "/PID", str(_current_tts_process.pid)],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    **kwargs,
                 )
             except Exception:
                 try:
@@ -77,7 +79,10 @@ def speak_voice_prompt(text: str):
                 "-Command",
                 f"Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{clean_text}')"
             ]
-            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+            if os.name == "nt":
+                kwargs["creationflags"] = CREATE_NO_WINDOW
+            proc = subprocess.Popen(cmd, **kwargs)
             with _tts_lock:
                 _current_tts_process = proc
             proc.wait(timeout=6)
@@ -377,28 +382,91 @@ class EnrollmentEngine:
 
 
 # ---------------------------------------------------------------------------
-# UI Wizard Modal View: CustomTkinter Interactive Dialog
+# In-App Voice Match Verification Helper (Issue 35)
 # ---------------------------------------------------------------------------
 
-class EnrollmentWizardView(ctk.CTkToplevel):
+def verify_live_audio_against_profile(
+    audio_float: np.ndarray,
+    profile_path: str = "user_voiceprint.dat",
+    sample_rate: int = 16000,
+    verifier=None,
+    recognizer=None,
+    liveness_filter=None,
+) -> dict:
+    """Evaluate raw audio against enrolled voiceprint for phrase, liveness, and speaker identity."""
+    if not os.path.exists(profile_path):
+        return {"ok": False, "reason": "PROFILE_MISSING", "detail": "Save your voiceprint first."}
+
+    with open(profile_path, "r", encoding="utf-8") as f:
+        profile = json.load(f)
+
+    expected_phrase = profile.get("passphrase", "")
+    target_emb = np.asarray(profile.get("embedding", []), dtype=np.float32)
+    threshold = float(profile.get("threshold", 0.78))
+
+    if len(audio_float) < int(sample_rate * 0.4):
+        return {"ok": False, "reason": "TOO_SHORT", "detail": "No speech detected. Speak clearly."}
+
+    from core_engine.anti_spoofing import SpectralLivenessFilter
+    from core_engine.speaker_verifier import SpeakerVerifier
+
+    sv = verifier or SpeakerVerifier()
+    lf = liveness_filter or SpectralLivenessFilter(sample_rate=sample_rate)
+
+    if recognizer is not None and expected_phrase:
+        p_res = recognizer.recognize(audio_float, expected_phrase=expected_phrase)
+        if not p_res.is_match:
+            return {
+                "ok": False,
+                "reason": "PHRASE_MISMATCH",
+                "detail": f"Heard '{p_res.transcribed_text}' instead of '{expected_phrase}'.",
+            }
+
+    live_res = lf.verify_liveness(audio_float, sample_rate=sample_rate)
+    if not live_res.is_live:
+        return {
+            "ok": False,
+            "reason": "SPOOF_DETECTED",
+            "detail": f"Replay/liveness check failed (score {live_res.liveness_score:.2f}).",
+        }
+
+    probe_emb = sv.extract_embedding(audio_float, sample_rate=sample_rate)
+    sim = cosine_similarity(probe_emb, target_emb)
+    matched = sim >= threshold
+    return {
+        "ok": bool(matched),
+        "reason": "MATCHED" if matched else "SPEAKER_MISMATCH",
+        "similarity": sim,
+        "threshold": threshold,
+        "liveness": float(live_res.liveness_score),
+        "detail": (
+            f"Voice matched! Similarity {sim:.3f} >= {threshold:.2f}, Liveness {live_res.liveness_score:.2f}."
+            if matched
+            else f"Speaker mismatch: similarity {sim:.3f} < {threshold:.2f}."
+        ),
+    }
+
+
+# ---------------------------------------------------------------------------
+# UI Wizard View: Embedded Fluent CustomTkinter Panel (Issues 05 & 35)
+# ---------------------------------------------------------------------------
+
+class EnrollmentWizardView(ctk.CTkFrame):
     def __init__(
         self,
         master,
-        device_index: int,
-        passphrase: str,
+        device_index: Optional[int] = None,
+        passphrase: str = "hello welcome back",
         username: str = "user",
         on_complete_callback=None,
+        on_back_callback=None,
     ):
-        super().__init__(master)
+        super().__init__(master, fg_color="transparent")
         self.device_index = device_index
         self.passphrase = passphrase.strip()
         self.username = username
         self.on_complete_callback = on_complete_callback
-
-        self.title("Voice Enrollment Wizard")
-        self.geometry("580x600")
-        self.resizable(False, False)
-        self.grab_set()
+        self.on_back_callback = on_back_callback
 
         self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.68)
         self.is_recording = False
@@ -416,99 +484,111 @@ class EnrollmentWizardView(ctk.CTkToplevel):
             except Exception as e:
                 logger.warning(f"PhraseRecognizer initialization notice: {e}")
 
-        # Protocol handler to kill any active voice prompts when window is closed
-        self.protocol("WM_DELETE_WINDOW", self.on_close)
-
         self.create_widgets()
 
     def on_close(self):
-        """Immediately silence voice feedback and close the wizard modal."""
+        """Immediately silence voice feedback."""
         stop_voice_prompt()
         self.is_recording = False
-        self.destroy()
 
     def create_widgets(self):
         # Header
         self.title_label = ctk.CTkLabel(
             self,
-            text="Multi-Take Voice Enrollment",
-            font=ctk.CTkFont(size=20, weight="bold"),
+            text="Guided Voice Enrollment & Live Test",
+            font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold"),
+            anchor="w",
         )
-        self.title_label.pack(pady=(16, 4))
+        self.title_label.pack(fill="x", pady=(0, 8))
 
-        self.passphrase_banner = ctk.CTkFrame(self, fg_color=("#E5E9F0", "#2E3440"), corner_radius=8)
-        self.passphrase_banner.pack(padx=30, pady=(4, 12), fill="x")
+        self.passphrase_banner = ctk.CTkFrame(self, fg_color="#20242C", corner_radius=10, border_width=1, border_color="#2F3542")
+        self.passphrase_banner.pack(pady=(0, 12), fill="x")
 
         self.banner_hint = ctk.CTkLabel(
             self.passphrase_banner,
-            text="Speak this exact phrase for each take (single speaker only):",
-            font=ctk.CTkFont(size=12),
-            text_color="gray70",
+            text="Target Passphrase (speak clearly 3 times):",
+            font=ctk.CTkFont(family="Segoe UI", size=12),
+            text_color="#A1A9B8",
         )
-        self.banner_hint.pack(pady=(6, 2))
+        self.banner_hint.pack(anchor="w", padx=16, pady=(10, 4))
+
+        phrase_row = ctk.CTkFrame(self.passphrase_banner, fg_color="transparent")
+        phrase_row.pack(fill="x", padx=16, pady=(0, 12))
+
+        self.passphrase_entry = ctk.CTkEntry(phrase_row, height=34, font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"))
+        self.passphrase_entry.insert(0, self.passphrase)
+        self.passphrase_entry.pack(side="left", fill="x", expand=True, padx=(0, 10))
 
         self.banner_phrase = ctk.CTkLabel(
-            self.passphrase_banner,
+            phrase_row,
             text=f'"{self.passphrase}"',
-            font=ctk.CTkFont(size=16, weight="bold"),
-            text_color=("#1F6AA5", "#4C9AFF"),
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            text_color="#4CC2FF",
         )
-        self.banner_phrase.pack(pady=(0, 8))
+        self.banner_phrase.pack(side="right")
 
         # Take Indicators Frame
         self.indicators_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.indicators_frame.pack(padx=30, pady=6, fill="x")
+        self.indicators_frame.pack(pady=4, fill="x")
 
         self.take_labels = []
         for i in range(3):
             lbl = ctk.CTkLabel(
                 self.indicators_frame,
                 text=f"Take {i + 1}\nPending",
-                font=ctk.CTkFont(size=12, weight="bold"),
-                fg_color=("gray85", "gray25"),
-                corner_radius=6,
+                font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+                fg_color="#262B35",
+                corner_radius=8,
                 width=160,
-                height=48,
+                height=50,
             )
-            lbl.grid(row=0, column=i, padx=5, sticky="ew")
+            lbl.grid(row=0, column=i, padx=4, sticky="ew")
             self.indicators_frame.grid_columnconfigure(i, weight=1)
             self.take_labels.append(lbl)
 
-        # Status & Feedback Box
-        self.status_box = ctk.CTkFrame(self, corner_radius=8)
-        self.status_box.pack(padx=30, pady=12, fill="both", expand=True)
+        # Status & Waveform Level Box
+        self.status_box = ctk.CTkFrame(self, fg_color="#20242C", corner_radius=10, border_width=1, border_color="#2F3542")
+        self.status_box.pack(pady=12, fill="both", expand=True)
 
         self.instruction_label = ctk.CTkLabel(
             self.status_box,
-            text="Click 'Record Take 1' and speak the exact phrase in a quiet room with no other voices.",
-            font=ctk.CTkFont(size=12),
-            wraplength=480,
+            text="Click 'Record Take 1' and speak your passphrase in a quiet room.",
+            font=ctk.CTkFont(family="Segoe UI", size=13),
+            wraplength=540,
             justify="center",
         )
-        self.instruction_label.pack(pady=(16, 8))
+        self.instruction_label.pack(pady=(16, 10))
 
-        self.rec_progress = ctk.CTkProgressBar(self.status_box, width=460, height=14)
+        ctk.CTkLabel(self.status_box, text="Acoustic Input Level", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack()
+        self.level_bar = ctk.CTkProgressBar(self.status_box, width=480, height=10, progress_color="#4CC2FF")
+        self.level_bar.set(0.0)
+        self.level_bar.pack(pady=(2, 10))
+
+        ctk.CTkLabel(self.status_box, text="Take Progress", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack()
+        self.rec_progress = ctk.CTkProgressBar(self.status_box, width=480, height=12, progress_color="#0078D4")
         self.rec_progress.set(0.0)
-        self.rec_progress.pack(pady=(0, 10))
+        self.rec_progress.pack(pady=(2, 12))
 
         self.metrics_label = ctk.CTkLabel(
             self.status_box,
             text="Single Voice Check: Ready | Phrase Match: Ready",
-            font=ctk.CTkFont(size=11),
-            text_color="gray60",
+            font=ctk.CTkFont(family="Segoe UI", size=12),
+            text_color="#A1A9B8",
         )
-        self.metrics_label.pack(pady=(0, 8))
+        self.metrics_label.pack(pady=(0, 14))
 
         # Controls Row
         self.btn_row = ctk.CTkFrame(self, fg_color="transparent")
-        self.btn_row.pack(padx=30, pady=(4, 16), fill="x")
+        self.btn_row.pack(pady=(4, 4), fill="x")
 
         self.record_button = ctk.CTkButton(
             self.btn_row,
             text="Record Take 1",
             command=self.toggle_recording,
-            height=38,
-            font=ctk.CTkFont(size=13, weight="bold"),
+            height=40,
+            fg_color="#0078D4",
+            hover_color="#1886DC",
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
         )
         self.record_button.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
@@ -517,12 +597,23 @@ class EnrollmentWizardView(ctk.CTkToplevel):
             text="Save Voiceprint",
             command=self.save_and_finish,
             state="disabled",
-            height=38,
-            fg_color="#2CC985",
-            hover_color="#229964",
-            font=ctk.CTkFont(size=13, weight="bold"),
+            height=40,
+            fg_color="#2ECC71",
+            hover_color="#24A85D",
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
         )
-        self.save_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
+        self.save_button.pack(side="left", fill="x", expand=True, padx=4)
+
+        self.verify_button = ctk.CTkButton(
+            self.btn_row,
+            text="Test Voice Match",
+            command=self.run_inapp_verification,
+            height=40,
+            fg_color="#262B35",
+            hover_color="#2F3542",
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+        )
+        self.verify_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
 
     def toggle_recording(self):
         """Start or stop recording the current take."""
@@ -534,6 +625,11 @@ class EnrollmentWizardView(ctk.CTkToplevel):
     def start_take_recording(self):
         """Record audio for 2.8 seconds on a background thread."""
         stop_voice_prompt()
+        entered_phrase = self.passphrase_entry.get().strip()
+        if entered_phrase:
+            self.passphrase = entered_phrase
+            self.banner_phrase.configure(text=f'"{self.passphrase}"')
+
         self.is_recording = True
         current_take_num = len(self.engine.takes) + 1
         self.record_button.configure(text=f"Stop Take {current_take_num}", fg_color="firebrick")
@@ -542,6 +638,7 @@ class EnrollmentWizardView(ctk.CTkToplevel):
             text_color="gray90",
         )
         self.rec_progress.set(0.0)
+        self.level_bar.set(0.0)
         self.audio_buffer.clear()
 
         def record_thread():
@@ -552,7 +649,10 @@ class EnrollmentWizardView(ctk.CTkToplevel):
             def audio_cb(indata, frames, time_info, status):
                 if self.is_recording:
                     self.audio_buffer.append(indata.copy())
+                    rms = float(np.sqrt(np.mean(np.square(indata))))
+                    level = min(1.0, rms * 6.0)
                     progress = min(1.0, len(self.audio_buffer) * len(indata) / total_frames)
+                    self.after(0, self.level_bar.set, level)
                     self.after(0, self.rec_progress.set, progress)
 
             try:
@@ -740,17 +840,73 @@ class EnrollmentWizardView(ctk.CTkToplevel):
         self.is_recording = False
 
     def save_and_finish(self):
-        """Export voiceprint profile and close window."""
+        """Export voiceprint profile and refresh dashboard status."""
         try:
+            out_path = os.path.join(BASE_DIR, "user_voiceprint.dat")
             profile = self.engine.export_voiceprint(
                 username=self.username,
                 passphrase=self.passphrase,
-                output_path="user_voiceprint.dat",
+                output_path=out_path,
+            )
+            self.instruction_label.configure(
+                text=f"Voiceprint saved for '{self.username}'. Click 'Test Voice Match' to verify!",
+                text_color="#2ECC71",
             )
             if self.on_complete_callback:
                 self.on_complete_callback(profile)
-            self.destroy()
         except Exception as e:
             self.instruction_label.configure(
                 text=f"Error exporting voiceprint: {str(e)}", text_color="firebrick"
             )
+
+    def run_inapp_verification(self):
+        """Record a 2.8s sample and verify passphrase, liveness, and speaker identity in-app."""
+        if self.is_recording:
+            return
+        self.is_recording = True
+        self.verify_button.configure(state="disabled", text="Listening...")
+        self.instruction_label.configure(text=f"Speak now to test match: '{self.passphrase}'", text_color="#4CC2FF")
+        self.rec_progress.set(0.0)
+        self.level_bar.set(0.0)
+        buf = []
+
+        def _worker():
+            sr = 16000
+            total_frames = int(2.8 * sr)
+
+            def _cb(indata, frames, time_info, status):
+                if self.is_recording:
+                    buf.append(indata.copy())
+                    rms = float(np.sqrt(np.mean(np.square(indata))))
+                    self.after(0, self.level_bar.set, min(1.0, rms * 6.0))
+                    self.after(0, self.rec_progress.set, min(1.0, len(buf) * len(indata) / total_frames))
+
+            try:
+                with sd.InputStream(device=self.device_index, samplerate=sr, channels=1, dtype="float32", callback=_cb):
+                    t0 = time.time()
+                    while self.is_recording and (time.time() - t0) < 2.8:
+                        time.sleep(0.05)
+                self.is_recording = False
+                audio_float = np.concatenate(buf, axis=0).flatten() if buf else np.zeros(0, dtype=np.float32)
+                result = verify_live_audio_against_profile(
+                    audio_float,
+                    profile_path=os.path.join(BASE_DIR, "user_voiceprint.dat"),
+                    sample_rate=sr,
+                    recognizer=self.phrase_recognizer,
+                )
+            except Exception as exc:
+                self.is_recording = False
+                result = {"ok": False, "detail": f"Microphone test failed: {exc}"}
+
+            def _ui():
+                self.verify_button.configure(state="normal", text="Test Voice Match")
+                self.level_bar.set(0.0)
+                self.rec_progress.set(1.0 if result.get("ok") else 0.0)
+                self.instruction_label.configure(
+                    text=result.get("detail", "Verification finished."),
+                    text_color="#2ECC71" if result.get("ok") else "#E74C3C",
+                )
+
+            self.after(0, _ui)
+
+        threading.Thread(target=_worker, daemon=True).start()
