@@ -505,3 +505,44 @@ This document defines the 14-day task backlog for developing and testing the off
   - Objectives:
     - Update automated QA to verify direct binary download URLs (no repo redirects on primary CTAs), refurbished `docs/` integrity, `VoiceAuth.exe` build checks, and Named Pipe ACL diagnostics.
   - Acceptance Criteria: Full v3.0 release QA suite passes 100% before tagging `v3.0.0`.
+
+---
+
+### Phase 15 (Runtime Bugfixes): Audio Host Reliability, Take-Reset & Settings Controls
+- [ ] **Issue 44: Fix DirectSound `-2005401480` Error & Deduplicate Microphone Endpoints**
+  - Assignee: @ithyaash3090
+  - Branch: issue-44-audio-hostapi-dedup
+  - Directory: enrollment_app/app.py, enrollment_app/enrollment_wizard.py
+  - Phase: Phase 15
+  - Objectives:
+    - Filter `sd.query_devices()` to deduplicated Windows WASAPI / MME input endpoints (eliminating broken DirectSound / WDM-KS duplicates).
+    - Add automatic native-sample-rate fallback + 16 kHz resampling when a microphone rejects `samplerate=16000`.
+  - Acceptance Criteria: Selecting any listed microphone records and runs `Test Voice Match` cleanly without `PaErrorCode -9999` DirectSound errors.
+
+- [ ] **Issue 45: Fix `Record Take 4` Bug & Clean Re-Record Reset Flow**
+  - Assignee: @rohitravi24
+  - Branch: issue-45-enrollment-take-reset-fix
+  - Directory: enrollment_app/enrollment_wizard.py, enrollment_app/test_enrollment_wizard.py
+  - Phase: Phase 15
+  - Objectives:
+    - Clear `engine.takes` and reset Take 1–3 badges to `Pending` when clicking `Re-record All Takes` after 3 takes are already verified (preventing `Record Take 4`).
+    - Ensure failed stream opens restore button labels and clear stale `No audio detected` errors cleanly.
+  - Acceptance Criteria: Re-recording after 3 takes restarts cleanly at Take 1 without exceeding 3 takes.
+
+- [ ] **Issue 46: Implement Live `Repair & Settings` Tab (Service Restart & Lock Screen Toggle)**
+  - Assignee: @ithyaash3090
+  - Branch: issue-46-repair-settings-view
+  - Directory: enrollment_app/settings_view.py, enrollment_app/app.py
+  - Phase: Phase 15
+  - Objectives:
+    - Replace the `PlaceholderView` on the `Repair & Settings` tab with real GUI controls for restarting `VoiceAuthService`, re-registering or disabling the Windows 11 Lock Screen tile, and running live pipe diagnostics.
+  - Acceptance Criteria: Clicking `Repair & Settings` opens a complete control panel with zero placeholder views.
+
+- [ ] **Issue 47: Runtime Error Regression Tests (Audio Host Filter, Take Reset & Settings)**
+  - Assignee: @rohitravi24
+  - Branch: issue-47-runtime-error-regression-qa
+  - Directory: enrollment_app/test_audio_device.py, enrollment_app/test_enrollment_wizard.py, enrollment_app/test_settings_view.py
+  - Phase: Phase 15
+  - Objectives:
+    - Add unit tests covering WASAPI/MME device deduplication, native sample rate fallback, 3-take reset behavior, and `SettingsRepairView` action wiring.
+  - Acceptance Criteria: All regression tests pass on Windows 11 with zero errors.
