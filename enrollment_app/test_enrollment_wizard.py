@@ -141,6 +141,32 @@ class TestEnrollmentWizard(unittest.TestCase):
             self.assertIsInstance(loaded["embedding"], list)
             self.assertEqual(len(loaded["embedding"]), 192)
 
+    def test_inapp_verify_live_audio_against_profile(self):
+        """Issue 35: Verify in-app voice match evaluation against exported profile."""
+        from enrollment_app.enrollment_wizard import verify_live_audio_against_profile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = os.path.join(tmp, "user_voiceprint.dat")
+            audio = self.synthetic_phrase_a
+            engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.65)
+            for _ in range(3):
+                engine.add_take(audio, sample_rate=16000)
+            engine.export_voiceprint(username="rohit", passphrase="open sesame", output_path=out_path, threshold=0.70)
+
+            class _LiveOK:
+                def verify_liveness(self, *_args, **_kwargs):
+                    from types import SimpleNamespace
+                    return SimpleNamespace(is_live=True, liveness_score=1.0)
+
+            res = verify_live_audio_against_profile(
+                audio,
+                profile_path=out_path,
+                sample_rate=16000,
+                liveness_filter=_LiveOK(),
+            )
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(res["reason"], "MATCHED")
+
 
 if __name__ == "__main__":
     unittest.main()
