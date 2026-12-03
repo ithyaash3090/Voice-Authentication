@@ -47,10 +47,10 @@ def is_admin() -> bool:
 
 def relaunch_elevated(script_path: Optional[str] = None, args: str = "") -> bool:
     """Trigger a standard Windows UAC elevation prompt for the given Python script."""
-    target = script_path or os.path.abspath(sys.argv[0])
+    target = os.path.abspath(script_path or sys.argv[0])
     params = f'"{target}" {args}'.strip()
     try:
-        rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, params, None, 1)
+        rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, params, BASE_DIR, 1)
         return int(rc) > 32
     except Exception:
         return False
@@ -146,10 +146,10 @@ def install_service_silent(
     res = run_silent(
         [
             "sc", "create", SERVICE_NAME,
-            f"binPath= \"{service_exe}\"",
-            "start= auto",
-            f"DisplayName= {DISPLAY_NAME}",
-            "obj= LocalSystem",
+            "binPath=", service_exe,
+            "start=", "auto",
+            "DisplayName=", DISPLAY_NAME,
+            "obj=", "LocalSystem",
         ],
         cwd=base_dir,
         runner=runner,

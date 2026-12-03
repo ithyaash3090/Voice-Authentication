@@ -194,7 +194,11 @@ class OverviewView(ctk.CTkFrame):
 
         def _worker():
             report = run_preflight_diagnostics(base_dir=BASE_DIR)
-            self.after(0, lambda: self._apply_report(report))
+            try:
+                if self.winfo_exists():
+                    self.after(0, lambda: self._apply_report(report))
+            except RuntimeError:
+                pass
 
         threading.Thread(target=_worker, daemon=True).start()
 
