@@ -340,7 +340,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Phase 11 (Days 1 to 2): Lock Screen Service Reliability & Silent Setup Engine
-- [ ] **Issue 28: Fix Named Pipe ACLs & Session 0 LogonUI Connection Reliability**
+- [x] **Issue 28: Fix Named Pipe ACLs & Session 0 LogonUI Connection Reliability**
   - Assignee: @rohitravi24
   - Branch: issue-28-lockscreen-pipe-acl
   - Directory: service/VoiceAuthService.cs, credential_provider/NamedPipeClient.cpp
@@ -350,7 +350,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Add connection retry backoff and clear status diagnostics in `NamedPipeClient.cpp` so Windows 11 Lock Screen never fails with "Voice service not available".
   - Acceptance Criteria: Selecting the Voice Authentication tile on `Win + L` connects to `VoiceAuthService` reliably and transitions to `Listening for passphrase...`.
 
-- [ ] **Issue 29: Silent Background Service & Credential Provider Setup Engine**
+- [x] **Issue 29: Silent Background Service & Credential Provider Setup Engine**
   - Assignee: @ithyaash3090
   - Branch: issue-29-silent-setup-engine
   - Directory: scripts/silent_setup.py
@@ -360,7 +360,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Stream step progress and errors directly to callbacks for GUI consumption with zero visible console windows.
   - Acceptance Criteria: Service and Credential Provider install, start, and verify cleanly from Python without spawning terminal windows.
 
-- [ ] **Issue 30: Embedded Offline AI Model Manager & Progress Streamer**
+- [x] **Issue 30: Embedded Offline AI Model Manager & Progress Streamer**
   - Assignee: @ithyaash3090
   - Branch: issue-30-embedded-model-manager
   - Directory: download_models.py
@@ -370,7 +370,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Auto-skip already verified models (`ecapa_tdnn.onnx` and `vosk-model-small-en-us-0.15`) cleanly.
   - Acceptance Criteria: GUI receives live progress events when downloading or verifying models in the background.
 
-- [ ] **Issue 31: Lock Screen Pre-Flight Diagnostic & Pipe Health Probe**
+- [x] **Issue 31: Lock Screen Pre-Flight Diagnostic & Pipe Health Probe**
   - Assignee: @rohitravi24
   - Branch: issue-31-lockscreen-diagnostics
   - Directory: service/test_named_pipe.py, credential_provider/test_credential_provider.cpp
@@ -383,7 +383,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Phase 12 (Days 3 to 4): Unified Windows 11 Fluent Desktop App (GUI Redesign)
-- [ ] **Issue 32: Redesigned Windows 11 Fluent App Shell & Navigation Sidebar**
+- [x] **Issue 32: Redesigned Windows 11 Fluent App Shell & Navigation Sidebar**
   - Assignee: @ithyaash3090
   - Branch: issue-32-fluent-desktop-shell
   - Directory: enrollment_app/app.py, enrollment_app/theme.py
@@ -393,7 +393,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Replace cluttered single-frame layout with clean responsive cards and typography.
   - Acceptance Criteria: Application launches cleanly into a modern multi-view Fluent shell with zero terminal windows.
 
-- [ ] **Issue 33: In-App One-Click Setup & Auto-Elevation Orchestrator**
+- [x] **Issue 33: In-App One-Click Setup & Auto-Elevation Orchestrator**
   - Assignee: @ithyaash3090
   - Branch: issue-33-inapp-setup-orchestrator
   - Directory: enrollment_app/setup_wizard.py
@@ -403,7 +403,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Trigger standard Windows UAC elevation automatically when admin privileges are needed for service/provider installation.
   - Acceptance Criteria: Customers complete model download, service install, and lock screen registration from one button inside the GUI.
 
-- [ ] **Issue 34: GUI DPAPI Windows Password Vault Setup & Validation**
+- [x] **Issue 34: GUI DPAPI Windows Password Vault Setup & Validation**
   - Assignee: @ithyaash3090
   - Branch: issue-34-gui-dpapi-vault
   - Directory: enrollment_app/security_view.py, scripts/store_credential.py
@@ -413,7 +413,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Eliminate CLI `getpass` terminal prompts for end users.
   - Acceptance Criteria: Users encrypt and verify their Windows logon secret inside the desktop app.
 
-- [ ] **Issue 35: Upgraded Acoustic Waveform Meter & Guided 3-Take Enrollment**
+- [x] **Issue 35: Upgraded Acoustic Waveform Meter & Guided 3-Take Enrollment**
   - Assignee: @rohitravi24
   - Branch: issue-35-guided-waveform-enrollment
   - Directory: enrollment_app/enrollment_wizard.py
