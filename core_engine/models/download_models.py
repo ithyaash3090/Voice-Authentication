@@ -39,23 +39,33 @@ def get_models_dir() -> str:
     return models_dir
 
 
-def download_model(model_name: str = "ecapa_tdnn.onnx", force: bool = False) -> str:
+def download_model(
+    model_name: str = "ecapa_tdnn.onnx",
+    force: bool = False,
+    progress_cb=None,
+    models_dir: str | None = None,
+) -> str:
     """Download and extract a model file or directory if not already present."""
     if model_name not in MODELS:
         raise ValueError(f"Unknown model name: {model_name}. Available: {list(MODELS.keys())}")
 
-    models_dir = get_models_dir()
+    models_dir = models_dir or get_models_dir()
+    os.makedirs(models_dir, exist_ok=True)
     target_path = os.path.join(models_dir, model_name)
     info = MODELS[model_name]
 
     if not force and os.path.exists(target_path):
         if info["is_zip"]:
-            # For unzipped directory, check if directory has files
-            if os.path.isdir(target_path) and len(os.listdir(target_path)) > 0:
+            if os.path.isdir(target_path) and len(os.listdir(target_path)) >= 3:
                 logger.info(f"Model directory '{model_name}' already exists at {target_path}.")
+                if progress_cb:
+                    progress_cb(model_name, "cached", 100.0, 0.0, 0.0)
                 return target_path
         elif os.path.getsize(target_path) >= info["expected_min_bytes"]:
+            size_mb = os.path.getsize(target_path) / (1024 * 1024)
             logger.info(f"Model file '{model_name}' already exists at {target_path} ({os.path.getsize(target_path)} bytes).")
+            if progress_cb:
+                progress_cb(model_name, "cached", 100.0, size_mb, size_mb)
             return target_path
 
     url = info["url"]
@@ -64,14 +74,27 @@ def download_model(model_name: str = "ecapa_tdnn.onnx", force: bool = False) -> 
 
     def progress_callback(block_num, block_size, total_size):
         if total_size > 0:
-            percent = (block_num * block_size) / total_size * 100
-            sys.stdout.write(f"\rDownloading {model_name}: {percent:.1f}% ({block_num * block_size // 1024} KB)")
-            sys.stdout.flush()
+            downloaded = min(block_num * block_size, total_size)
+            percent = (downloaded / total_size) * 100.0
+            if progress_cb:
+                progress_cb(
+                    model_name,
+                    "downloading",
+                    percent,
+                    downloaded / (1024 * 1024),
+                    total_size / (1024 * 1024),
+                )
+            elif sys.stdout:
+                sys.stdout.write(f"\rDownloading {model_name}: {percent:.1f}% ({downloaded // 1024} KB)")
+                sys.stdout.flush()
 
     if info["is_zip"]:
         zip_temp = os.path.join(models_dir, f"{model_name}.zip")
         urllib.request.urlretrieve(url, zip_temp, reporthook=progress_callback)
-        sys.stdout.write("\n")
+        if not progress_cb and sys.stdout:
+            sys.stdout.write("\n")
+        if progress_cb:
+            progress_cb(model_name, "extracting", 95.0, 0.0, 0.0)
         logger.info(f"Extracting {model_name}...")
         with zipfile.ZipFile(zip_temp, "r") as zf:
             zf.extractall(models_dir)
@@ -79,8 +102,11 @@ def download_model(model_name: str = "ecapa_tdnn.onnx", force: bool = False) -> 
             os.remove(zip_temp)
     else:
         urllib.request.urlretrieve(url, target_path, reporthook=progress_callback)
-        sys.stdout.write("\n")
+        if not progress_cb and sys.stdout:
+            sys.stdout.write("\n")
 
+    if progress_cb:
+        progress_cb(model_name, "ready", 100.0, 0.0, 0.0)
     logger.info(f"Successfully prepared {model_name} in {time.time() - t0:.2f}s.")
     return target_path
 
