@@ -389,5 +389,13 @@ class EnrollmentApp(ctk.CTk):
 
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Voice Authentication Desktop App")
+    parser.add_argument("--tab", default="overview", help="Initial navigation tab")
+    args, _ = parser.parse_known_args()
+
     app = EnrollmentApp()
+    if args.tab in dict(NAV_ITEMS):
+        app.show_view(args.tab)
     app.mainloop()
