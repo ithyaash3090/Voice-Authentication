@@ -1,397 +1,393 @@
 """
-Voice Authentication - User Enrollment Application
-Desktop GUI Shell, Audio Device Selector, and Health Advisory Guard
+enrollment_app/app.py - Unified Windows 11 Fluent Desktop Application (Issue 32)
+Provides a sidebar-navigated desktop shell (Overview, Setup, Enroll Voice, Security, Settings)
+with live pre-flight diagnostics and zero terminal chrome for end users.
 """
+
+from __future__ import annotations
 
 import os
 import sys
 import threading
+from typing import Dict, List, Optional, Tuple
 
-# Ensure repository root is in sys.path so core_engine modules are directly importable
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-import numpy as np
-import sounddevice as sd
 import customtkinter as ctk
+import sounddevice as sd
 
-try:
-    from enrollment_wizard import EnrollmentWizardView
-except ImportError:
-    from enrollment_app.enrollment_wizard import EnrollmentWizardView
+from enrollment_app.theme import PALETTE, font
+from scripts.lockscreen_diagnostics import DiagnosticsReport, run_preflight_diagnostics
 
-# Configure CustomTkinter visual appearance
 ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
 
 
-class EnrollmentApp(ctk.CTk):
-    def __init__(self):
-        super().__init__()
+NAV_ITEMS: List[Tuple[str, str]] = [
+    ("overview", "Overview"),
+    ("setup", "One-Click Setup"),
+    ("enroll", "Enroll Voice"),
+    ("security", "Password Vault"),
+    ("settings", "Repair & Settings"),
+]
 
-        # Window Configuration
-        self.title("Windows Voice Authentication - Setup")
-        self.geometry("640x720")
-        self.resizable(False, False)
 
-        # Audio stream and validation state
-        self.is_monitoring = False
-        self.audio_stream = None
-        self.selected_device_index = None
-
-        # Build UI layout
-        self.create_widgets()
-
-    def create_widgets(self):
-        # Header title
-        self.title_label = ctk.CTkLabel(
-            self,
-            text="Voice Authentication Setup",
-            font=ctk.CTkFont(size=22, weight="bold")
-        )
-        self.title_label.pack(pady=(16, 4))
-
-        self.subtitle_label = ctk.CTkLabel(
-            self,
-            text="Step 1: Select microphone, configure passphrase, and review biometric advisory.",
-            font=ctk.CTkFont(size=13),
-            text_color="gray70"
-        )
-        self.subtitle_label.pack(pady=(0, 12))
-
-        # Main Card Frame
-        self.card_frame = ctk.CTkFrame(self, corner_radius=10)
-        self.card_frame.pack(padx=30, pady=5, fill="both", expand=True)
-
-        # -------------------------------------------------------------
-        # Section 1: Microphone Selection
-        # -------------------------------------------------------------
-        self.device_label = ctk.CTkLabel(
-            self.card_frame,
-            text="Input Microphone Device:",
-            font=ctk.CTkFont(size=14, weight="bold")
-        )
-        self.device_label.pack(anchor="w", padx=25, pady=(12, 4))
-
-        # Retrieve available input devices
-        self.device_names, self.device_indices = self.get_input_devices()
-
-        self.device_dropdown = ctk.CTkOptionMenu(
-            self.card_frame,
-            values=self.device_names if self.device_names else ["No Microphones Found"],
-            command=self.on_device_selected,
-            width=500
-        )
-        self.device_dropdown.pack(padx=25, pady=(0, 10))
-
-        # Set default selection
-        if self.device_names:
-            self.device_dropdown.set(self.device_names[0])
-            self.selected_device_index = self.device_indices[0]
-
-        # -------------------------------------------------------------
-        # Section 2: Audio Hardware VU Meter
-        # -------------------------------------------------------------
-        self.meter_label = ctk.CTkLabel(
-            self.card_frame,
-            text="Live Microphone Level:",
-            font=ctk.CTkFont(size=14, weight="bold")
-        )
-        self.meter_label.pack(anchor="w", padx=25, pady=(4, 4))
-
-        self.level_bar = ctk.CTkProgressBar(self.card_frame, width=500, height=14)
-        self.level_bar.set(0.0)
-        self.level_bar.pack(padx=25, pady=(0, 6))
-
-        self.btn_frame = ctk.CTkFrame(self.card_frame, fg_color="transparent")
-        self.btn_frame.pack(padx=25, pady=(0, 10), fill="x")
-
-        self.test_button = ctk.CTkButton(
-            self.btn_frame,
-            text="Test Microphone",
-            command=self.toggle_mic_test,
-            width=150,
-            height=32
-        )
-        self.test_button.pack(side="left")
-
-        self.refresh_button = ctk.CTkButton(
-            self.btn_frame,
-            text="Refresh Devices",
-            command=self.refresh_devices,
-            fg_color="gray30",
-            hover_color="gray40",
-            width=130,
-            height=32
-        )
-        self.refresh_button.pack(side="left", padx=10)
-
-        # -------------------------------------------------------------
-        # Section 3: Passphrase Configuration
-        # -------------------------------------------------------------
-        self.phrase_label = ctk.CTkLabel(
-            self.card_frame,
-            text="Passphrase (Spoken Unlock Key):",
-            font=ctk.CTkFont(size=14, weight="bold")
-        )
-        self.phrase_label.pack(anchor="w", padx=25, pady=(6, 4))
-
-        self.phrase_entry = ctk.CTkEntry(
-            self.card_frame,
-            placeholder_text="e.g. open my computer workstation",
-            width=500,
-            height=34
-        )
-        self.phrase_entry.pack(padx=25, pady=(0, 4))
-        self.phrase_entry.bind("<KeyRelease>", self.validate_inputs)
-
-        # -------------------------------------------------------------
-        # Section 4: Vocal Health & Backup Password Advisory
-        # -------------------------------------------------------------
-        self.advisory_frame = ctk.CTkFrame(self.card_frame, fg_color=("#E5E9F0", "#1E2530"), corner_radius=8)
-        self.advisory_frame.pack(padx=25, pady=(8, 10), fill="x")
-
-        self.advisory_title = ctk.CTkLabel(
-            self.advisory_frame,
-            text="Biometric Advisory and Requirements:",
-            font=ctk.CTkFont(size=12, weight="bold"),
-            text_color=("#1F6AA5", "#4C9AFF")
-        )
-        self.advisory_title.pack(anchor="w", padx=15, pady=(8, 2))
-
-        self.advisory_text = ctk.CTkLabel(
-            self.advisory_frame,
-            text=(
-                "1. Vocal Health Caution: Sore or hoarse voices are not permitted during enrollment. "
-                "If you enroll with a sore throat or cold, your voice will not be recognized after recovery.\n"
-                "2. Master Recovery: A Windows backup Password or PIN must always be configured in case "
-                "your voice changes or audio hardware is unavailable."
-            ),
-            font=ctk.CTkFont(size=11),
-            text_color="gray75",
-            justify="left",
-            wraplength=480
-        )
-        self.advisory_text.pack(anchor="w", padx=15, pady=(0, 6))
-
-        self.advisory_checkbox = ctk.CTkCheckBox(
-            self.advisory_frame,
-            text="I confirm I do not have a sore throat and have a Windows backup password configured",
-            font=ctk.CTkFont(size=11),
-            command=self.validate_inputs
-        )
-        self.advisory_checkbox.pack(anchor="w", padx=15, pady=(0, 10))
-
-        # Status Validation label
-        self.validation_label = ctk.CTkLabel(
-            self.card_frame,
-            text="Enter at least 3 words and confirm the advisory above to continue.",
-            font=ctk.CTkFont(size=12),
-            text_color="gray60"
-        )
-        self.validation_label.pack(anchor="w", padx=25, pady=(0, 10))
-
-        # -------------------------------------------------------------
-        # Footer Action Button
-        # -------------------------------------------------------------
-        self.continue_button = ctk.CTkButton(
-            self,
-            text="Proceed to Voice Recording (Issue 05)",
-            command=self.on_proceed_clicked,
-            state="disabled",
-            height=40,
-            font=ctk.CTkFont(size=14, weight="bold")
-        )
-        self.continue_button.pack(padx=30, pady=(6, 16), fill="x")
-
-    def get_input_devices(self):
-        """Scan system for recording endpoints with at least 1 input channel."""
+def query_input_devices() -> Tuple[List[str], List[Optional[int]]]:
+    """Enumerate available microphone input devices via sounddevice."""
+    names: List[str] = []
+    indices: List[Optional[int]] = []
+    try:
         devices = sd.query_devices()
-        input_names = []
-        input_indices = []
-
-        seen_names = set()
+        default_in = sd.default.device[0] if isinstance(sd.default.device, (list, tuple)) else sd.default.device
         for idx, dev in enumerate(devices):
             if dev.get("max_input_channels", 0) > 0:
-                name = dev.get("name", f"Device {idx}").strip()
-                display_name = f"{name} (Device {idx})"
-                if name not in seen_names:
-                    seen_names.add(name)
-                    input_names.append(display_name)
-                    input_indices.append(idx)
+                tag = " (Default)" if idx == default_in else ""
+                names.append(f"[{idx}] {dev['name']}{tag}")
+                indices.append(idx)
+    except Exception:
+        pass
+    return names, indices
 
-        return input_names, input_indices
 
-    def on_device_selected(self, selected_name):
-        """Handle user changing device selection in dropdown."""
-        try:
-            pos = self.device_names.index(selected_name)
-            self.selected_device_index = self.device_indices[pos]
-            if self.is_monitoring:
-                self.stop_mic_test()
-                self.start_mic_test()
-            self.validate_inputs()
-        except ValueError:
-            pass
+class OverviewView(ctk.CTkFrame):
+    """Home dashboard displaying live Windows 11 Lock Screen readiness and quick actions."""
 
-    def refresh_devices(self):
-        """Rescan audio hardware endpoints."""
-        self.stop_mic_test()
-        self.device_names, self.device_indices = self.get_input_devices()
-        if self.device_names:
-            self.device_dropdown.configure(values=self.device_names)
-            self.device_dropdown.set(self.device_names[0])
-            self.selected_device_index = self.device_indices[0]
-        self.validate_inputs()
+    def __init__(self, master, app_controller):
+        super().__init__(master, fg_color="transparent")
+        self.app = app_controller
+        self._row_widgets: Dict[str, Tuple[ctk.CTkLabel, ctk.CTkLabel, ctk.CTkLabel]] = {}
+        self._build_ui()
+        self.refresh_diagnostics()
 
-    def toggle_mic_test(self):
-        """Toggle audio monitoring on or off."""
-        if self.is_monitoring:
-            self.stop_mic_test()
+    def _build_ui(self):
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.pack(fill="x", pady=(0, 14))
+
+        title_col = ctk.CTkFrame(header, fg_color="transparent")
+        title_col.pack(side="left", fill="x", expand=True)
+        ctk.CTkLabel(
+            title_col,
+            text="Windows 11 Voice Unlock Overview",
+            font=font(22, "bold"),
+            text_color=PALETTE["text_primary"],
+            anchor="w",
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            title_col,
+            text="Check system readiness before locking your PC with Win + L.",
+            font=font(13),
+            text_color=PALETTE["text_secondary"],
+            anchor="w",
+        ).pack(anchor="w", pady=(2, 0))
+
+        self.refresh_btn = ctk.CTkButton(
+            header,
+            text="Refresh Checks",
+            width=130,
+            height=34,
+            fg_color=PALETTE["bg_card_alt"],
+            hover_color=PALETTE["border"],
+            font=font(12, "bold"),
+            command=self.refresh_diagnostics,
+        )
+        self.refresh_btn.pack(side="right", pady=4)
+
+        self.banner = ctk.CTkFrame(
+            self,
+            fg_color=PALETTE["bg_card"],
+            corner_radius=10,
+            border_width=1,
+            border_color=PALETTE["border"],
+        )
+        self.banner.pack(fill="x", pady=(0, 14))
+
+        self.banner_title = ctk.CTkLabel(
+            self.banner,
+            text="Checking system readiness...",
+            font=font(15, "bold"),
+            text_color=PALETTE["text_primary"],
+            anchor="w",
+        )
+        self.banner_title.pack(anchor="w", padx=18, pady=(14, 2))
+        self.banner_sub = ctk.CTkLabel(
+            self.banner,
+            text="Probing offline models, voiceprint, DPAPI vault, background service, and Lock Screen tile.",
+            font=font(12),
+            text_color=PALETTE["text_secondary"],
+            anchor="w",
+        )
+        self.banner_sub.pack(anchor="w", padx=18, pady=(0, 14))
+
+        self.checks_card = ctk.CTkFrame(
+            self,
+            fg_color=PALETTE["bg_card"],
+            corner_radius=10,
+            border_width=1,
+            border_color=PALETTE["border"],
+        )
+        self.checks_card.pack(fill="both", expand=True, pady=(0, 14))
+
+        check_defs = [
+            ("models", "Offline AI Models"),
+            ("voiceprint", "Voiceprint Profile"),
+            ("vault", "DPAPI Password Vault"),
+            ("service", "Background Service"),
+            ("pipe", "Named Pipe IPC"),
+            ("provider", "Lock Screen Provider"),
+        ]
+        for idx, (key, label) in enumerate(check_defs):
+            row = ctk.CTkFrame(self.checks_card, fg_color="transparent")
+            row.pack(fill="x", padx=16, pady=(12 if idx == 0 else 6, 12 if idx == len(check_defs) - 1 else 6))
+
+            name_lbl = ctk.CTkLabel(row, text=label, width=165, anchor="w", font=font(13, "bold"), text_color=PALETTE["text_primary"])
+            name_lbl.pack(side="left")
+
+            badge_lbl = ctk.CTkLabel(
+                row,
+                text="CHECKING",
+                width=90,
+                corner_radius=6,
+                fg_color=PALETTE["bg_card_alt"],
+                text_color=PALETTE["text_secondary"],
+                font=font(11, "bold"),
+            )
+            badge_lbl.pack(side="left", padx=(6, 12))
+
+            detail_lbl = ctk.CTkLabel(row, text="...", anchor="w", font=font(12), text_color=PALETTE["text_secondary"])
+            detail_lbl.pack(side="left", fill="x", expand=True)
+            self._row_widgets[key] = (name_lbl, badge_lbl, detail_lbl)
+
+        actions = ctk.CTkFrame(self, fg_color="transparent")
+        actions.pack(fill="x")
+        ctk.CTkButton(
+            actions,
+            text="1. Run One-Click Setup",
+            height=38,
+            fg_color=PALETTE["accent"],
+            hover_color=PALETTE["accent_hover"],
+            font=font(13, "bold"),
+            command=lambda: self.app.show_view("setup"),
+        ).pack(side="left", padx=(0, 10))
+        ctk.CTkButton(
+            actions,
+            text="2. Enroll Voice",
+            height=38,
+            fg_color=PALETTE["bg_card_alt"],
+            hover_color=PALETTE["border"],
+            font=font(13, "bold"),
+            command=lambda: self.app.show_view("enroll"),
+        ).pack(side="left", padx=(0, 10))
+        ctk.CTkButton(
+            actions,
+            text="3. Save Windows Password",
+            height=38,
+            fg_color=PALETTE["bg_card_alt"],
+            hover_color=PALETTE["border"],
+            font=font(13, "bold"),
+            command=lambda: self.app.show_view("security"),
+        ).pack(side="left")
+
+    def refresh_diagnostics(self):
+        self.refresh_btn.configure(state="disabled", text="Checking...")
+
+        def _worker():
+            report = run_preflight_diagnostics(base_dir=BASE_DIR)
+            self.after(0, lambda: self._apply_report(report))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _apply_report(self, report: DiagnosticsReport):
+        self.refresh_btn.configure(state="normal", text="Refresh Checks")
+        if report.ready_for_lockscreen:
+            self.banner.configure(border_color=PALETTE["success"])
+            self.banner_title.configure(text="Ready for Windows 11 Lock Screen (Win + L)", text_color=PALETTE["success"])
+            self.banner_sub.configure(text="All biometric models, service IPC, DPAPI vault, and LogonUI tile checks passed.")
+            self.app.set_global_status("Lock Screen Ready", True)
         else:
-            self.start_mic_test()
+            self.banner.configure(border_color=PALETTE["warning"])
+            self.banner_title.configure(text="Setup Steps Remaining", text_color=PALETTE["warning"])
+            self.banner_sub.configure(text="Complete any items marked ACTION below using the sidebar steps.")
+            self.app.set_global_status("Setup Incomplete", False)
 
-    def start_mic_test(self):
-        """Start capturing audio stream to drive the visual meter."""
-        if self.selected_device_index is None:
-            return
+        for item in report.items:
+            widgets = self._row_widgets.get(item.key)
+            if not widgets:
+                continue
+            _, badge_lbl, detail_lbl = widgets
+            if item.ok:
+                badge_lbl.configure(text="READY", fg_color=PALETTE["success_soft"], text_color=PALETTE["success"])
+            else:
+                badge_lbl.configure(text="ACTION", fg_color=PALETTE["warning_soft"], text_color=PALETTE["warning"])
+            detail_lbl.configure(text=item.detail)
 
-        self.is_monitoring = True
-        self.test_button.configure(text="Stop Test", fg_color="firebrick")
-        self.validation_label.configure(
-            text="Listening to microphone. Speak to test volume levels.",
-            text_color="gray80"
+
+class PlaceholderView(ctk.CTkFrame):
+    """Graceful view container when optional phase modules are not yet loaded."""
+
+    def __init__(self, master, title: str, subtitle: str):
+        super().__init__(master, fg_color="transparent")
+        card = ctk.CTkFrame(
+            self,
+            fg_color=PALETTE["bg_card"],
+            corner_radius=10,
+            border_width=1,
+            border_color=PALETTE["border"],
         )
+        card.pack(fill="both", expand=True, padx=4, pady=4)
+        ctk.CTkLabel(card, text=title, font=font(20, "bold"), text_color=PALETTE["text_primary"]).pack(pady=(60, 8))
+        ctk.CTkLabel(card, text=subtitle, font=font(13), text_color=PALETTE["text_secondary"], wraplength=480).pack(pady=(0, 20))
 
-        def audio_callback(indata, frames, time_info, status):
-            if not self.is_monitoring:
-                return
-            rms = np.sqrt(np.mean(indata**2))
-            normalized_level = min(1.0, float(rms * 12.0))
-            self.after(0, self.update_meter, normalized_level)
 
-        try:
-            self.audio_stream = sd.InputStream(
-                device=self.selected_device_index,
-                channels=1,
-                samplerate=16000,
-                blocksize=1024,
-                callback=audio_callback
+class EnrollmentApp(ctk.CTk):
+    """Unified Windows 11 Fluent Desktop Application for Voice Authentication."""
+
+    def __init__(self):
+        super().__init__()
+        self.title("Voice Authentication for Windows 11")
+        self.geometry("960x660")
+        self.minsize(880, 600)
+        self.configure(fg_color=PALETTE["bg_window"])
+
+        self.device_names, self.device_indices = self.get_input_devices()
+        self.selected_device_index: Optional[int] = self.device_indices[0] if self.device_indices else None
+
+        self._nav_buttons: Dict[str, ctk.CTkButton] = {}
+        self._views: Dict[str, ctk.CTkFrame] = {}
+        self._active_key: Optional[str] = None
+
+        self._build_shell()
+        self.show_view("overview")
+
+    def get_input_devices(self) -> Tuple[List[str], List[Optional[int]]]:
+        return query_input_devices()
+
+    def _build_shell(self):
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
+
+        # Left Navigation Sidebar
+        self.sidebar = ctk.CTkFrame(self, width=220, corner_radius=0, fg_color=PALETTE["bg_sidebar"])
+        self.sidebar.grid(row=0, column=0, sticky="nsew")
+        self.sidebar.grid_propagate(False)
+
+        brand = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        brand.pack(fill="x", padx=18, pady=(22, 18))
+        ctk.CTkLabel(brand, text="VoiceAuth", font=font(20, "bold"), text_color=PALETTE["text_primary"], anchor="w").pack(anchor="w")
+        ctk.CTkLabel(brand, text="Windows 11 Biometric Login", font=font(11), text_color=PALETTE["text_muted"], anchor="w").pack(anchor="w")
+
+        self.status_pill = ctk.CTkLabel(
+            self.sidebar,
+            text="Checking...",
+            corner_radius=8,
+            height=28,
+            fg_color=PALETTE["bg_card_alt"],
+            text_color=PALETTE["text_secondary"],
+            font=font(11, "bold"),
+        )
+        self.status_pill.pack(fill="x", padx=16, pady=(0, 18))
+
+        for key, label in NAV_ITEMS:
+            btn = ctk.CTkButton(
+                self.sidebar,
+                text=label,
+                height=38,
+                anchor="w",
+                corner_radius=8,
+                fg_color="transparent",
+                hover_color=PALETTE["bg_card_alt"],
+                text_color=PALETTE["text_secondary"],
+                font=font(13, "bold"),
+                command=lambda k=key: self.show_view(k),
             )
-            self.audio_stream.start()
-        except Exception as e:
-            self.validation_label.configure(
-                text=f"Microphone access error: {str(e)}",
-                text_color="firebrick"
-            )
-            self.stop_mic_test()
+            btn.pack(fill="x", padx=12, pady=3)
+            self._nav_buttons[key] = btn
 
-    def update_meter(self, level):
-        """Update the visual progress bar."""
-        if self.is_monitoring:
-            self.level_bar.set(level)
+        footer = ctk.CTkLabel(
+            self.sidebar,
+            text="100% Offline  |  DPAPI Protected",
+            font=font(11),
+            text_color=PALETTE["text_muted"],
+        )
+        footer.pack(side="bottom", pady=16)
 
-    def stop_mic_test(self):
-        """Close audio capture stream and reset meter."""
-        self.is_monitoring = False
-        if self.audio_stream is not None:
+        # Main Content Area
+        self.content = ctk.CTkFrame(self, fg_color="transparent")
+        self.content.grid(row=0, column=1, sticky="nsew", padx=24, pady=22)
+
+    def set_global_status(self, text: str, ready: bool):
+        if ready:
+            self.status_pill.configure(text=text, fg_color=PALETTE["success_soft"], text_color=PALETTE["success"])
+        else:
+            self.status_pill.configure(text=text, fg_color=PALETTE["warning_soft"], text_color=PALETTE["warning"])
+
+    def _create_view(self, key: str) -> ctk.CTkFrame:
+        if key == "overview":
+            return OverviewView(self.content, self)
+
+        if key == "setup":
             try:
-                self.audio_stream.stop()
-                self.audio_stream.close()
-            except Exception:
-                pass
-            self.audio_stream = None
+                from enrollment_app.setup_wizard import SetupWizardView
+                return SetupWizardView(self.content, on_complete=self.refresh_overview)
+            except ImportError:
+                return PlaceholderView(self.content, "One-Click Setup", "Setup orchestrator module loads here.")
 
-        self.level_bar.set(0.0)
-        self.test_button.configure(text="Test Microphone", fg_color=["#3B8ED0", "#1F6AA5"])
-        self.validate_inputs()
+        if key == "enroll":
+            try:
+                from enrollment_app.enrollment_wizard import EnrollmentWizardView
+                return EnrollmentWizardView(
+                    self.content,
+                    username=os.environ.get("USERNAME", "User"),
+                    passphrase="hello welcome back",
+                    device_index=self.selected_device_index,
+                    on_back_callback=lambda: self.show_view("overview"),
+                    on_complete_callback=lambda _path: self.refresh_overview(),
+                )
+            except Exception as exc:
+                return PlaceholderView(self.content, "Voice Enrollment", f"Unable to load Enrollment view: {exc}")
 
-    def validate_inputs(self, event=None):
-        """Validate device, 3-word passphrase, and health advisory acknowledgment."""
-        phrase = self.phrase_entry.get().strip()
-        words = [w for w in phrase.split() if w.isalnum()]
+        if key == "security":
+            try:
+                from enrollment_app.security_view import SecurityVaultView
+                return SecurityVaultView(self.content, on_saved=self.refresh_overview)
+            except ImportError:
+                return PlaceholderView(self.content, "DPAPI Password Vault", "Password vault view loads here.")
 
-        has_device = self.selected_device_index is not None
-        has_valid_phrase = len(words) >= 3
-        has_acknowledged = self.advisory_checkbox.get() == 1
+        if key == "settings":
+            try:
+                from enrollment_app.settings_view import SettingsRepairView
+                return SettingsRepairView(self.content, on_changed=self.refresh_overview)
+            except ImportError:
+                return PlaceholderView(self.content, "Repair & Settings", "Service repair and settings controls load here.")
 
-        if not has_device:
-            self.validation_label.configure(
-                text="Please select an active microphone device above.",
-                text_color="firebrick"
-            )
-            self.continue_button.configure(state="disabled")
-            return False
+        return PlaceholderView(self.content, "VoiceAuth", "Unknown view.")
 
-        if len(phrase) == 0:
-            self.validation_label.configure(
-                text="Use at least 3 distinct words for accurate biometric verification.",
-                text_color="gray60"
-            )
-            self.continue_button.configure(state="disabled")
-            return False
+    def refresh_overview(self):
+        overview = self._views.get("overview")
+        if isinstance(overview, OverviewView):
+            overview.refresh_diagnostics()
 
-        if not has_valid_phrase:
-            self.validation_label.configure(
-                text=f"Phrase too short ({len(words)}/3 words). Enter at least 3 words.",
-                text_color="goldenrod"
-            )
-            self.continue_button.configure(state="disabled")
-            return False
+    def show_view(self, key: str):
+        if self._active_key and self._active_key in self._views:
+            self._views[self._active_key].pack_forget()
 
-        if not has_acknowledged:
-            self.validation_label.configure(
-                text="Please acknowledge the vocal health and backup password advisory above.",
-                text_color="goldenrod"
-            )
-            self.continue_button.configure(state="disabled")
-            return False
+        if key not in self._views:
+            self._views[key] = self._create_view(key)
 
-        self.validation_label.configure(
-            text="Configuration validated. Ready to proceed to voice enrollment.",
-            text_color="#2CC985"
-        )
-        self.continue_button.configure(state="normal")
-        return True
+        self._views[key].pack(fill="both", expand=True)
+        self._active_key = key
 
-    def on_proceed_clicked(self):
-        """Transition callback to open the Multi-Take Voice Enrollment Wizard."""
-        if self.validate_inputs():
-            self.stop_mic_test()
-            phrase = self.phrase_entry.get().strip()
-            self.validation_label.configure(
-                text="Launching Voice Enrollment Wizard...",
-                text_color="#2CC985"
-            )
-            # Launch modal wizard dialog
-            wizard = EnrollmentWizardView(
-                master=self,
-                device_index=self.selected_device_index,
-                passphrase=phrase,
-                username=os.environ.get("USERNAME", "user"),
-                on_complete_callback=self.on_enrollment_complete,
-            )
+        for k, btn in self._nav_buttons.items():
+            if k == key:
+                btn.configure(fg_color=PALETTE["accent_soft"], text_color=PALETTE["text_primary"])
+            else:
+                btn.configure(fg_color="transparent", text_color=PALETTE["text_secondary"])
 
-    def on_enrollment_complete(self, profile):
-        """Called when multi-take voiceprint is successfully created and serialized."""
-        self.validation_label.configure(
-            text="Voiceprint successfully enrolled and saved to user_voiceprint.dat!",
-            text_color="#2CC985"
-        )
-        self.continue_button.configure(
-            text="Enrollment Complete (user_voiceprint.dat ready)",
-            state="disabled",
-            fg_color="#2CC985"
-        )
-
-    def on_closing(self):
-        """Cleanup audio resources on window close."""
-        self.stop_mic_test()
-        self.destroy()
+        if key == "overview":
+            self.refresh_overview()
 
 
 if __name__ == "__main__":
     app = EnrollmentApp()
-    app.protocol("WM_DELETE_WINDOW", app.on_closing)
     app.mainloop()
