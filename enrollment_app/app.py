@@ -339,12 +339,26 @@ class EnrollmentApp(ctk.CTk):
 
         if key == "enroll":
             try:
+                import json
                 from enrollment_app.enrollment_wizard import EnrollmentWizardView
+
+                default_phrase = "hello welcome back"
+                vp_path = os.path.join(BASE_DIR, "user_voiceprint.dat")
+                if os.path.exists(vp_path):
+                    try:
+                        with open(vp_path, "r", encoding="utf-8") as f:
+                            default_phrase = json.load(f).get("passphrase", default_phrase) or default_phrase
+                    except Exception:
+                        pass
+
                 return EnrollmentWizardView(
                     self.content,
                     username=os.environ.get("USERNAME", "User"),
-                    passphrase="hello welcome back",
+                    passphrase=default_phrase,
                     device_index=self.selected_device_index,
+                    device_names=self.device_names,
+                    device_indices=self.device_indices,
+                    on_device_changed=lambda idx: setattr(self, "selected_device_index", idx),
                     on_back_callback=lambda: self.show_view("overview"),
                     on_complete_callback=lambda _path: self.refresh_overview(),
                 )

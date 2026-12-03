@@ -183,16 +183,16 @@ def detect_voice_overlap(audio: np.ndarray, sample_rate: int = 16000) -> Tuple[b
             if avg_dev < best_harmonic_dev:
                 best_harmonic_dev = avg_dev
 
-        # Single human voice harmonics have near-zero deviation (avg_dev < 0.08).
-        # Competing talkers have clashing non-harmonic peaks where avg_dev > 0.11.
-        if best_harmonic_dev > 0.11:
+        # Single human voice harmonics fit cleanly on most frames.
+        # Competing talkers produce clashing non-harmonic peaks where avg_dev > 0.115.
+        if best_harmonic_dev > 0.115:
             overlap_frames += 1
 
     if voiced_frames < 5:
         return False, 0.0
 
     score = overlap_frames / voiced_frames
-    is_overlapped = score > 0.35
+    is_overlapped = score > 0.58
     return is_overlapped, float(score)
 
 
@@ -402,10 +402,23 @@ def verify_live_audio_against_profile(
 
     expected_phrase = profile.get("passphrase", "")
     target_emb = np.asarray(profile.get("embedding", []), dtype=np.float32)
-    threshold = float(profile.get("threshold", 0.78))
+    threshold = float(profile.get("threshold", 0.70))
 
     if len(audio_float) < int(sample_rate * 0.4):
         return {"ok": False, "reason": "TOO_SHORT", "detail": "No speech detected. Speak clearly."}
+
+    # Apply the same VAD silence-stripping, bandpass filtering, and normalization as enrollment
+    processed_audio = np.asarray(audio_float, dtype=np.float32).flatten()
+    try:
+        from core_engine.audio_capture import AudioCaptureEngine, AudioPreprocessor
+
+        capture_pipe = AudioCaptureEngine()
+        pcm_bytes = AudioPreprocessor.float32_to_pcm16(processed_audio)
+        processed = capture_pipe.process_raw_pcm(pcm_bytes)
+        if len(processed.float_data) >= int(sample_rate * 0.4) and processed.speech_detected:
+            processed_audio = processed.float_data
+    except Exception as e:
+        logger.debug(f"Verification preprocessing notice: {e}")
 
     from core_engine.anti_spoofing import SpectralLivenessFilter
     from core_engine.speaker_verifier import SpeakerVerifier
@@ -414,15 +427,15 @@ def verify_live_audio_against_profile(
     lf = liveness_filter or SpectralLivenessFilter(sample_rate=sample_rate)
 
     if recognizer is not None and expected_phrase:
-        p_res = recognizer.recognize(audio_float, expected_phrase=expected_phrase)
-        if not p_res.is_match:
+        p_res = recognizer.recognize(processed_audio, target_phrase=expected_phrase)
+        if not p_res.matched:
             return {
                 "ok": False,
                 "reason": "PHRASE_MISMATCH",
                 "detail": f"Heard '{p_res.transcribed_text}' instead of '{expected_phrase}'.",
             }
 
-    live_res = lf.verify_liveness(audio_float, sample_rate=sample_rate)
+    live_res = lf.verify_liveness(processed_audio, sample_rate=sample_rate)
     if not live_res.is_live:
         return {
             "ok": False,
@@ -430,7 +443,7 @@ def verify_live_audio_against_profile(
             "detail": f"Replay/liveness check failed (score {live_res.liveness_score:.2f}).",
         }
 
-    probe_emb = sv.extract_embedding(audio_float, sample_rate=sample_rate)
+    probe_emb = sv.extract_embedding(processed_audio, sample_rate=sample_rate)
     sim = cosine_similarity(probe_emb, target_emb)
     matched = sim >= threshold
     return {
@@ -460,6 +473,9 @@ class EnrollmentWizardView(ctk.CTkFrame):
         username: str = "user",
         on_complete_callback=None,
         on_back_callback=None,
+        device_names: Optional[List[str]] = None,
+        device_indices: Optional[List[Optional[int]]] = None,
+        on_device_changed=None,
     ):
         super().__init__(master, fg_color="transparent")
         self.device_index = device_index
@@ -467,8 +483,18 @@ class EnrollmentWizardView(ctk.CTkFrame):
         self.username = username
         self.on_complete_callback = on_complete_callback
         self.on_back_callback = on_back_callback
+        self.on_device_changed = on_device_changed
 
-        self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.68)
+        if device_names is None or device_indices is None:
+            self.device_names, self.device_indices = self._query_mics()
+        else:
+            self.device_names = list(device_names)
+            self.device_indices = list(device_indices)
+        if self.device_index is None and self.device_indices:
+            self.device_index = self.device_indices[0]
+
+        self.selected_threshold = 0.70
+        self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.65)
         self.is_recording = False
         self.audio_buffer = []
 
@@ -486,6 +512,46 @@ class EnrollmentWizardView(ctk.CTkFrame):
 
         self.create_widgets()
 
+    def _query_mics(self) -> Tuple[List[str], List[Optional[int]]]:
+        names: List[str] = []
+        indices: List[Optional[int]] = []
+        try:
+            devices = sd.query_devices()
+            default_in = sd.default.device[0] if isinstance(sd.default.device, (list, tuple)) else sd.default.device
+            for idx, dev in enumerate(devices):
+                if dev.get("max_input_channels", 0) > 0:
+                    tag = " (Default)" if idx == default_in else ""
+                    names.append(f"[{idx}] {dev['name']}{tag}")
+                    indices.append(idx)
+        except Exception:
+            pass
+        return names, indices
+
+    def _on_mic_selected(self, choice: str):
+        if choice in self.device_names:
+            idx = self.device_names.index(choice)
+            self.device_index = self.device_indices[idx]
+            if self.on_device_changed:
+                self.on_device_changed(self.device_index)
+
+    def _refresh_mics(self):
+        self.device_names, self.device_indices = self._query_mics()
+        values = self.device_names if self.device_names else ["No Microphones Found"]
+        self.mic_dropdown.configure(values=values)
+        self.mic_dropdown.set(values[0])
+        if self.device_indices:
+            self.device_index = self.device_indices[0]
+            if self.on_device_changed:
+                self.on_device_changed(self.device_index)
+
+    def _on_profile_selected(self, choice: str):
+        if "0.65" in choice:
+            self.selected_threshold = 0.65
+        elif "0.78" in choice:
+            self.selected_threshold = 0.78
+        else:
+            self.selected_threshold = 0.70
+
     def on_close(self):
         """Immediately silence voice feedback."""
         stop_voice_prompt()
@@ -501,8 +567,53 @@ class EnrollmentWizardView(ctk.CTkFrame):
         )
         self.title_label.pack(fill="x", pady=(0, 8))
 
+        # Microphone & Sensitivity Selector Card
+        device_card = ctk.CTkFrame(self, fg_color="#20242C", corner_radius=10, border_width=1, border_color="#2F3542")
+        device_card.pack(pady=(0, 10), fill="x")
+
+        mic_row = ctk.CTkFrame(device_card, fg_color="transparent")
+        mic_row.pack(fill="x", padx=16, pady=10)
+
+        ctk.CTkLabel(
+            mic_row,
+            text="Microphone:",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color="#A1A9B8",
+        ).pack(side="left", padx=(0, 8))
+
+        mic_values = self.device_names if self.device_names else ["No Microphones Found"]
+        self.mic_dropdown = ctk.CTkOptionMenu(
+            mic_row,
+            values=mic_values,
+            width=300,
+            command=self._on_mic_selected,
+        )
+        self.mic_dropdown.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        if self.device_index in self.device_indices:
+            self.mic_dropdown.set(self.device_names[self.device_indices.index(self.device_index)])
+        else:
+            self.mic_dropdown.set(mic_values[0])
+
+        ctk.CTkButton(
+            mic_row,
+            text="Refresh",
+            width=76,
+            fg_color="#262B35",
+            hover_color="#2F3542",
+            command=self._refresh_mics,
+        ).pack(side="left", padx=(0, 10))
+
+        self.profile_dropdown = ctk.CTkOptionMenu(
+            mic_row,
+            values=["Relaxed (0.65)", "Balanced (0.70)", "Strict (0.78)"],
+            width=145,
+            command=self._on_profile_selected,
+        )
+        self.profile_dropdown.set("Balanced (0.70)")
+        self.profile_dropdown.pack(side="right")
+
         self.passphrase_banner = ctk.CTkFrame(self, fg_color="#20242C", corner_radius=10, border_width=1, border_color="#2F3542")
-        self.passphrase_banner.pack(pady=(0, 12), fill="x")
+        self.passphrase_banner.pack(pady=(0, 10), fill="x")
 
         self.banner_hint = ctk.CTkLabel(
             self.passphrase_banner,
@@ -727,7 +838,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
                 text_color="firebrick",
             )
             self.metrics_label.configure(
-                text=f"Voice Overlap Alert (Score: {overlap_score:.2f} > 0.28). Single voice required.",
+                text=f"Voice Overlap Alert (Score: {overlap_score:.2f} > 0.58). Single voice required.",
                 text_color="firebrick",
             )
             speak_voice_prompt("Only one voice should be present. Please record alone in a quiet room.")
@@ -771,13 +882,13 @@ class EnrollmentWizardView(ctk.CTkFrame):
             cross_sim = cosine_similarity(reference_emb, take_emb)
             # Calibrated enrollment threshold: 0.68 accommodates natural intra-speaker variability
             # (e.g. 0.68 - 0.76 between single takes) while firmly rejecting different speakers (< 0.60)
-            if cross_sim < 0.68:
+            if cross_sim < 0.65:
                 self.instruction_label.configure(
-                    text=f"Voice mismatch detected between takes (Similarity: {cross_sim:.2f} < 0.68). All takes must be spoken by the same voice.",
+                    text=f"Voice mismatch detected between takes (Similarity: {cross_sim:.2f} < 0.65). All takes must be spoken by the same voice.",
                     text_color="firebrick",
                 )
                 self.metrics_label.configure(
-                    text=f"Speaker Match: Failed ({cross_sim:.2f} < 0.68). Consistent voice required.",
+                    text=f"Speaker Match: Failed ({cross_sim:.2f} < 0.65). Consistent voice required.",
                     text_color="firebrick",
                 )
                 speak_voice_prompt("Voice mismatch detected. All takes must be spoken in the same voice.")
@@ -847,6 +958,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
                 username=self.username,
                 passphrase=self.passphrase,
                 output_path=out_path,
+                threshold=self.selected_threshold,
             )
             self.instruction_label.configure(
                 text=f"Voiceprint saved for '{self.username}'. Click 'Test Voice Match' to verify!",

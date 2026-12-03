@@ -158,12 +158,21 @@ class TestEnrollmentWizard(unittest.TestCase):
                     from types import SimpleNamespace
                     return SimpleNamespace(is_live=True, liveness_score=1.0)
 
+            class _FakeRecognizer:
+                def recognize(self, _audio, target_phrase=None):
+                    from types import SimpleNamespace
+                    self.last_target = target_phrase
+                    return SimpleNamespace(matched=True, transcribed_text=target_phrase)
+
+            rec = _FakeRecognizer()
             res = verify_live_audio_against_profile(
                 audio,
                 profile_path=out_path,
                 sample_rate=16000,
+                recognizer=rec,
                 liveness_filter=_LiveOK(),
             )
+            self.assertEqual(rec.last_target, "open sesame")
             self.assertTrue(res["ok"], res)
             self.assertEqual(res["reason"], "MATCHED")
 
