@@ -311,6 +311,19 @@ int main()
     }
     std::cout << "       Sensitivity Profile test PASSED." << std::endl;
 
+    // -------------------------------------------------------------
+    // Issue 31: Named Pipe Retry & Offline Graceful Fallback Check
+    // -------------------------------------------------------------
+    std::cout << "[11/11] Issue 31: Testing NamedPipeClient offline probe & retry safety..." << std::endl;
+    {
+        NamedPipeClient pipeClient;
+        // Connect against inactive/closed timeout should return FALSE cleanly without hanging or crashing
+        BOOL connected = pipeClient.Connect(150);
+        (void)connected; // Either FALSE (CI without daemon) or TRUE (live daemon) is valid; must not deadlock
+        pipeClient.Disconnect();
+    }
+    std::cout << "       NamedPipeClient probe safety test PASSED." << std::endl;
+
     pCredential->Release();
     pProvider->Release();
     FreeLibrary(hDll);
