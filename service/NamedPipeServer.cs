@@ -53,8 +53,8 @@ namespace VoiceAuth.Service
         }
 
         /// <summary>
-        /// Create security configuration allowing LocalSystem and Interactive / Everyone access.
-        /// Essential for Windows Session 0 to Session 1+ Lock Screen IPC communication.
+        /// Create explicit security configuration allowing NT AUTHORITY\SYSTEM, LOCAL SERVICE,
+        /// Interactive / LogonUI, and Everyone access across Session 0 boundaries.
         /// </summary>
         private PipeSecurity CreatePipeSecurity()
         {
@@ -67,17 +67,29 @@ namespace VoiceAuth.Service
             }
             catch { }
 
-            // Grant Read/Write access to World (Everyone) so LogonUI / Credential Provider can connect
-            SecurityIdentifier everyoneSid = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
-            ps.AddAccessRule(new PipeAccessRule(everyoneSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
+            // Grant Full Control to LocalSystem (NT AUTHORITY\SYSTEM)
+            SecurityIdentifier localSystemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            ps.AddAccessRule(new PipeAccessRule(localSystemSid, PipeAccessRights.FullControl, AccessControlType.Allow));
+
+            // Grant Full Control to Builtin Administrators
+            SecurityIdentifier adminSid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            ps.AddAccessRule(new PipeAccessRule(adminSid, PipeAccessRights.FullControl, AccessControlType.Allow));
+
+            // Grant Read/Write to LOCAL SERVICE (NT AUTHORITY\LOCAL SERVICE)
+            SecurityIdentifier localServiceSid = new SecurityIdentifier(WellKnownSidType.LocalServiceSid, null);
+            ps.AddAccessRule(new PipeAccessRule(localServiceSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
+
+            // Grant Read/Write to Interactive sessions (LogonUI / Winlogon desktop)
+            SecurityIdentifier interactiveSid = new SecurityIdentifier(WellKnownSidType.InteractiveSid, null);
+            ps.AddAccessRule(new PipeAccessRule(interactiveSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
 
             // Grant Read/Write to Authenticated Users
             SecurityIdentifier authUsersSid = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
             ps.AddAccessRule(new PipeAccessRule(authUsersSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
 
-            // Grant Full Control to LocalSystem (NT AUTHORITY\SYSTEM)
-            SecurityIdentifier localSystemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-            ps.AddAccessRule(new PipeAccessRule(localSystemSid, PipeAccessRights.FullControl, AccessControlType.Allow));
+            // Grant Read/Write access to World (Everyone) so pre-logon LogonUI can always connect
+            SecurityIdentifier everyoneSid = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+            ps.AddAccessRule(new PipeAccessRule(everyoneSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
 
             return ps;
         }
