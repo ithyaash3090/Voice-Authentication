@@ -104,6 +104,14 @@ class TestNamedPipeServer(unittest.TestCase):
         resp = self._send_command("CMD:FOOBAR_INVALID")
         self.assertEqual(resp, "STATUS:ERROR:UNKNOWN_COMMAND")
 
+    def test_preflight_pipe_probe_reports_ready(self):
+        """Issue 31: Verify Named Pipe health probe succeeds against active server."""
+        from scripts.lockscreen_diagnostics import probe_named_pipe
+
+        item = probe_named_pipe()
+        self.assertTrue(item.ok, item.detail)
+        self.assertEqual(item.status_code, "PIPE_READY")
+
 
 if __name__ == "__main__":
     unittest.main()
