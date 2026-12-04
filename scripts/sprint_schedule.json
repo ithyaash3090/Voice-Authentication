@@ -486,6 +486,111 @@
         "https://github.com/ithyaash3090/Voice-Authentication/issues/91",
         "https://github.com/ithyaash3090/Voice-Authentication/issues/92"
       ]
+    },
+    {
+      "batch_id": 18,
+      "days": "Phase 16 (Day 1 Sprint: All Mics, Pre-Test & Cross-Modulation Owner Matching - 6 Issues Each)",
+      "status": "published",
+      "issues": [
+        {
+          "title": "Issue 49: Expose All Input Microphones With Host API Tags (WASAPI, MME, DirectSound, WDM-KS)",
+          "assignee": "ithyaash3090",
+          "branch": "issue-49-show-all-input-devices",
+          "directory": "enrollment_app/app.py",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: enrollment_app/app.py, enrollment_app/enrollment_wizard.py\nBranch: issue-49-show-all-input-devices\n\nObjectives:\n1. Display all system input microphones (max_input_channels > 0) clearly labeled with Host API and sample rate instead of hiding endpoints, sorting recommended working devices first.\n\nAcceptance Criteria:\nAll active input microphones appear in the Enroll Voice selector and Refresh list.\n\nReference: ISSUES.md"
+        },
+        {
+          "title": "Issue 50: Mandatory Pre-Enrollment Live Microphone Test & VU Signal Gate",
+          "assignee": "ithyaash3090",
+          "branch": "issue-50-pre-enrollment-mic-test",
+          "directory": "enrollment_app/enrollment_wizard.py",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: enrollment_app/enrollment_wizard.py\nBranch: issue-50-pre-enrollment-mic-test\n\nObjectives:\n1. Add a Test Mic (2s) check and live VU meter before enrollment takes so users verify audio input signal before recording 5-6 takes.\n\nAcceptance Criteria:\nBroken or muted microphones are caught during Pre-Test with a clear switch-device prompt.\n\nReference: ISSUES.md"
+        },
+        {
+          "title": "Issue 51: Fix Resilient Audio Capture Across Multi-Channel & Native Sample-Rate Mics",
+          "assignee": "ithyaash3090",
+          "branch": "issue-51-audio-capture-stream-fix",
+          "directory": "enrollment_app/enrollment_wizard.py",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: enrollment_app/enrollment_wizard.py, core_engine/audio_capture.py\nBranch: issue-51-audio-capture-stream-fix\n\nObjectives:\n1. Support multi-channel input streams (downmixing stereo/4ch mic arrays to mono) and native sample rates (44.1/48 kHz resampled to 16 kHz) with automatic MME fallback.\n\nAcceptance Criteria:\nVoice recording and Test Voice Match capture clean non-empty PCM across Realtek, ASUS AI, USB, and Bluetooth mics.\n\nReference: ISSUES.md"
+        },
+        {
+          "title": "Issue 52: Interactive 5-6 Take Modulation Prompt Cards & Active Mic Feedback",
+          "assignee": "ithyaash3090",
+          "branch": "issue-52-modulation-wizard-ux",
+          "directory": "enrollment_app/enrollment_wizard.py",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: enrollment_app/enrollment_wizard.py, enrollment_app/theme.py\nBranch: issue-52-modulation-wizard-ux\n\nObjectives:\n1. Show explicit modulation prompts per take (Normal, Soft/Morning, Firm/Clear, Fast Cadence, Varied Pitch, plus Add Sample (+1)) and real-time voice activity indicators.\n\nAcceptance Criteria:\nUsers easily record 5-6 diverse vocal modulations inside the unified GUI.\n\nReference: ISSUES.md"
+        },
+        {
+          "title": "Issue 53: Persist Tested Working Microphone Profile Across App Views",
+          "assignee": "ithyaash3090",
+          "branch": "issue-53-pretest-overview-sync",
+          "directory": "enrollment_app/app.py",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: enrollment_app/app.py, enrollment_app/settings_view.py\nBranch: issue-53-pretest-overview-sync\n\nObjectives:\n1. Save tested working microphone name, host API, and rate locally so Overview, Enroll Voice, and Settings remember the verified device.\n\nAcceptance Criteria:\nVerified microphone stays selected across app restarts.\n\nReference: ISSUES.md"
+        },
+        {
+          "title": "Issue 54: In-App Auto-Detect Working Microphone Helper & Diagnostics Check",
+          "assignee": "ithyaash3090",
+          "branch": "issue-54-customer-quick-mic-troubleshooter",
+          "directory": "enrollment_app/enrollment_wizard.py",
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: enrollment_app/enrollment_wizard.py, scripts/lockscreen_diagnostics.py\nBranch: issue-54-customer-quick-mic-troubleshooter\n\nObjectives:\n1. Add an Auto-Detect Mic button that probes available input devices and selects the first healthy working stream.\n\nAcceptance Criteria:\nOne click finds and selects a working input microphone without opening PowerShell.\n\nReference: ISSUES.md"
+        },
+        {
+          "title": "Issue 55: Same-Voice Multi-Modulation Embedding Scoring & Impostor Guard",
+          "assignee": "rohitravi24",
+          "branch": "issue-55-multi-modulation-scoring",
+          "directory": "core_engine/speaker_verifier.py",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: core_engine/speaker_verifier.py\nBranch: issue-55-multi-modulation-scoring\n\nObjectives:\n1. Refine SpeakerVerifier over 5-6+ owner templates using top-k cosine similarity and centroid blending so any owner modulation unlocks while different voices stay rejected.\n\nAcceptance Criteria:\nSame speaker unlocks across varied modulations while impostors fail consistently.\n\nReference: ISSUES.md"
+        },
+        {
+          "title": "Issue 56: Utterance Gain Normalization & Tight VAD Preprocessing for Pitch Shifts",
+          "assignee": "rohitravi24",
+          "branch": "issue-56-pitch-prosody-cmvn",
+          "directory": "core_engine/audio_capture.py",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: core_engine/speaker_verifier.py, core_engine/audio_capture.py\nBranch: issue-56-pitch-prosody-cmvn\n\nObjectives:\n1. Normalize speech RMS/amplitude and strip silence gaps consistently before ECAPA-TDNN inference for morning vs night vocal stability.\n\nAcceptance Criteria:\nSoft morning recordings and louder evening recordings yield stable speaker embeddings.\n\nReference: ISSUES.md"
+        },
+        {
+          "title": "Issue 57: Strict Exact-Phrase Verification Gate Across Vocal Modulations",
+          "assignee": "rohitravi24",
+          "branch": "issue-57-strict-exact-phrase-gate",
+          "directory": "core_engine/phrase_recognizer.py",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: core_engine/phrase_recognizer.py, scripts/service_auth_worker.py\nBranch: issue-57-strict-exact-phrase-gate\n\nObjectives:\n1. Enforce exact passphrase matching (threshold >= 0.82) invariant to speaking speed/pitch/volume, rejecting altered phrases immediately.\n\nAcceptance Criteria:\nOnly the exact enrolled passphrase in the owner voice passes verification.\n\nReference: ISSUES.md"
+        },
+        {
+          "title": "Issue 58: Owner-Only 5-6 Take Cross-Modulation Enrollment Consistency Gate",
+          "assignee": "rohitravi24",
+          "branch": "issue-58-enrollment-owner-gate",
+          "directory": "enrollment_app/enrollment_wizard.py",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: enrollment_app/enrollment_wizard.py\nBranch: issue-58-enrollment-owner-gate\n\nObjectives:\n1. Ensure Takes 2-6 accept owner vocal modulations (>= 0.52 template similarity + exact phrase) while rejecting different speakers.\n\nAcceptance Criteria:\nOne owner enrolls 5-6 diverse modulations cleanly; a second person is rejected.\n\nReference: ISSUES.md"
+        },
+        {
+          "title": "Issue 59: Headless Service Worker Hot-Reload of 5-6 Modulation Gallery & Audit Logs",
+          "assignee": "rohitravi24",
+          "branch": "issue-59-worker-modulation-gallery-sync",
+          "directory": "scripts/service_auth_worker.py",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: scripts/service_auth_worker.py\nBranch: issue-59-worker-modulation-gallery-sync\n\nObjectives:\n1. Hot-reload multi-template user_voiceprint.dat updates and log matched template count and phrase confidence in service/auth_debug.log.\n\nAcceptance Criteria:\nAdding a 6th modulation sample takes effect immediately on Win + L without restarting VoiceAuthService.\n\nReference: ISSUES.md"
+        },
+        {
+          "title": "Issue 60: Multi-Channel Mic Capture & Cross-Modulation Owner Verification Test Suite",
+          "assignee": "rohitravi24",
+          "branch": "issue-60-modulation-mic-regression-suite",
+          "directory": "enrollment_app/test_enrollment_wizard.py",
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 16 (All Mics, Pre-Test & Cross-Modulation Owner Matching)\nDirectory: core_engine/test_speaker_verifier.py, enrollment_app/test_enrollment_wizard.py\nBranch: issue-60-modulation-mic-regression-suite\n\nObjectives:\n1. Add unit tests for multi-channel downmix capture, all-device listing, pre-enrollment mic validation, strict phrase rejection, and cross-modulation owner acceptance.\n\nAcceptance Criteria:\nAll biometric and audio capture unit tests pass with zero failures.\n\nReference: ISSUES.md"
+        }
+      ],
+      "published_urls": [
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/101",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/102",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/103",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/104",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/105",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/106",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/107",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/108",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/109",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/110",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/111",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/112"
+      ]
     }
   ]
 }

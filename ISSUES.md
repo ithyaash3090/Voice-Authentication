@@ -557,3 +557,130 @@ This document defines the 14-day task backlog for developing and testing the off
     - Store individual modulation template embeddings (`embeddings`) in `user_voiceprint.dat` alongside the centroid and score via `max(cosine_similarity)` across all owner templates.
     - Enforce strict exact-phrase verification (`threshold >= 0.82`) in Vosk while unlocking for any enrolled owner vocal modulation.
   - Acceptance Criteria: Enrolled user unlocks reliably across morning, soft, fast, or varied vocal modulations with exact passphrase match while rejecting different speakers.
+
+---
+
+### Phase 16 (Day 1 Sprint — 6 Issues Each): All Input Microphones, Pre-Enrollment Mic Test & Cross-Modulation Owner Matching
+- [ ] **Issue 49: Expose All Input Microphones With Host API Tags (WASAPI, MME, DirectSound, WDM-KS)**
+  - Assignee: @ithyaash3090
+  - Branch: issue-49-show-all-input-devices
+  - Directory: enrollment_app/app.py, enrollment_app/enrollment_wizard.py
+  - Phase: Phase 16
+  - Objectives:
+    - Display all system input microphones (`max_input_channels > 0`) clearly labeled with Host API and sample rate instead of hiding endpoints, sorting recommended working devices first.
+  - Acceptance Criteria: All active input microphones appear in the Enroll Voice selector and Refresh list.
+
+- [ ] **Issue 50: Mandatory Pre-Enrollment Live Microphone Test & VU Signal Gate**
+  - Assignee: @ithyaash3090
+  - Branch: issue-50-pre-enrollment-mic-test
+  - Directory: enrollment_app/enrollment_wizard.py
+  - Phase: Phase 16
+  - Objectives:
+    - Add a `Test Mic (2s)` check and live VU meter before enrollment takes so users confirm the chosen microphone captures speech cleanly before starting 5–6 takes.
+  - Acceptance Criteria: Broken or muted microphones are caught during Pre-Test with an actionable switch prompt.
+
+- [ ] **Issue 51: Fix Resilient Audio Capture Across Multi-Channel & Native Sample-Rate Mics**
+  - Assignee: @ithyaash3090
+  - Branch: issue-51-audio-capture-stream-fix
+  - Directory: enrollment_app/enrollment_wizard.py, core_engine/audio_capture.py
+  - Phase: Phase 16
+  - Objectives:
+    - Support multi-channel input streams (`channels=max_input_channels` downmixed cleanly to mono) and native sample rates (`44100/48000 Hz` resampled to `16000 Hz`) with automatic MME fallback when a device rejects mono 16 kHz.
+  - Acceptance Criteria: Voice recording and `Test Voice Match` capture clean non-empty PCM across Realtek, ASUS AI, USB, and Bluetooth mics.
+
+- [ ] **Issue 52: Interactive 5–6 Take Modulation Prompt Cards & Active Mic Feedback**
+  - Assignee: @ithyaash3090
+  - Branch: issue-52-modulation-wizard-ux
+  - Directory: enrollment_app/enrollment_wizard.py, enrollment_app/theme.py
+  - Phase: Phase 16
+  - Objectives:
+    - Show clear per-take modulation guides (`Normal`, `Soft / Morning`, `Firm / Clear`, `Fast Cadence`, `Varied Pitch`, optional 6th `Add Sample (+1)`) and real-time voice activity indicators during recording.
+  - Acceptance Criteria: Users easily record 5–6 diverse vocal modulations inside the unified GUI.
+
+- [ ] **Issue 53: Persist Tested Working Microphone Profile Across App Views**
+  - Assignee: @ithyaash3090
+  - Branch: issue-53-pretest-overview-sync
+  - Directory: enrollment_app/app.py, enrollment_app/settings_view.py
+  - Phase: Phase 16
+  - Objectives:
+    - Persist the tested working microphone selection and sample rate locally so Overview, Enroll Voice, and Repair & Settings pre-select it automatically.
+  - Acceptance Criteria: Verified microphone stays selected across app restarts.
+
+- [ ] **Issue 54: In-App Auto-Detect Working Microphone Helper & Diagnostics Check**
+  - Assignee: @ithyaash3090
+  - Branch: issue-54-customer-quick-mic-troubleshooter
+  - Directory: enrollment_app/enrollment_wizard.py, scripts/lockscreen_diagnostics.py
+  - Phase: Phase 16
+  - Objectives:
+    - Add an `Auto-Detect Mic` button that probes available input devices safely and highlights working stream endpoints.
+  - Acceptance Criteria: One click finds and selects a working input microphone without opening PowerShell.
+
+- [ ] **Issue 55: Same-Voice Multi-Modulation Embedding Scoring & Impostor Guard**
+  - Assignee: @rohitravi24
+  - Branch: issue-55-multi-modulation-scoring
+  - Directory: core_engine/speaker_verifier.py
+  - Phase: Phase 16
+  - Objectives:
+    - Enhance `SpeakerVerifier.verify_speaker` over 5–6+ owner templates using top-k cosine similarity and centroid blending so any owner modulation unlocks while different voices stay rejected.
+  - Acceptance Criteria: Same speaker unlocks across varied modulations while impostors fail consistently.
+
+- [ ] **Issue 56: Utterance Gain Normalization & Tight VAD Preprocessing for Pitch Shifts**
+  - Assignee: @rohitravi24
+  - Branch: issue-56-pitch-prosody-cmvn
+  - Directory: core_engine/speaker_verifier.py, core_engine/audio_capture.py
+  - Phase: Phase 16
+  - Objectives:
+    - Normalize speech RMS/amplitude and strip silence gaps consistently prior to ECAPA-TDNN inference for morning vs night vocal stability.
+  - Acceptance Criteria: Soft morning recordings and louder evening recordings yield stable speaker embeddings.
+
+- [ ] **Issue 57: Strict Exact-Phrase Verification Gate Across Vocal Modulations**
+  - Assignee: @rohitravi24
+  - Branch: issue-57-strict-exact-phrase-gate
+  - Directory: core_engine/phrase_recognizer.py, scripts/service_auth_worker.py
+  - Phase: Phase 16
+  - Objectives:
+    - Enforce exact passphrase matching (`threshold >= 0.82`) invariant to speaking speed/pitch/volume, rejecting substituted or partial phrases immediately.
+  - Acceptance Criteria: Only the exact enrolled passphrase in the owner's voice passes verification.
+
+- [ ] **Issue 58: Owner-Only 5–6 Take Cross-Modulation Enrollment Consistency Gate**
+  - Assignee: @rohitravi24
+  - Branch: issue-58-enrollment-owner-gate
+  - Directory: enrollment_app/enrollment_wizard.py
+  - Phase: Phase 16
+  - Objectives:
+    - Ensure Takes 2–6 during enrollment accept owner vocal modulations (`>= 0.52` template similarity + exact phrase) while rejecting different voices trying to contaminate the profile.
+  - Acceptance Criteria: One owner can enroll 5–6 diverse modulations cleanly; a second person is rejected.
+
+- [ ] **Issue 59: Headless Service Worker Hot-Reload of 5–6 Modulation Gallery & Audit Logs**
+  - Assignee: @rohitravi24
+  - Branch: issue-59-worker-modulation-gallery-sync
+  - Directory: scripts/service_auth_worker.py
+  - Phase: Phase 16
+  - Objectives:
+    - Hot-reload multi-template `user_voiceprint.dat` updates into `HeadlessAuthWorker` and log matched template count + exact phrase confidence in `service/auth_debug.log`.
+  - Acceptance Criteria: Adding a 6th modulation sample takes effect immediately on `Win + L` without restarting `VoiceAuthService`.
+
+- [ ] **Issue 60: Multi-Channel Mic Capture & Cross-Modulation Owner Verification Test Suite**
+  - Assignee: @rohitravi24
+  - Branch: issue-60-modulation-mic-regression-suite
+  - Directory: core_engine/test_speaker_verifier.py, enrollment_app/test_enrollment_wizard.py
+  - Phase: Phase 16
+  - Objectives:
+    - Add unit tests for multi-channel downmix capture, all-device listing, pre-enrollment mic validation, strict phrase rejection, and cross-modulation same-owner acceptance.
+  - Acceptance Criteria: All biometric & audio capture unit tests pass with zero failures.
+
+---
+
+### Phase 17 (Day 2 Sprint Queue — 6 Issues Each): Website Refurbish, Packaging & Lock Screen E2E Hardening
+- [ ] **Issue 61: Refurbish Product Website Styling Without AI Cliché Gradients** (@ithyaash3090)
+- [ ] **Issue 62: Direct Customer Installer Download Flow With Zero Repo Redirects** (@ithyaash3090)
+- [ ] **Issue 63: Plain-English Customer Onboarding & Microphone Pre-Test Guide Page** (@ithyaash3090)
+- [ ] **Issue 64: Windowed PyInstaller `VoiceAuth.exe` App Bundler With Custom Icon** (@ithyaash3090)
+- [ ] **Issue 65: Single-Click Windows 11 Installer (`VoiceAuth-Setup.exe`) & Start Menu Shortcuts** (@ithyaash3090)
+- [ ] **Issue 66: In-App Full Uninstall & Clean Registry Removal Wizard** (@ithyaash3090)
+- [ ] **Issue 67: Session 0 Service WASAPI Fallback Sync With Tested User Microphone** (@rohitravi24)
+- [ ] **Issue 68: Automated `VoiceAuth-Setup.exe` Artifact Build in Release Workflow** (@rohitravi24)
+- [ ] **Issue 69: Pre-Logon Lock Screen Status Telemetry & Latency Benchmark Harness** (@rohitravi24)
+- [ ] **Issue 70: Offline Vosk Grammar Hint Mode for Strict Passphrase Precision** (@rohitravi24)
+- [ ] **Issue 71: End-to-End 5–6 Modulation Unlock & Website Link QA Suite** (@rohitravi24)
+- [ ] **Issue 72: Final v3.0 Release Checklist, Changelog & Clean Docs Sync** (@rohitravi24)
