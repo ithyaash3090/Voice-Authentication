@@ -34,21 +34,56 @@ NAV_ITEMS: List[Tuple[str, str]] = [
 ]
 
 
-def query_input_devices() -> Tuple[List[str], List[Optional[int]]]:
-    """Enumerate available microphone input devices via sounddevice."""
+def filter_clean_input_devices(
+    devices: List[dict],
+    hostapis: Optional[List[dict]] = None,
+    default_idx: Optional[int] = None,
+) -> Tuple[List[str], List[Optional[int]]]:
+    """Deduplicate input endpoints, preferring Windows WASAPI over MME and excluding DirectSound/WDM-KS."""
+    api_names = {i: (api.get("name") or "") for i, api in enumerate(hostapis or [])}
+    candidates = []
+    for idx, dev in enumerate(devices):
+        if dev.get("max_input_channels", 0) <= 0:
+            continue
+        api_name = api_names.get(dev.get("hostapi"), "")
+        name = (dev.get("name") or f"Microphone {idx}").strip()
+        candidates.append((idx, name, api_name))
+
+    if not candidates:
+        return [], []
+
+    # Prefer WASAPI > MME; exclude unstable DirectSound and WDM-KS when cleaner APIs exist
+    wasapi = [c for c in candidates if "WASAPI" in c[2]]
+    mme = [c for c in candidates if "MME" in c[2] and "sound mapper" not in c[1].lower()]
+    preferred = wasapi if wasapi else (mme if mme else candidates)
+
+    seen_prefixes = set()
     names: List[str] = []
     indices: List[Optional[int]] = []
+    for idx, name, api_name in preferred:
+        key = name.lower()[:24]
+        if key in seen_prefixes:
+            continue
+        seen_prefixes.add(key)
+        api_tag = "WASAPI" if "WASAPI" in api_name else ("MME" if "MME" in api_name else api_name)
+        suffix = f" ({api_tag})" if api_tag else ""
+        if idx == default_idx:
+            suffix = f"{suffix} [Default]" if suffix else " (Default)"
+        names.append(f"[{idx}] {name}{suffix}")
+        indices.append(idx)
+
+    return names, indices
+
+
+def query_input_devices() -> Tuple[List[str], List[Optional[int]]]:
+    """Enumerate deduplicated, reliable microphone input devices via sounddevice."""
     try:
         devices = sd.query_devices()
+        hostapis = sd.query_hostapis()
         default_in = sd.default.device[0] if isinstance(sd.default.device, (list, tuple)) else sd.default.device
-        for idx, dev in enumerate(devices):
-            if dev.get("max_input_channels", 0) > 0:
-                tag = " (Default)" if idx == default_in else ""
-                names.append(f"[{idx}] {dev['name']}{tag}")
-                indices.append(idx)
+        return filter_clean_input_devices(devices, hostapis=hostapis, default_idx=default_in)
     except Exception:
-        pass
-    return names, indices
+        return [], []
 
 
 class OverviewView(ctk.CTkFrame):
