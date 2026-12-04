@@ -509,7 +509,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Phase 15 (Runtime Bugfixes): Audio Host Reliability, Take-Reset & Settings Controls
-- [ ] **Issue 44: Fix DirectSound `-2005401480` Error & Deduplicate Microphone Endpoints**
+- [x] **Issue 44: Fix DirectSound `-2005401480` Error & Deduplicate Microphone Endpoints**
   - Assignee: @ithyaash3090
   - Branch: issue-44-audio-hostapi-dedup
   - Directory: enrollment_app/app.py, enrollment_app/enrollment_wizard.py
@@ -529,7 +529,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Ensure failed stream opens restore button labels and clear stale `No audio detected` errors cleanly.
   - Acceptance Criteria: Re-recording after 3 takes restarts cleanly at Take 1 without exceeding 3 takes.
 
-- [ ] **Issue 46: Implement Live `Repair & Settings` Tab (Service Restart & Lock Screen Toggle)**
+- [x] **Issue 46: Implement Live `Repair & Settings` Tab (Service Restart & Lock Screen Toggle)**
   - Assignee: @ithyaash3090
   - Branch: issue-46-repair-settings-view
   - Directory: enrollment_app/settings_view.py, enrollment_app/app.py
