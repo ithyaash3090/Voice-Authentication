@@ -1,5 +1,5 @@
 {
-  "current_batch_index": 14,
+  "current_batch_index": 15,
   "batches": [
     {
       "batch_id": 1,
@@ -373,7 +373,7 @@
     {
       "batch_id": 15,
       "days": "v3.0 Phase 13 (Days 5 to 6: Single-Click Customer App Packaging)",
-      "status": "pending",
+      "status": "published",
       "issues": [
         {
           "title": "Issue 36: Standalone Windowed Desktop Executable (VoiceAuth.exe)",
@@ -403,6 +403,12 @@
           "directory": "enrollment_app/settings_view.py",
           "body": "Assigned to @rohitravi24.\n\nPhase: Phase 13 (Single-Click Customer App Packaging)\nDirectory: enrollment_app/settings_view.py\nBranch: issue-39-inapp-repair-uninstall\n\nObjectives:\n1. Add Settings controls to restart VoiceAuthService, re-register VoiceCredentialProvider.dll, or cleanly disable/uninstall Lock Screen integration.\n\nAcceptance Criteria:\nUsers can troubleshoot or toggle Lock Screen voice unlock from the GUI without touching PowerShell.\n\nReference: ISSUES.md"
         }
+      ],
+      "published_urls": [
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/95",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/96",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/97",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/98"
       ]
     },
     {
