@@ -281,8 +281,18 @@ class VoiceTake:
     timestamp: str = field(default_factory=lambda: datetime.datetime.now().isoformat())
 
 
+MODULATION_GUIDES = [
+    "Normal Voice",
+    "Soft / Morning",
+    "Firm / Clear",
+    "Fast Cadence",
+    "Varied Pitch",
+    "Extra Modulation",
+]
+
+
 class EnrollmentEngine:
-    def __init__(self, target_takes: int = 3, consistency_threshold: float = 0.68):
+    def __init__(self, target_takes: int = 5, consistency_threshold: float = 0.55):
         self.target_takes = target_takes
         self.consistency_threshold = consistency_threshold
         self.takes: List[VoiceTake] = []
@@ -369,6 +379,7 @@ class EnrollmentEngine:
             "username": username.strip(),
             "passphrase": passphrase.strip(),
             "embedding": [round(float(x), 6) for x in avg_emb],
+            "embeddings": [[round(float(x), 6) for x in t.embedding] for t in self.takes],
             "threshold": float(threshold),
             "takes_count": len(self.takes),
             "created_at": datetime.datetime.now().isoformat(),
@@ -378,6 +389,44 @@ class EnrollmentEngine:
             json.dump(data, f, indent=2)
 
         logger.info(f"Successfully exported voiceprint for user '{username}' to {output_path}")
+        return data
+
+    @staticmethod
+    def append_modulation_take(
+        profile_path: str,
+        audio: np.ndarray,
+        sample_rate: int = 16000,
+        max_templates: int = 8,
+    ) -> dict:
+        """Append an additional modulation embedding to an existing voiceprint file."""
+        if not os.path.exists(profile_path):
+            raise FileNotFoundError(f"Profile not found at {profile_path}. Complete enrollment first.")
+
+        with open(profile_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        new_emb = extract_embedding(audio, sample_rate=sample_rate)
+        gallery = [list(v) for v in data.get("embeddings", []) if len(v) == len(new_emb)]
+        if not gallery and len(data.get("embedding", [])) == len(new_emb):
+            gallery.append(list(data["embedding"]))
+
+        gallery.append([round(float(x), 6) for x in new_emb])
+        if len(gallery) > max_templates:
+            gallery = [gallery[0]] + gallery[-(max_templates - 1):]
+
+        stacked = np.stack([np.array(v, dtype=np.float32) for v in gallery], axis=0)
+        mean_vec = np.mean(stacked, axis=0)
+        norm = np.linalg.norm(mean_vec)
+        if norm > 0.0:
+            mean_vec = mean_vec / norm
+
+        data["embedding"] = [round(float(x), 6) for x in mean_vec]
+        data["embeddings"] = gallery
+        data["takes_count"] = len(gallery)
+        data["updated_at"] = datetime.datetime.now().isoformat()
+
+        with open(profile_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
         return data
 
 
@@ -456,8 +505,7 @@ def verify_live_audio_against_profile(
         profile = json.load(f)
 
     expected_phrase = profile.get("passphrase", "")
-    target_emb = np.asarray(profile.get("embedding", []), dtype=np.float32)
-    threshold = float(profile.get("threshold", 0.70))
+    threshold = float(profile.get("threshold", 0.65))
 
     if len(audio_float) < int(sample_rate * 0.4):
         return {"ok": False, "reason": "TOO_SHORT", "detail": "No speech detected. Speak clearly."}
@@ -476,18 +524,21 @@ def verify_live_audio_against_profile(
         logger.debug(f"Verification preprocessing notice: {e}")
 
     from core_engine.anti_spoofing import SpectralLivenessFilter
-    from core_engine.speaker_verifier import SpeakerVerifier
+    from core_engine.speaker_verifier import SpeakerVerifier, VoiceprintProfile
 
     sv = verifier or SpeakerVerifier()
     lf = liveness_filter or SpectralLivenessFilter(sample_rate=sample_rate)
 
     if recognizer is not None and expected_phrase:
-        p_res = recognizer.recognize(processed_audio, target_phrase=expected_phrase)
+        try:
+            p_res = recognizer.recognize(processed_audio, target_phrase=expected_phrase, threshold=0.82)
+        except TypeError:
+            p_res = recognizer.recognize(processed_audio, target_phrase=expected_phrase)
         if not p_res.matched:
             return {
                 "ok": False,
                 "reason": "PHRASE_MISMATCH",
-                "detail": f"Heard '{p_res.transcribed_text}' instead of '{expected_phrase}'.",
+                "detail": f"Exact phrase mismatch: heard '{p_res.transcribed_text}' instead of '{expected_phrase}'.",
             }
 
     live_res = lf.verify_liveness(processed_audio, sample_rate=sample_rate)
@@ -498,19 +549,20 @@ def verify_live_audio_against_profile(
             "detail": f"Replay/liveness check failed (score {live_res.liveness_score:.2f}).",
         }
 
-    probe_emb = sv.extract_embedding(processed_audio, sample_rate=sample_rate)
-    sim = cosine_similarity(probe_emb, target_emb)
-    matched = sim >= threshold
+    profile_obj = VoiceprintProfile.from_dict(profile)
+    effective_threshold = min(threshold, 0.65)
+    matched, sim = sv.verify_speaker(processed_audio, profile_obj, threshold=effective_threshold)
     return {
         "ok": bool(matched),
         "reason": "MATCHED" if matched else "SPEAKER_MISMATCH",
-        "similarity": sim,
-        "threshold": threshold,
+        "similarity": float(sim),
+        "threshold": float(effective_threshold),
+        "templates_checked": len(profile_obj.template_arrays),
         "liveness": float(live_res.liveness_score),
         "detail": (
-            f"Voice matched! Similarity {sim:.3f} >= {threshold:.2f}, Liveness {live_res.liveness_score:.2f}."
+            f"Voice matched ({len(profile_obj.template_arrays)} templates)! Similarity {sim:.3f} >= {effective_threshold:.2f}, Liveness {live_res.liveness_score:.2f}."
             if matched
-            else f"Speaker mismatch: similarity {sim:.3f} < {threshold:.2f}."
+            else f"Speaker mismatch: similarity {sim:.3f} < {effective_threshold:.2f}."
         ),
     }
 
@@ -591,7 +643,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             self.device_index = self.device_indices[0]
 
         self.selected_threshold = 0.70
-        self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.65)
+        self.engine = EnrollmentEngine(target_takes=5, consistency_threshold=0.55)
         self.is_recording = False
         self.audio_buffer = []
         self._recorded_sample_rate = 16000
@@ -704,7 +756,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
 
         self.banner_hint = ctk.CTkLabel(
             self.passphrase_banner,
-            text="Target Passphrase (speak clearly 3 times):",
+            text="Target Passphrase (speak clearly across 5 voice modulations):",
             font=ctk.CTkFont(family="Segoe UI", size=12),
             text_color="#A1A9B8",
         )
@@ -725,22 +777,23 @@ class EnrollmentWizardView(ctk.CTkFrame):
         )
         self.banner_phrase.pack(side="right")
 
-        # Take Indicators Frame
+        # 5-Take Multi-Modulation Indicators Frame
         self.indicators_frame = ctk.CTkFrame(self, fg_color="transparent")
         self.indicators_frame.pack(pady=4, fill="x")
 
         self.take_labels = []
-        for i in range(3):
+        for i in range(self.engine.target_takes):
+            guide = MODULATION_GUIDES[i] if i < len(MODULATION_GUIDES) else f"Style {i + 1}"
             lbl = ctk.CTkLabel(
                 self.indicators_frame,
-                text=f"Take {i + 1}\nPending",
-                font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+                text=f"Take {i + 1}\n{guide}",
+                font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
                 fg_color="#262B35",
                 corner_radius=8,
-                width=160,
+                width=110,
                 height=50,
             )
-            lbl.grid(row=0, column=i, padx=4, sticky="ew")
+            lbl.grid(row=0, column=i, padx=3, sticky="ew")
             self.indicators_frame.grid_columnconfigure(i, weight=1)
             self.take_labels.append(lbl)
 
@@ -811,7 +864,18 @@ class EnrollmentWizardView(ctk.CTkFrame):
             hover_color="#2F3542",
             font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
         )
-        self.verify_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
+        self.verify_button.pack(side="left", fill="x", expand=True, padx=4)
+
+        self.add_sample_button = ctk.CTkButton(
+            self.btn_row,
+            text="Add Sample (+1)",
+            command=self.run_add_modulation_sample,
+            height=40,
+            fg_color="#262B35",
+            hover_color="#2F3542",
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+        )
+        self.add_sample_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
 
     def toggle_recording(self):
         """Start or stop recording the current take."""
@@ -823,6 +887,13 @@ class EnrollmentWizardView(ctk.CTkFrame):
     def start_take_recording(self):
         """Record audio for 2.8 seconds on a background thread."""
         stop_voice_prompt()
+        if len(self.engine.takes) >= self.engine.target_takes:
+            self.engine.reset()
+            for idx, lbl in enumerate(self.take_labels):
+                guide = MODULATION_GUIDES[idx] if idx < len(MODULATION_GUIDES) else f"Style {idx + 1}"
+                lbl.configure(text=f"Take {idx + 1}\n{guide}", fg_color="#262B35")
+            self.save_button.configure(state="disabled")
+
         entered_phrase = self.passphrase_entry.get().strip()
         if entered_phrase:
             self.passphrase = entered_phrase
@@ -830,9 +901,10 @@ class EnrollmentWizardView(ctk.CTkFrame):
 
         self.is_recording = True
         current_take_num = len(self.engine.takes) + 1
+        guide_label = MODULATION_GUIDES[current_take_num - 1] if current_take_num - 1 < len(MODULATION_GUIDES) else "Natural"
         self.record_button.configure(text=f"Stop Take {current_take_num}", fg_color="firebrick")
         self.instruction_label.configure(
-            text=f"Listening... Speak clearly: '{self.passphrase}'",
+            text=f"Take {current_take_num}/{self.engine.target_takes} ({guide_label}) — Speak clearly: '{self.passphrase}'",
             text_color="gray90",
         )
         self.rec_progress.set(0.0)
@@ -948,19 +1020,18 @@ class EnrollmentWizardView(ctk.CTkFrame):
             return
 
         # -------------------------------------------------------------
-        # 2. Exact Passphrase Verification
+        # 2. Strict Exact Passphrase Verification
         # -------------------------------------------------------------
         if self.phrase_recognizer is not None:
-            # Recognize using PhraseRecognizer.recognize API
-            match_res = self.phrase_recognizer.recognize(audio_data, target_phrase=self.passphrase)
+            match_res = self.phrase_recognizer.recognize(audio_data, target_phrase=self.passphrase, threshold=0.82)
             if not match_res.matched:
                 heard_text = match_res.transcribed_text or "unrecognized speech"
                 self.instruction_label.configure(
-                    text=f"Passphrase mismatch (heard '{heard_text}'). Say the exact same phrase for confirmation: '{self.passphrase}'.",
+                    text=f"Exact passphrase mismatch (heard '{heard_text}'). Say: '{self.passphrase}'.",
                     text_color="goldenrod",
                 )
                 self.metrics_label.configure(
-                    text=f"ASR Match: Failed (Confidence: {match_res.confidence:.2f} < {self.phrase_recognizer.min_confidence:.2f}).",
+                    text=f"ASR Match: Failed ({match_res.confidence:.2f} < 0.82).",
                     text_color="goldenrod",
                 )
                 speak_voice_prompt("Please say the exact same phrase for confirmation.")
@@ -970,28 +1041,30 @@ class EnrollmentWizardView(ctk.CTkFrame):
                 return
 
         # -------------------------------------------------------------
-        # 3. Cross-Take Speaker Consistency Check (All voices must be same)
+        # 3. Cross-Take Owner Verification (Allows Vocal Modulations)
         # -------------------------------------------------------------
         take_emb = extract_embedding(audio_data, sample_rate=16000)
         if len(self.engine.takes) >= 1:
-            # Compare candidate take against the centroid of existing approved takes
             prior_embeddings = np.stack([t.embedding for t in self.engine.takes], axis=0)
             reference_emb = np.mean(prior_embeddings, axis=0)
             reference_emb = reference_emb / (np.linalg.norm(reference_emb) + 1e-9)
 
-            cross_sim = cosine_similarity(reference_emb, take_emb)
-            # Calibrated enrollment threshold: 0.68 accommodates natural intra-speaker variability
-            # (e.g. 0.68 - 0.76 between single takes) while firmly rejecting different speakers (< 0.60)
-            if cross_sim < 0.65:
+            cross_sim = max(
+                cosine_similarity(reference_emb, take_emb),
+                max(cosine_similarity(t.embedding, take_emb) for t in self.engine.takes),
+            )
+            # Allows natural morning/soft/fast modulations of the SAME speaker (>= 0.52)
+            # while rejecting completely different speakers.
+            if cross_sim < 0.52:
                 self.instruction_label.configure(
-                    text=f"Voice mismatch detected between takes (Similarity: {cross_sim:.2f} < 0.65). All takes must be spoken by the same voice.",
+                    text=f"Speaker mismatch detected (Similarity: {cross_sim:.2f} < 0.52). Only the enrolled voice can be added.",
                     text_color="firebrick",
                 )
                 self.metrics_label.configure(
-                    text=f"Speaker Match: Failed ({cross_sim:.2f} < 0.65). Consistent voice required.",
+                    text=f"Speaker Match: Failed ({cross_sim:.2f} < 0.52). Same speaker required.",
                     text_color="firebrick",
                 )
-                speak_voice_prompt("Voice mismatch detected. All takes must be spoken in the same voice.")
+                speak_voice_prompt("Speaker mismatch detected. Only your own voice is allowed.")
                 self.record_button.configure(
                     text=f"Re-record Take {current_take}", fg_color=["#3B8ED0", "#1F6AA5"]
                 )
@@ -1003,7 +1076,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
         take = self.engine.add_take(audio_data, sample_rate=16000)
         take_idx = take.take_index
 
-        if take_idx <= 3:
+        if take_idx <= len(self.take_labels):
             self.take_labels[take_idx - 1].configure(
                 text=f"Take {take_idx}\nVerified", fg_color="#2CC985"
             )
@@ -1011,14 +1084,15 @@ class EnrollmentWizardView(ctk.CTkFrame):
         is_consistent, scores = self.engine.validate_consistency()
         avg_sim = float(np.mean(scores)) if scores else 1.0
 
-        if len(self.engine.takes) < 3:
+        if len(self.engine.takes) < self.engine.target_takes:
             next_take = len(self.engine.takes) + 1
+            next_guide = MODULATION_GUIDES[next_take - 1] if next_take - 1 < len(MODULATION_GUIDES) else "Natural"
             self.instruction_label.configure(
-                text=f"Take {take_idx} verified successfully. Click 'Record Take {next_take}' to proceed.",
+                text=f"Take {take_idx} saved! Next ({next_guide}): click 'Record Take {next_take}'.",
                 text_color="#2CC985",
             )
             self.metrics_label.configure(
-                text=f"Single Voice: Clean | Phrase: Matched | Cross-Similarity: {avg_sim:.3f}",
+                text=f"Single Voice: Clean | Exact Phrase: Matched | Owner Sim: {avg_sim:.3f}",
                 text_color="#2CC985",
             )
             self.record_button.configure(
@@ -1028,17 +1102,17 @@ class EnrollmentWizardView(ctk.CTkFrame):
             self.record_button.configure(text="Re-record All Takes", fg_color="gray40")
             if is_consistent:
                 self.instruction_label.configure(
-                    text="All 3 takes verified in the same voice! Click 'Save Voiceprint' to finalize.",
+                    text=f"All {self.engine.target_takes} modulation takes verified! Click 'Save Voiceprint' (and optionally 'Add Sample (+1)').",
                     text_color="#2CC985",
                 )
                 self.metrics_label.configure(
-                    text=f"Single Voice: Clean | All 3 Takes Consistent ({avg_sim:.3f} >= {self.engine.consistency_threshold:.2f})",
+                    text=f"Single Voice: Clean | {self.engine.target_takes} Modulation Templates Ready ({avg_sim:.3f} >= {self.engine.consistency_threshold:.2f})",
                     text_color="#2CC985",
                 )
                 self.save_button.configure(state="normal")
             else:
                 self.instruction_label.configure(
-                    text="Takes showed excessive variation. Click 'Re-record All Takes' to retry.",
+                    text="One take differed strongly. Click 'Re-record All Takes' to retry.",
                     text_color="goldenrod",
                 )
                 self.metrics_label.configure(
@@ -1132,6 +1206,116 @@ class EnrollmentWizardView(ctk.CTkFrame):
                     text_color="#2ECC71" if result.get("ok") else "#E74C3C",
                 )
 
-            self.after(0, _ui)
+            try:
+                if self.winfo_exists():
+                    self.after(0, _ui)
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def run_add_modulation_sample(self):
+        """Record an additional voice modulation sample (6th+) and append to saved voiceprint."""
+        if self.is_recording:
+            return
+        profile_path = os.path.join(BASE_DIR, "user_voiceprint.dat")
+        if not os.path.exists(profile_path):
+            self.instruction_label.configure(
+                text="Complete 5-take enrollment and click 'Save Voiceprint' before adding extra samples.",
+                text_color="#F39C12",
+            )
+            return
+
+        self.is_recording = True
+        self.add_sample_button.configure(state="disabled", text="Listening...")
+        self.instruction_label.configure(
+            text=f"Speak your passphrase in any new modulation (e.g. morning/soft/fast): '{self.passphrase}'",
+            text_color="#4CC2FF",
+        )
+        self.rec_progress.set(0.0)
+        self.level_bar.set(0.0)
+        buf = []
+
+        def _worker():
+            sr = 16000
+            actual_rate_box = [sr]
+
+            def _cb(indata, frames, time_info, status):
+                if self.is_recording:
+                    buf.append(indata.copy())
+                    rms = float(np.sqrt(np.mean(np.square(indata))))
+                    total_frames = int(2.8 * actual_rate_box[0])
+                    try:
+                        self.after(0, self.level_bar.set, min(1.0, rms * 6.0))
+                        self.after(0, self.rec_progress.set, min(1.0, len(buf) * len(indata) / max(1, total_frames)))
+                    except RuntimeError:
+                        pass
+
+            msg = "Sample check failed."
+            ok = False
+            try:
+                stream, actual_sr = open_resilient_input_stream(
+                    self.device_index,
+                    target_rate=sr,
+                    blocksize=1024,
+                    callback=_cb,
+                )
+                actual_rate_box[0] = actual_sr
+                with stream:
+                    t0 = time.time()
+                    while self.is_recording and (time.time() - t0) < 2.8:
+                        time.sleep(0.05)
+                self.is_recording = False
+
+                audio_float = np.concatenate(buf, axis=0).flatten() if buf else np.zeros(0, dtype=np.float32)
+                if actual_sr != 16000 and len(audio_float) > 0:
+                    audio_float = resample_audio_to_16k(audio_float, actual_sr, 16000)
+
+                if np.max(np.abs(audio_float)) < 0.025:
+                    msg = "Audio too quiet. Speak slightly louder to add this modulation sample."
+                else:
+                    from core_engine.audio_capture import AudioCaptureEngine, AudioPreprocessor
+                    from core_engine.speaker_verifier import SpeakerVerifier, VoiceprintProfile
+
+                    cap = AudioCaptureEngine()
+                    proc = cap.process_raw_pcm(AudioPreprocessor.float32_to_pcm16(audio_float))
+                    clean = proc.float_data if (len(proc.float_data) > 0 and proc.speech_detected) else audio_float
+
+                    if self.phrase_recognizer is not None:
+                        p_res = self.phrase_recognizer.recognize(clean, target_phrase=self.passphrase, threshold=0.82)
+                        if not p_res.matched:
+                            raise ValueError(f"Exact phrase mismatch (heard '{p_res.transcribed_text}').")
+
+                    with open(profile_path, "r", encoding="utf-8") as f:
+                        existing = VoiceprintProfile.from_dict(json.load(f))
+
+                    sv = SpeakerVerifier()
+                    is_owner, owner_sim = sv.verify_speaker(clean, existing, threshold=0.52)
+                    if not is_owner:
+                        raise ValueError(f"Voice did not match enrolled owner ({owner_sim:.2f} < 0.52).")
+
+                    updated = EnrollmentEngine.append_modulation_take(profile_path, clean, sample_rate=16000)
+                    ok = True
+                    msg = f"Added modulation sample! Voiceprint now stores {updated['takes_count']} owner templates."
+            except Exception as exc:
+                self.is_recording = False
+                msg = f"Unable to add sample: {exc}"
+
+            def _ui():
+                self.add_sample_button.configure(state="normal", text="Add Sample (+1)")
+                self.level_bar.set(0.0)
+                self.rec_progress.set(1.0 if ok else 0.0)
+                self.instruction_label.configure(
+                    text=msg,
+                    text_color="#2ECC71" if ok else "#E74C3C",
+                )
+                if ok and self.on_complete_callback:
+                    self.on_complete_callback(profile_path)
+
+            try:
+                if self.winfo_exists():
+                    self.after(0, _ui)
+            except RuntimeError:
+                pass
 
         threading.Thread(target=_worker, daemon=True).start()

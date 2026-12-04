@@ -463,7 +463,7 @@
           "assignee": "rohitravi24",
           "branch": "issue-45-enrollment-take-reset-fix",
           "directory": "enrollment_app/enrollment_wizard.py",
-          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 15 (Runtime Bugfixes)\nDirectory: enrollment_app/enrollment_wizard.py, enrollment_app/test_enrollment_wizard.py\nBranch: issue-45-enrollment-take-reset-fix\n\nObjectives:\n1. Clear engine.takes and reset Take 1-3 badges to Pending when clicking Re-record All Takes after 3 takes are verified (preventing Record Take 4).\n2. Restore button labels cleanly when stream opening fails.\n\nAcceptance Criteria:\nRe-recording after 3 takes restarts cleanly at Take 1 without exceeding 3 takes.\n\nReference: ISSUES.md"
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 15 (Runtime Bugfixes)\nDirectory: enrollment_app/enrollment_wizard.py, enrollment_app/test_enrollment_wizard.py\nBranch: issue-45-enrollment-take-reset-fix\n\nObjectives:\n1. Clear engine.takes and reset Take 1-5 modulation badges to Pending when clicking Re-record All Takes after 5-6 takes are verified.\n2. Restore button labels cleanly when stream opening fails.\n\nAcceptance Criteria:\nRe-recording after 5-6 takes restarts cleanly at Take 1 without overflowing take indices.\n\nReference: ISSUES.md"
         },
         {
           "title": "Issue 46: Implement Live Repair & Settings Tab (Service Restart & Lock Screen Toggle)",
@@ -477,7 +477,7 @@
           "assignee": "rohitravi24",
           "branch": "issue-47-runtime-error-regression-qa",
           "directory": "enrollment_app/test_settings_view.py",
-          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 15 (Runtime Bugfixes)\nDirectory: enrollment_app/test_audio_device.py, enrollment_app/test_enrollment_wizard.py, enrollment_app/test_settings_view.py\nBranch: issue-47-runtime-error-regression-qa\n\nObjectives:\n1. Add unit tests covering WASAPI/MME device deduplication, native sample rate fallback, 3-take reset behavior, and SettingsRepairView action wiring.\n\nAcceptance Criteria:\nAll regression tests pass on Windows 11 with zero errors.\n\nReference: ISSUES.md"
+          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 15 (Runtime Bugfixes)\nDirectory: enrollment_app/test_audio_device.py, enrollment_app/test_enrollment_wizard.py, enrollment_app/test_settings_view.py\nBranch: issue-47-runtime-error-regression-qa\n\nObjectives:\n1. Add unit tests covering WASAPI/MME device deduplication, native sample rate fallback, 5-6 take reset behavior, and SettingsRepairView action wiring.\n\nAcceptance Criteria:\nAll regression tests pass on Windows 11 with zero errors.\n\nReference: ISSUES.md"
         }
       ],
       "published_urls": [

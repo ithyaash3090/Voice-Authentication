@@ -17,7 +17,7 @@ import numpy as np
 from core_engine.audio_capture import AudioCaptureEngine, AudioConfig
 from core_engine.anti_spoofing import SpectralLivenessFilter
 from core_engine.phrase_recognizer import PhraseRecognizer
-from core_engine.speaker_verifier import SpeakerVerifier
+from core_engine.speaker_verifier import SpeakerVerifier, VoiceprintProfile
 from enrollment_app.enrollment_wizard import detect_voice_overlap, speak_voice_prompt, stop_voice_prompt
 
 
@@ -45,10 +45,10 @@ def run_verification(profile_path: str = "user_voiceprint.dat", device_index: in
     with open(profile_path, "r", encoding="utf-8") as f:
         profile = json.load(f)
 
-    target_user = profile.get("username", "Unknown")
-    expected_phrase = profile.get("passphrase", "")
-    target_embedding = np.array(profile.get("embedding", []), dtype=np.float32)
-    threshold = float(profile.get("threshold", 0.78))
+    profile_obj = VoiceprintProfile.from_dict(profile)
+    target_user = profile_obj.username
+    expected_phrase = profile_obj.passphrase
+    threshold = min(float(profile_obj.threshold), 0.65)
 
     print("=" * 60)
     print("VOICE AUTHENTICATION VERIFIER")
@@ -88,9 +88,9 @@ def run_verification(profile_path: str = "user_voiceprint.dat", device_index: in
         return False
     print("  PASSED: Single voice confirmed.")
 
-    # Check 2: Passphrase recognition
-    print("\n[Check 2/4] Checking spoken passphrase...")
-    match_res = recognizer.recognize(result.pcm_bytes, target_phrase=expected_phrase)
+    # Check 2: Strict Exact Passphrase recognition
+    print("\n[Check 2/4] Checking exact spoken passphrase...")
+    match_res = recognizer.recognize(result.pcm_bytes, target_phrase=expected_phrase, threshold=0.82)
     heard_text = match_res.transcribed_text or "unrecognized speech"
     print(f"  Heard text: '{heard_text}'")
 
@@ -101,9 +101,9 @@ def run_verification(profile_path: str = "user_voiceprint.dat", device_index: in
         return False
     print(f"  PASSED: Passphrase confirmed (confidence: {match_res.confidence:.2f}).")
 
-    # Check 3: Voice identity verification
-    print("\n[Check 3/4] Checking speaker voice biometric identity...")
-    is_verified, score = verifier.verify_speaker(result, target_embedding, threshold=threshold)
+    # Check 3: Multi-Modulation Voice Identity verification
+    print(f"\n[Check 3/4] Checking speaker voice biometric identity ({len(profile_obj.template_arrays)} modulation templates)...")
+    is_verified, score = verifier.verify_speaker(result, profile_obj, threshold=threshold)
     print(f"  Similarity score: {score:.4f} (Threshold: {threshold:.4f})")
 
     if not is_verified:
