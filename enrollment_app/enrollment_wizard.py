@@ -385,6 +385,61 @@ class EnrollmentEngine:
 # In-App Voice Match Verification Helper (Issue 35)
 # ---------------------------------------------------------------------------
 
+def resample_to_16k(audio_float: np.ndarray, src_rate: float, target_rate: int = 16000) -> np.ndarray:
+    """Resample a 1D float32 audio buffer from src_rate to target_rate (16 kHz)."""
+    arr = np.asarray(audio_float, dtype=np.float32).flatten()
+    if len(arr) == 0 or not src_rate or int(round(src_rate)) == int(target_rate):
+        return arr
+    new_len = max(1, int(round(len(arr) * (float(target_rate) / float(src_rate)))))
+    x_old = np.linspace(0.0, 1.0, len(arr), endpoint=False)
+    x_new = np.linspace(0.0, 1.0, new_len, endpoint=False)
+    return np.interp(x_new, x_old, arr).astype(np.float32)
+
+
+def record_audio_resilient(
+    device_index: Optional[int],
+    duration_sec: float = 2.8,
+    target_rate: int = 16000,
+    on_chunk=None,
+    is_active=None,
+) -> np.ndarray:
+    """Record mono float32 audio, falling back to device native sample rate and resampling to 16 kHz."""
+    rates_to_try: List[int] = [int(target_rate)]
+    try:
+        dev_info = sd.query_devices(device_index) if device_index is not None else sd.query_devices(kind="input")
+        native_rate = int(round(float(dev_info.get("default_samplerate", target_rate))))
+        if native_rate > 0 and native_rate not in rates_to_try:
+            rates_to_try.append(native_rate)
+    except Exception:
+        pass
+
+    last_err = None
+    for sr in rates_to_try:
+        buf: List[np.ndarray] = []
+        total_frames = int(duration_sec * sr)
+
+        def _cb(indata, frames, time_info, status):
+            if is_active is None or is_active():
+                buf.append(indata.copy())
+                if on_chunk:
+                    rms = float(np.sqrt(np.mean(np.square(indata))))
+                    progress = min(1.0, (len(buf) * len(indata)) / max(1, total_frames))
+                    on_chunk(min(1.0, rms * 6.0), progress)
+
+        try:
+            with sd.InputStream(device=device_index, channels=1, samplerate=sr, dtype="float32", blocksize=1024, callback=_cb):
+                t0 = time.time()
+                while (is_active is None or is_active()) and (time.time() - t0) < duration_sec:
+                    time.sleep(0.04)
+            audio = np.concatenate(buf, axis=0).flatten() if buf else np.zeros(0, dtype=np.float32)
+            return resample_to_16k(audio, src_rate=sr, target_rate=target_rate)
+        except Exception as exc:
+            last_err = exc
+            continue
+
+    raise RuntimeError(str(last_err) if last_err else "Unable to open audio input stream.")
+
+
 def verify_live_audio_against_profile(
     audio_float: np.ndarray,
     profile_path: str = "user_voiceprint.dat",
@@ -464,6 +519,48 @@ def verify_live_audio_against_profile(
 # UI Wizard View: Embedded Fluent CustomTkinter Panel (Issues 05 & 35)
 # ---------------------------------------------------------------------------
 
+def resample_audio_to_16k(audio_float: np.ndarray, src_rate: int, target_rate: int = 16000) -> np.ndarray:
+    """Resample mono float32 audio cleanly to target_rate Hz when a mic opens at 44.1/48 kHz."""
+    arr = np.asarray(audio_float, dtype=np.float32).flatten()
+    if len(arr) == 0 or src_rate == target_rate or src_rate <= 0:
+        return arr
+    new_len = max(1, int(round(len(arr) * (float(target_rate) / float(src_rate)))))
+    x_old = np.linspace(0.0, 1.0, len(arr), endpoint=False)
+    x_new = np.linspace(0.0, 1.0, new_len, endpoint=False)
+    return np.interp(x_new, x_old, arr).astype(np.float32)
+
+
+def open_resilient_input_stream(
+    device_index: Optional[int],
+    target_rate: int = 16000,
+    blocksize: int = 1024,
+    callback=None,
+) -> Tuple[sd.InputStream, int]:
+    """Open an InputStream at 16 kHz, falling back to device default_samplerate on PortAudioError."""
+    try:
+        stream = sd.InputStream(
+            device=device_index,
+            channels=1,
+            samplerate=target_rate,
+            dtype="float32",
+            blocksize=blocksize,
+            callback=callback,
+        )
+        return stream, target_rate
+    except Exception:
+        dev_info = sd.query_devices(device_index) if device_index is not None else sd.query_devices(kind="input")
+        native_rate = int(round(float(dev_info.get("default_samplerate", 48000) or 48000)))
+        stream = sd.InputStream(
+            device=device_index,
+            channels=1,
+            samplerate=native_rate,
+            dtype="float32",
+            blocksize=max(blocksize, int(native_rate * 0.032)),
+            callback=callback,
+        )
+        return stream, native_rate
+
+
 class EnrollmentWizardView(ctk.CTkFrame):
     def __init__(
         self,
@@ -497,6 +594,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
         self.engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.65)
         self.is_recording = False
         self.audio_buffer = []
+        self._recorded_sample_rate = 16000
 
         # Initialize offline ASR phrase recognizer if model is present
         self.phrase_recognizer = None
@@ -513,19 +611,8 @@ class EnrollmentWizardView(ctk.CTkFrame):
         self.create_widgets()
 
     def _query_mics(self) -> Tuple[List[str], List[Optional[int]]]:
-        names: List[str] = []
-        indices: List[Optional[int]] = []
-        try:
-            devices = sd.query_devices()
-            default_in = sd.default.device[0] if isinstance(sd.default.device, (list, tuple)) else sd.default.device
-            for idx, dev in enumerate(devices):
-                if dev.get("max_input_channels", 0) > 0:
-                    tag = " (Default)" if idx == default_in else ""
-                    names.append(f"[{idx}] {dev['name']}{tag}")
-                    indices.append(idx)
-        except Exception:
-            pass
-        return names, indices
+        from enrollment_app.app import query_input_devices
+        return query_input_devices()
 
     def _on_mic_selected(self, choice: str):
         if choice in self.device_names:
@@ -754,36 +841,47 @@ class EnrollmentWizardView(ctk.CTkFrame):
 
         def record_thread():
             duration_sec = 2.8
-            sample_rate = 16000
-            total_frames = int(duration_sec * sample_rate)
+            target_rate = 16000
+            actual_rate_box = [target_rate]
 
             def audio_cb(indata, frames, time_info, status):
                 if self.is_recording:
                     self.audio_buffer.append(indata.copy())
                     rms = float(np.sqrt(np.mean(np.square(indata))))
                     level = min(1.0, rms * 6.0)
-                    progress = min(1.0, len(self.audio_buffer) * len(indata) / total_frames)
-                    self.after(0, self.level_bar.set, level)
-                    self.after(0, self.rec_progress.set, progress)
+                    total_frames = int(duration_sec * actual_rate_box[0])
+                    progress = min(1.0, len(self.audio_buffer) * len(indata) / max(1, total_frames))
+                    try:
+                        self.after(0, self.level_bar.set, level)
+                        self.after(0, self.rec_progress.set, progress)
+                    except RuntimeError:
+                        pass
 
             try:
-                stream = sd.InputStream(
-                    device=self.device_index,
-                    channels=1,
-                    samplerate=sample_rate,
+                stream, actual_rate = open_resilient_input_stream(
+                    self.device_index,
+                    target_rate=target_rate,
                     blocksize=1024,
                     callback=audio_cb,
                 )
+                actual_rate_box[0] = actual_rate
+                self._recorded_sample_rate = actual_rate
                 with stream:
                     time.sleep(duration_sec)
             except Exception as e:
-                self.after(
-                    0,
-                    self.instruction_label.configure,
-                    {"text": f"Microphone error: {str(e)}", "text_color": "firebrick"},
-                )
+                try:
+                    self.after(
+                        0,
+                        self.instruction_label.configure,
+                        {"text": f"Microphone error: {str(e)}", "text_color": "firebrick"},
+                    )
+                except RuntimeError:
+                    pass
 
-            self.after(0, self.finish_take_recording)
+            try:
+                self.after(0, self.finish_take_recording)
+            except RuntimeError:
+                pass
 
         threading.Thread(target=record_thread, daemon=True).start()
 
@@ -803,6 +901,8 @@ class EnrollmentWizardView(ctk.CTkFrame):
             return
 
         audio_data = np.concatenate(self.audio_buffer, axis=0).flatten()
+        if self._recorded_sample_rate != 16000:
+            audio_data = resample_audio_to_16k(audio_data, self._recorded_sample_rate, 16000)
 
         # Check for sufficient volume
         if np.max(np.abs(audio_data)) < 0.025:
@@ -984,22 +1084,35 @@ class EnrollmentWizardView(ctk.CTkFrame):
 
         def _worker():
             sr = 16000
-            total_frames = int(2.8 * sr)
+            actual_rate_box = [sr]
 
             def _cb(indata, frames, time_info, status):
                 if self.is_recording:
                     buf.append(indata.copy())
                     rms = float(np.sqrt(np.mean(np.square(indata))))
-                    self.after(0, self.level_bar.set, min(1.0, rms * 6.0))
-                    self.after(0, self.rec_progress.set, min(1.0, len(buf) * len(indata) / total_frames))
+                    total_frames = int(2.8 * actual_rate_box[0])
+                    try:
+                        self.after(0, self.level_bar.set, min(1.0, rms * 6.0))
+                        self.after(0, self.rec_progress.set, min(1.0, len(buf) * len(indata) / max(1, total_frames)))
+                    except RuntimeError:
+                        pass
 
             try:
-                with sd.InputStream(device=self.device_index, samplerate=sr, channels=1, dtype="float32", callback=_cb):
+                stream, actual_sr = open_resilient_input_stream(
+                    self.device_index,
+                    target_rate=sr,
+                    blocksize=1024,
+                    callback=_cb,
+                )
+                actual_rate_box[0] = actual_sr
+                with stream:
                     t0 = time.time()
                     while self.is_recording and (time.time() - t0) < 2.8:
                         time.sleep(0.05)
                 self.is_recording = False
                 audio_float = np.concatenate(buf, axis=0).flatten() if buf else np.zeros(0, dtype=np.float32)
+                if actual_sr != 16000 and len(audio_float) > 0:
+                    audio_float = resample_audio_to_16k(audio_float, actual_sr, 16000)
                 result = verify_live_audio_against_profile(
                     audio_float,
                     profile_path=os.path.join(BASE_DIR, "user_voiceprint.dat"),
