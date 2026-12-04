@@ -17,7 +17,7 @@ import logging
 import os
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 # Ensure project root is in sys.path for direct script execution
@@ -44,11 +44,12 @@ logger = logging.getLogger("SpeakerVerifier")
 
 @dataclass
 class VoiceprintProfile:
-    """Represents an enrolled user's biometric voiceprint."""
+    """Represents an enrolled user's biometric voiceprint with multi-modulation templates."""
     username: str
     passphrase: str
-    embedding: list[float]  # 192-dimensional normalized embedding
+    embedding: list[float]  # 192-dimensional normalized centroid embedding
     threshold: float = 0.75
+    embeddings: list[list[float]] = field(default_factory=list)  # Multi-modulation take templates
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -70,6 +71,7 @@ class VoiceprintProfile:
             passphrase=data.get("passphrase", ""),
             embedding=list(data.get("embedding", [])),
             threshold=float(data.get("threshold", 0.75)),
+            embeddings=[list(vec) for vec in data.get("embeddings", []) if vec],
         )
 
     @classmethod
@@ -84,6 +86,17 @@ class VoiceprintProfile:
     @property
     def embedding_array(self) -> np.ndarray:
         return np.array(self.embedding, dtype=np.float32)
+
+    @property
+    def template_arrays(self) -> list[np.ndarray]:
+        """Return centroid plus all enrolled modulation template vectors."""
+        templates: list[np.ndarray] = []
+        if len(self.embedding) > 0:
+            templates.append(np.array(self.embedding, dtype=np.float32))
+        for vec in self.embeddings:
+            if len(vec) == len(self.embedding) or (not templates and len(vec) > 0):
+                templates.append(np.array(vec, dtype=np.float32))
+        return templates
 
 
 class SpeakerVerifier:
@@ -228,25 +241,16 @@ class SpeakerVerifier:
     def verify_speaker(
         self,
         audio: np.ndarray | bytes | AudioResult,
-        reference: VoiceprintProfile | np.ndarray | list[float],
+        reference: VoiceprintProfile | np.ndarray | list[float] | list[np.ndarray],
         threshold: float | None = None,
     ) -> tuple[bool, float]:
         """
-        Verify whether spoken audio matches reference voiceprint.
+        Verify whether spoken audio matches reference voiceprint (centroid or multi-modulation gallery).
 
         Returns:
             (is_match: bool, similarity_score: float)
         """
         target_threshold = threshold if threshold is not None else self.threshold
-
-        if isinstance(reference, VoiceprintProfile):
-            ref_emb = reference.embedding_array
-            if threshold is None:
-                target_threshold = reference.threshold
-        elif isinstance(reference, list):
-            ref_emb = np.array(reference, dtype=np.float32)
-        else:
-            ref_emb = reference
 
         # Accept either raw audio or pre-extracted 192-dim embedding
         if isinstance(audio, np.ndarray) and audio.ndim == 1 and len(audio) == self.EMBEDDING_DIM:
@@ -254,7 +258,22 @@ class SpeakerVerifier:
         else:
             live_emb = self.extract_embedding(audio)
 
-        score = self.compute_similarity(live_emb, ref_emb)
+        ref_templates: list[np.ndarray] = []
+        if isinstance(reference, VoiceprintProfile):
+            ref_templates = reference.template_arrays
+            if threshold is None:
+                target_threshold = reference.threshold
+        elif isinstance(reference, list) and reference and isinstance(reference[0], (np.ndarray, list)):
+            ref_templates = [np.array(item, dtype=np.float32) for item in reference]
+        elif isinstance(reference, list):
+            ref_templates = [np.array(reference, dtype=np.float32)]
+        else:
+            ref_templates = [reference]
+
+        if not ref_templates:
+            return False, 0.0
+
+        score = max(self.compute_similarity(live_emb, tpl) for tpl in ref_templates)
         is_match = score >= target_threshold
 
         return is_match, score

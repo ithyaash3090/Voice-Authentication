@@ -18,7 +18,7 @@ if BASE_DIR not in sys.path:
 from core_engine.anti_spoofing import SpectralLivenessFilter
 from core_engine.audio_capture import AudioCaptureEngine, AudioConfig
 from core_engine.phrase_recognizer import PhraseRecognizer
-from core_engine.speaker_verifier import SpeakerVerifier
+from core_engine.speaker_verifier import SpeakerVerifier, VoiceprintProfile
 from enrollment_app.enrollment_wizard import detect_voice_overlap
 
 
@@ -40,11 +40,12 @@ class HeadlessAuthWorker:
         self.username = ""
         self.passphrase = ""
         self.target_embedding = None
+        self.target_profile = None
         self.threshold = 0.78
 
         self.capture_engine = AudioCaptureEngine(AudioConfig(sample_rate=16000))
-        # Balanced phrase threshold for spoken lock-screen cadence tolerance
-        self.recognizer = PhraseRecognizer(min_confidence=0.70)
+        # Strict exact-phrase check combined with modulation-tolerant multi-template speaker verification
+        self.recognizer = PhraseRecognizer(min_confidence=0.82)
         self.verifier = SpeakerVerifier()
         self.liveness_filter = SpectralLivenessFilter(sample_rate=16000)
 
@@ -52,15 +53,16 @@ class HeadlessAuthWorker:
         if not os.path.exists(self.profile_path):
             return False
         mtime = os.path.getmtime(self.profile_path)
-        if self.profile_mtime != mtime or self.target_embedding is None:
+        if self.profile_mtime != mtime or self.target_profile is None:
             with open(self.profile_path, "r", encoding="utf-8") as f:
                 profile = json.load(f)
-            self.username = str(profile.get("username", "")).strip()
-            self.passphrase = str(profile.get("passphrase", "")).strip()
-            self.target_embedding = np.array(profile.get("embedding", []), dtype=np.float32)
-            self.threshold = float(profile.get("threshold", 0.78))
+            self.target_profile = VoiceprintProfile.from_dict(profile)
+            self.username = self.target_profile.username.strip()
+            self.passphrase = self.target_profile.passphrase.strip()
+            self.target_embedding = self.target_profile.embedding_array
+            self.threshold = float(self.target_profile.threshold)
             self.profile_mtime = mtime
-        return bool(self.username and self.passphrase and self.target_embedding is not None and self.target_embedding.size > 0)
+        return bool(self.username and self.passphrase and self.target_profile is not None and len(self.target_profile.template_arrays) > 0)
 
     def verify_wav(self, wav_path: str) -> str:
         try:
@@ -90,18 +92,18 @@ class HeadlessAuthWorker:
                 _log_diag(f"REJECT: MULTI_VOICE (score={ov_score:.3f})")
                 return "FAIL:MULTI_VOICE"
 
-            # 2. Offline Vosk passphrase match (with natural pronunciation tolerance)
-            match_res = self.recognizer.recognize(result.pcm_bytes, target_phrase=self.passphrase, threshold=0.70)
+            # 2. Strict Offline Vosk exact-passphrase match
+            match_res = self.recognizer.recognize(result.pcm_bytes, target_phrase=self.passphrase, threshold=0.82)
             if not match_res.matched:
                 _log_diag(
                     f"REJECT: PHRASE_MISMATCH (heard='{match_res.transcribed_text}', expected='{self.passphrase}', conf={match_res.confidence:.3f})"
                 )
                 return "FAIL:PHRASE_MISMATCH"
 
-            # 3. ECAPA-TDNN speaker embedding verification (modulation-tolerant ceiling at 0.65)
+            # 3. ECAPA-TDNN multi-template speaker verification (matches any enrolled modulation of owner)
             effective_threshold = min(self.threshold, 0.65)
             is_verified, sim_score = self.verifier.verify_speaker(
-                result, self.target_embedding, threshold=effective_threshold
+                result, self.target_profile, threshold=effective_threshold
             )
             if not is_verified:
                 _log_diag(

@@ -176,6 +176,36 @@ class TestEnrollmentWizard(unittest.TestCase):
             self.assertTrue(res["ok"], res)
             self.assertEqual(res["reason"], "MATCHED")
 
+    def test_5_take_modulation_gallery_export_and_append(self):
+        """Verify default 5-take multi-modulation export and 6th+ sample append."""
+        from core_engine.speaker_verifier import SpeakerVerifier, VoiceprintProfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = os.path.join(tmp, "user_voiceprint.dat")
+            engine = EnrollmentEngine()
+            self.assertEqual(engine.target_takes, 5)
+            for idx in range(5):
+                sig = self.synthetic_phrase_a if idx % 2 == 0 else self.synthetic_phrase_b
+                engine.add_take(sig, sample_rate=16000)
+
+            exported = engine.export_voiceprint(
+                username="owner",
+                passphrase="hello welcome back",
+                output_path=out_path,
+                threshold=0.70,
+            )
+            self.assertEqual(exported["takes_count"], 5)
+            self.assertEqual(len(exported["embeddings"]), 5)
+
+            updated = EnrollmentEngine.append_modulation_take(out_path, self.synthetic_phrase_b, sample_rate=16000)
+            self.assertEqual(updated["takes_count"], 6)
+            self.assertEqual(len(updated["embeddings"]), 6)
+
+            loaded = VoiceprintProfile.load(out_path)
+            self.assertEqual(len(loaded.template_arrays), 7)  # 1 centroid + 6 modulation takes
+            ok, sim = SpeakerVerifier().verify_speaker(self.synthetic_phrase_b, loaded, threshold=0.65)
+            self.assertTrue(ok, f"Expected multi-template match >= 0.65, got {sim}")
+
 
 if __name__ == "__main__":
     unittest.main()
