@@ -246,6 +246,34 @@ class SpeakerVerifier:
         # Clamp within [-1.0, 1.0] to guard against floating-point epsilon
         return max(-1.0, min(1.0, similarity))
 
+    def score_templates(
+        self,
+        live_emb: np.ndarray,
+        ref_templates: list[np.ndarray],
+        top_k: int = 2,
+    ) -> float:
+        """
+        Score a live embedding against a multi-modulation template gallery using
+        top-k cosine similarity and centroid blending to resist impostor spikes.
+        """
+        if not ref_templates:
+            return 0.0
+        sims = sorted(
+            (self.compute_similarity(live_emb, tpl) for tpl in ref_templates),
+            reverse=True,
+        )
+        if len(sims) == 1:
+            return sims[0]
+
+        k = max(1, min(top_k, len(sims)))
+        max_sim = sims[0]
+        top_k_mean = float(np.mean(sims[:k]))
+        centroid = self.average_embeddings([np.asarray(t, dtype=np.float32) for t in ref_templates])
+        centroid_sim = self.compute_similarity(live_emb, centroid)
+
+        blended = 0.55 * max_sim + 0.30 * top_k_mean + 0.15 * centroid_sim
+        return max(-1.0, min(1.0, float(blended)))
+
     def verify_speaker(
         self,
         audio: np.ndarray | bytes | AudioResult,
@@ -281,7 +309,7 @@ class SpeakerVerifier:
         if not ref_templates:
             return False, 0.0
 
-        score = max(self.compute_similarity(live_emb, tpl) for tpl in ref_templates)
+        score = self.score_templates(live_emb, ref_templates, top_k=2)
         is_match = score >= target_threshold
 
         return is_match, score
