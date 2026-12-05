@@ -89,7 +89,23 @@ class SettingsRepairView(ctk.CTkFrame):
             font=font(12, "bold"),
             text_color=PALETTE["success"] if is_admin() else PALETTE["warning"],
             anchor="w",
-        ).pack(fill="x", padx=20, pady=(14, 12))
+        ).pack(fill="x", padx=20, pady=(14, 6))
+
+        from enrollment_app.mic_config import load_mic_profile
+        saved_mic = load_mic_profile()
+        mic_text = (
+            f"Saved Microphone: {saved_mic.device_label}"
+            if saved_mic and saved_mic.device_label
+            else "Saved Microphone: System default (verify in Enroll Voice tab)"
+        )
+        self.mic_banner_label = ctk.CTkLabel(
+            controls_card,
+            text=mic_text,
+            font=font(12),
+            text_color=PALETTE["text_secondary"],
+            anchor="w",
+        )
+        self.mic_banner_label.pack(fill="x", padx=20, pady=(0, 12))
 
         btn_row = ctk.CTkFrame(controls_card, fg_color="transparent")
         btn_row.pack(fill="x", padx=20, pady=(0, 16))
