@@ -42,6 +42,31 @@ class TestAudioDeviceSelector(unittest.TestCase):
         self.assertGreater(level_speech, 0.1)
         self.assertLessEqual(level_speech, 1.0)
 
+    def test_list_all_input_devices_exposes_all_host_apis_sorted(self):
+        """Issue 49: Ensure all input mics appear with Host API tags, WASAPI/MME sorted first."""
+        from enrollment_app.app import list_all_input_devices
+
+        fake_apis = [
+            {"name": "MME"},
+            {"name": "Windows DirectSound"},
+            {"name": "Windows WASAPI"},
+            {"name": "Windows WDM-KS"},
+        ]
+        fake_devs = [
+            {"name": "Speaker Out", "max_input_channels": 0, "hostapi": 2, "default_samplerate": 48000},
+            {"name": "Mic DirectSound", "max_input_channels": 2, "hostapi": 1, "default_samplerate": 44100},
+            {"name": "Mic WDM", "max_input_channels": 2, "hostapi": 3, "default_samplerate": 48000},
+            {"name": "Mic MME", "max_input_channels": 2, "hostapi": 0, "default_samplerate": 44100},
+            {"name": "Mic WASAPI", "max_input_channels": 2, "hostapi": 2, "default_samplerate": 48000},
+        ]
+        labels, indices = list_all_input_devices(fake_devs, hostapis=fake_apis, default_idx=3)
+        self.assertEqual(indices, [4, 3, 1, 2])
+        self.assertIn("WASAPI", labels[0])
+        self.assertIn("48kHz", labels[0])
+        self.assertIn("[Default]", labels[1])
+        self.assertIn("DirectSound", labels[2])
+        self.assertIn("WDM-KS", labels[3])
+
 
 if __name__ == "__main__":
     unittest.main()
