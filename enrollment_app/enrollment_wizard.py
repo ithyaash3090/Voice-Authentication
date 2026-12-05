@@ -690,6 +690,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             self.device_index = self.device_indices[0]
 
         self.selected_threshold = 0.70
+        self.mic_tested = False
         self.engine = EnrollmentEngine(target_takes=5, consistency_threshold=0.55)
         self.is_recording = False
         self.audio_buffer = []
@@ -717,6 +718,14 @@ class EnrollmentWizardView(ctk.CTkFrame):
         if choice in self.device_names:
             idx = self.device_names.index(choice)
             self.device_index = self.device_indices[idx]
+            self.mic_tested = False
+            if hasattr(self, "record_button"):
+                self.record_button.configure(state="disabled")
+            if hasattr(self, "instruction_label"):
+                self.instruction_label.configure(
+                    text="Microphone changed. Click 'Test Mic (2s)' and speak to verify audio input first.",
+                    text_color="#F39C12",
+                )
             if self.on_device_changed:
                 self.on_device_changed(self.device_index)
 
@@ -725,6 +734,9 @@ class EnrollmentWizardView(ctk.CTkFrame):
         values = self.device_names if self.device_names else ["No Microphones Found"]
         self.mic_dropdown.configure(values=values)
         self.mic_dropdown.set(values[0])
+        self.mic_tested = False
+        if hasattr(self, "record_button"):
+            self.record_button.configure(state="disabled")
         if self.device_indices:
             self.device_index = self.device_indices[0]
             if self.on_device_changed:
@@ -780,14 +792,24 @@ class EnrollmentWizardView(ctk.CTkFrame):
         else:
             self.mic_dropdown.set(mic_values[0])
 
+        self.test_mic_button = ctk.CTkButton(
+            mic_row,
+            text="Test Mic (2s)",
+            width=104,
+            fg_color="#0078D4",
+            hover_color="#1886DC",
+            command=self.run_pre_enrollment_mic_test,
+        )
+        self.test_mic_button.pack(side="left", padx=(0, 8))
+
         ctk.CTkButton(
             mic_row,
             text="Refresh",
-            width=76,
+            width=72,
             fg_color="#262B35",
             hover_color="#2F3542",
             command=self._refresh_mics,
-        ).pack(side="left", padx=(0, 10))
+        ).pack(side="left", padx=(0, 8))
 
         self.profile_dropdown = ctk.CTkOptionMenu(
             mic_row,
@@ -850,7 +872,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
 
         self.instruction_label = ctk.CTkLabel(
             self.status_box,
-            text="Click 'Record Take 1' and speak your passphrase in a quiet room.",
+            text="Step 1: Click 'Test Mic (2s)' and say anything to verify microphone signal before enrolling.",
             font=ctk.CTkFont(family="Segoe UI", size=13),
             wraplength=540,
             justify="center",
@@ -883,6 +905,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             self.btn_row,
             text="Record Take 1",
             command=self.toggle_recording,
+            state="disabled",
             height=40,
             fg_color="#0078D4",
             hover_color="#1886DC",
@@ -923,6 +946,54 @@ class EnrollmentWizardView(ctk.CTkFrame):
             font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
         )
         self.add_sample_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
+
+    def run_pre_enrollment_mic_test(self):
+        """Run mandatory 2s live microphone test & VU gate before enabling enrollment takes."""
+        if self.is_recording:
+            return
+        self.is_recording = True
+        self.test_mic_button.configure(state="disabled", text="Testing...")
+        self.record_button.configure(state="disabled")
+        self.instruction_label.configure(
+            text="Testing microphone... Speak normally for 2 seconds.",
+            text_color="#4CC2FF",
+        )
+        self.level_bar.set(0.0)
+        self.rec_progress.set(0.0)
+
+        def _on_level(lvl: float, prog: float):
+            try:
+                if self.winfo_exists():
+                    self.after(0, self.level_bar.set, lvl)
+                    self.after(0, self.rec_progress.set, prog)
+            except RuntimeError:
+                pass
+
+        def _worker():
+            from enrollment_app.mic_tester import run_live_mic_test
+            res = run_live_mic_test(self.device_index, duration_sec=2.0, on_level=_on_level)
+
+            def _ui():
+                self.is_recording = False
+                self.test_mic_button.configure(state="normal", text="Test Mic (2s)")
+                self.level_bar.set(0.0)
+                self.rec_progress.set(1.0 if res.ok else 0.0)
+                if res.ok:
+                    self.mic_tested = True
+                    self.record_button.configure(state="normal")
+                    self.instruction_label.configure(text=res.message, text_color="#2ECC71")
+                else:
+                    self.mic_tested = False
+                    self.record_button.configure(state="disabled")
+                    self.instruction_label.configure(text=res.message, text_color="#E74C3C")
+
+            try:
+                if self.winfo_exists():
+                    self.after(0, _ui)
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def toggle_recording(self):
         """Start or stop recording the current take."""
