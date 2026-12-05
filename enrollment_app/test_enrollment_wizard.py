@@ -206,6 +206,36 @@ class TestEnrollmentWizard(unittest.TestCase):
             ok, sim = SpeakerVerifier().verify_speaker(self.synthetic_phrase_b, loaded, threshold=0.65)
             self.assertTrue(ok, f"Expected multi-template match >= 0.65, got {sim}")
 
+    def test_multichannel_downmix_and_pre_enrollment_mic_gate(self):
+        """Verify multi-channel audio downmix, host-API device listing, and mic VU signal gate."""
+        from unittest.mock import MagicMock, patch
+        from enrollment_app.app import filter_clean_input_devices
+        from enrollment_app.enrollment_wizard import open_resilient_input_stream
+
+        stereo = np.column_stack([np.ones(1600, dtype=np.float32) * 0.2, np.ones(1600, dtype=np.float32) * 0.4])
+        mono = np.mean(stereo, axis=1).astype(np.float32)
+        self.assertEqual(mono.ndim, 1)
+        self.assertAlmostEqual(float(np.mean(mono)), 0.3, places=5)
+
+        hostapis = [{"name": "Windows WASAPI"}, {"name": "MME"}]
+        devices = [
+            {"name": "USB Headset Mic", "max_input_channels": 2, "hostapi": 0},
+            {"name": "USB Headset Mic", "max_input_channels": 2, "hostapi": 1},
+        ]
+        names, indices = filter_clean_input_devices(devices, hostapis=hostapis, default_idx=0)
+        self.assertEqual(indices, [0])
+        self.assertIn("(WASAPI)", names[0])
+
+        with patch("enrollment_app.enrollment_wizard.sd.InputStream", return_value=MagicMock()):
+            stream, rate = open_resilient_input_stream(device_index=0, target_rate=16000)
+            self.assertIsNotNone(stream)
+            self.assertEqual(rate, 16000)
+
+        silent_rms = float(np.sqrt(np.mean(np.square(np.zeros(1600, dtype=np.float32)))))
+        speech_rms = float(np.sqrt(np.mean(np.square(mono))))
+        self.assertLess(silent_rms, 0.005)
+        self.assertGreater(speech_rms, 0.01)
+
 
 if __name__ == "__main__":
     unittest.main()

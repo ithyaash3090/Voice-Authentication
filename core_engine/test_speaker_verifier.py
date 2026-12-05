@@ -170,6 +170,38 @@ class TestSpeakerVerifier(unittest.TestCase):
         self.assertTrue(is_match_emb)
         self.assertAlmostEqual(score_emb, 1.0, places=4)
 
+    def test_cross_modulation_owner_gallery_acceptance_and_impostor_rejection(self):
+        """Verify multi-modulation owner gallery accepts owner variations and rejects impostors."""
+        owner_base = generate_synthetic_voice_sample(pitch_f0=132.0, duration=1.5)
+        owner_soft = owner_base * 0.45
+        owner_mod = generate_synthetic_voice_sample(pitch_f0=134.0, duration=1.5)
+        impostor = generate_synthetic_voice_sample(pitch_f0=265.0, duration=1.5)
+
+        templates = [
+            self.verifier.extract_embedding(owner_base).tolist(),
+            self.verifier.extract_embedding(owner_soft).tolist(),
+            self.verifier.extract_embedding(owner_mod).tolist(),
+        ]
+        profile = VoiceprintProfile(
+            username="owner",
+            passphrase="hello its rohit",
+            embedding=templates[0],
+            embeddings=templates,
+            threshold=0.65,
+        )
+        ok_owner, sim_owner = self.verifier.verify_speaker(owner_mod, profile, threshold=0.65)
+        ok_imp, sim_imp = self.verifier.verify_speaker(impostor, profile, threshold=0.65)
+        self.assertTrue(ok_owner, f"Expected owner modulation match, got {sim_owner}")
+        self.assertFalse(ok_imp, f"Expected impostor rejection, got {sim_imp}")
+
+    def test_strict_phrase_rejection(self):
+        """Verify altered passphrases fail >= 0.82 exact-phrase gate."""
+        from core_engine.phrase_recognizer import PhraseRecognizer
+
+        pr = object.__new__(PhraseRecognizer)
+        self.assertEqual(pr.compute_similarity("hello its rohit", "hello its rohit"), 1.0)
+        self.assertLess(pr.compute_similarity("good morning windows", "hello its rohit"), 0.82)
+
 
 if __name__ == "__main__":
     unittest.main()
