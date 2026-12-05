@@ -2,20 +2,15 @@
 
 All notable changes to the **Windows 11 Offline Voice Authentication System** are documented in this file.
 
-## [Unreleased] - v3.0 Release Preparation Checklist
+## [Unreleased]
 
-> Note: Prepared on `main` ahead of `@rohitravi24`'s remaining Lock Screen & QA issues (`#134`–`#137`). Release tag/publish stays paused until approved.
+## [v3.0.0] - 2026-12-05
 
 ### Added
 - **Multi-Modulation 5–6 Take Enrollment & Scoring** (`enrollment_app/enrollment_wizard.py`, `core_engine/speaker_verifier.py`): Guided 5-take modulation workflow (`Normal Voice`, `Soft / Morning`, `Firm / Clear`, `Fast Cadence`, `Varied Pitch`) + `Add Sample (+1)` for 6th+ variations, owner-only `>= 0.52` cross-modulation gate, top-k/centroid multi-template scoring, strict `>= 0.82` exact passphrase gate, and live `user_voiceprint.dat` hot-reload in `scripts/service_auth_worker.py`.
 - **All-Device Mic Enumeration, Pre-Test & Auto-Detection** (`enrollment_app/app.py`, `enrollment_app/mic_tester.py`, `enrollment_app/mic_config.py`): Lists all `WASAPI`, `MME`, `DirectSound`, and `WDM-KS` input microphones, adds mandatory 2s `Test Mic (2s)` VU verification, adds multi-channel downmix and native sample-rate + MME fallback audio capture, persists the tested microphone across app tabs, and adds one-click `Auto-Detect Mic`.
-- **In-App Controls & Windows Desktop Installer** (`enrollment_app/settings_view.py`, `scripts/build_desktop_exe.py`, `installer/VoiceAuth.iss`, `.github/workflows/release.yml`): Added live `Repair & Settings` service restart, lock screen toggle, diagnostics, and clean uninstall controls alongside `VoiceAuth.exe` & `VoiceAuth-Setup.exe` packaging.
-- **Refurbished Product Website & Customer Guide** (`docs/index.html`, `docs/styles.css`, `docs/app.js`, `docs/guide.html`): Native Windows dark software layout, direct `.exe` / `.zip` binary downloads with zero repo redirects, and plain-English Getting Started + Microphone & Lock Screen troubleshooting FAQ.
-
-### Release Checklist (Before Tagging Next Version)
-- [x] Website refurbish, direct download flow, customer guide & docs sync (`#131`, `#132`, `#133`, `#138`)
-- [x] Lock Screen audio sync, telemetry harness, strict Vosk grammar mode & E2E QA (`#134`, `#135`, `#136`, `#137`)
-- [ ] Run final pre-tag release check and publish `v3.0.0` when approved
+- **Single-File Windows 11 Installer & In-App Controls** (`installer/VoiceAuthSetup.cs`, `scripts/build_release_bundle.py`, `enrollment_app/settings_view.py`, `.github/workflows/release.yml`): Added live `Repair & Settings` controls alongside standalone `VoiceAuth-Setup.exe` and clean 2-file `VoiceAuth-Win11-Setup.zip` (`VoiceAuth-Setup.exe` + `README.md`).
+- **Refurbished Product Website, Guide & Lock Screen Telemetry** (`docs/index.html`, `docs/styles.css`, `docs/app.js`, `docs/guide.html`, `service/AudioSessionCapture.cs`, `core_engine/phrase_recognizer.py`, `scripts/lockscreen_diagnostics.py`, `scripts/verify_release_deployment.py`): Native Windows dark software layout, direct `.exe`/`.zip` downloads, plain-English customer guide, Session 0 WASAPI mic sync, strict Vosk grammar mode, and latency benchmark harness.
 
 ## [v2.0.1] - 2026-12-02
 
