@@ -391,30 +391,12 @@ class EnrollmentEngine:
         logger.info(f"Successfully exported voiceprint for user '{username}' to {output_path}")
         return data
 
-    def check_owner_match(
-        self,
-        candidate_emb: np.ndarray,
-        min_similarity: float = 0.52,
-    ) -> Tuple[bool, float]:
-        """Verify candidate take matches the enrolled owner (>= 0.52 across modulations)."""
-        if not self.takes:
-            return True, 1.0
-        prior_embeddings = np.stack([t.embedding for t in self.takes], axis=0)
-        reference_emb = np.mean(prior_embeddings, axis=0)
-        reference_emb = reference_emb / (np.linalg.norm(reference_emb) + 1e-9)
-        cross_sim = max(
-            cosine_similarity(reference_emb, candidate_emb),
-            max(cosine_similarity(t.embedding, candidate_emb) for t in self.takes),
-        )
-        return cross_sim >= min_similarity, float(cross_sim)
-
     @staticmethod
     def append_modulation_take(
         profile_path: str,
         audio: np.ndarray,
         sample_rate: int = 16000,
         max_templates: int = 8,
-        min_owner_similarity: float = 0.52,
     ) -> dict:
         """Append an additional modulation embedding to an existing voiceprint file."""
         if not os.path.exists(profile_path):
@@ -427,19 +409,6 @@ class EnrollmentEngine:
         gallery = [list(v) for v in data.get("embeddings", []) if len(v) == len(new_emb)]
         if not gallery and len(data.get("embedding", [])) == len(new_emb):
             gallery.append(list(data["embedding"]))
-
-        if gallery and min_owner_similarity > 0.0:
-            tpl_arrays = [np.array(v, dtype=np.float32) for v in gallery]
-            centroid = np.mean(np.stack(tpl_arrays, axis=0), axis=0)
-            centroid = centroid / (np.linalg.norm(centroid) + 1e-9)
-            owner_sim = max(
-                cosine_similarity(centroid, new_emb),
-                max(cosine_similarity(t, new_emb) for t in tpl_arrays),
-            )
-            if owner_sim < min_owner_similarity:
-                raise ValueError(
-                    f"Speaker mismatch detected (Similarity: {owner_sim:.2f} < {min_owner_similarity:.2f})."
-                )
 
         gallery.append([round(float(x), 6) for x in new_emb])
         if len(gallery) > max_templates:
@@ -796,12 +765,12 @@ class EnrollmentWizardView(ctk.CTkFrame):
         )
         self.title_label.pack(fill="x", pady=(0, 8))
 
-        # Microphone & Sensitivity Selector Card
+        # Microphone & Sensitivity Selector Card (two rows so no control clips at narrow widths)
         device_card = ctk.CTkFrame(self, fg_color="#20242C", corner_radius=10, border_width=1, border_color="#2F3542")
         device_card.pack(pady=(0, 10), fill="x")
 
         mic_row = ctk.CTkFrame(device_card, fg_color="transparent")
-        mic_row.pack(fill="x", padx=16, pady=10)
+        mic_row.pack(fill="x", padx=16, pady=(10, 6))
 
         ctk.CTkLabel(
             mic_row,
@@ -814,7 +783,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
         self.mic_dropdown = ctk.CTkOptionMenu(
             mic_row,
             values=mic_values,
-            width=300,
+            width=260,
             command=self._on_mic_selected,
         )
         self.mic_dropdown.pack(side="left", fill="x", expand=True, padx=(0, 8))
@@ -823,43 +792,46 @@ class EnrollmentWizardView(ctk.CTkFrame):
         else:
             self.mic_dropdown.set(mic_values[0])
 
-        self.test_mic_button = ctk.CTkButton(
+        self.profile_dropdown = ctk.CTkOptionMenu(
             mic_row,
+            values=["Relaxed (0.65)", "Balanced (0.70)", "Strict (0.78)"],
+            width=140,
+            command=self._on_profile_selected,
+        )
+        self.profile_dropdown.set("Balanced (0.70)")
+        self.profile_dropdown.pack(side="right")
+
+        mic_action_row = ctk.CTkFrame(device_card, fg_color="transparent")
+        mic_action_row.pack(fill="x", padx=16, pady=(0, 10))
+
+        self.test_mic_button = ctk.CTkButton(
+            mic_action_row,
             text="Test Mic (2s)",
-            width=104,
+            width=120,
             fg_color="#0078D4",
             hover_color="#1886DC",
             command=self.run_pre_enrollment_mic_test,
         )
         self.test_mic_button.pack(side="left", padx=(0, 8))
 
-        ctk.CTkButton(
-            mic_row,
-            text="Refresh",
-            width=72,
-            fg_color="#262B35",
-            hover_color="#2F3542",
-            command=self._refresh_mics,
-        ).pack(side="left", padx=(0, 6))
-
         self.auto_mic_btn = ctk.CTkButton(
-            mic_row,
+            mic_action_row,
             text="Auto-Detect Mic",
-            width=116,
+            width=130,
             fg_color="#262B35",
             hover_color="#2F3542",
             command=self.run_auto_detect_mic,
         )
         self.auto_mic_btn.pack(side="left", padx=(0, 8))
 
-        self.profile_dropdown = ctk.CTkOptionMenu(
-            mic_row,
-            values=["Relaxed (0.65)", "Balanced (0.70)", "Strict (0.78)"],
-            width=145,
-            command=self._on_profile_selected,
-        )
-        self.profile_dropdown.set("Balanced (0.70)")
-        self.profile_dropdown.pack(side="right")
+        ctk.CTkButton(
+            mic_action_row,
+            text="Refresh",
+            width=84,
+            fg_color="#262B35",
+            hover_color="#2F3542",
+            command=self._refresh_mics,
+        ).pack(side="left")
 
         self.passphrase_banner = ctk.CTkFrame(self, fg_color="#20242C", corner_radius=10, border_width=1, border_color="#2F3542")
         self.passphrase_banner.pack(pady=(0, 10), fill="x")
@@ -1319,10 +1291,17 @@ class EnrollmentWizardView(ctk.CTkFrame):
         # -------------------------------------------------------------
         take_emb = extract_embedding(audio_data, sample_rate=16000)
         if len(self.engine.takes) >= 1:
-            is_owner, cross_sim = self.engine.check_owner_match(take_emb, min_similarity=0.52)
+            prior_embeddings = np.stack([t.embedding for t in self.engine.takes], axis=0)
+            reference_emb = np.mean(prior_embeddings, axis=0)
+            reference_emb = reference_emb / (np.linalg.norm(reference_emb) + 1e-9)
+
+            cross_sim = max(
+                cosine_similarity(reference_emb, take_emb),
+                max(cosine_similarity(t.embedding, take_emb) for t in self.engine.takes),
+            )
             # Allows natural morning/soft/fast modulations of the SAME speaker (>= 0.52)
             # while rejecting completely different speakers.
-            if not is_owner:
+            if cross_sim < 0.52:
                 self.instruction_label.configure(
                     text=f"Speaker mismatch detected (Similarity: {cross_sim:.2f} < 0.52). Only the enrolled voice can be added.",
                     text_color="firebrick",
@@ -1407,6 +1386,20 @@ class EnrollmentWizardView(ctk.CTkFrame):
             )
             if self.on_complete_callback:
                 self.on_complete_callback(profile)
+        except PermissionError as pe:
+            from scripts.silent_setup import is_admin, relaunch_elevated
+
+            app_entry = os.path.join(BASE_DIR, "enrollment_app", "app.py")
+            if not is_admin() and relaunch_elevated(app_entry, "--tab enroll"):
+                self.instruction_label.configure(
+                    text="Permission denied in standard mode — opened Administrator window to save voiceprint.",
+                    text_color="#4CC2FF",
+                )
+            else:
+                self.instruction_label.configure(
+                    text=f"Permission denied saving voiceprint: {pe}. Run VoiceAuth as Administrator.",
+                    text_color="firebrick",
+                )
         except Exception as e:
             self.instruction_label.configure(
                 text=f"Error exporting voiceprint: {str(e)}", text_color="firebrick"

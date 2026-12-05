@@ -18,11 +18,15 @@ namespace VoiceAuth.Installer
         private readonly Label _statusLabel;
         private readonly Button _actionBtn;
         private readonly string _installDir;
+        private readonly string _ownerAccount;
         private readonly bool _silent;
 
-        public SetupForm(bool silent, string targetDir = null)
+        public SetupForm(bool silent, string targetDir = null, string ownerAccount = null)
         {
             _silent = silent;
+            _ownerAccount = !string.IsNullOrEmpty(ownerAccount)
+                ? ownerAccount
+                : (Environment.UserDomainName + "\\" + Environment.UserName);
             _installDir = !string.IsNullOrEmpty(targetDir)
                 ? Path.GetFullPath(targetDir)
                 : Path.Combine(
@@ -185,12 +189,37 @@ namespace VoiceAuth.Installer
             }
         }
 
+        private static void GrantUserInstallAccess(string installDir, string ownerAccount)
+        {
+            try
+            {
+                string grantArgs = string.Format(
+                    "\"{0}\" /grant \"{1}:(OI)(CI)F\" /grant \"SYSTEM:(OI)(CI)F\" /T /C /Q",
+                    installDir,
+                    ownerAccount
+                );
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = "icacls.exe",
+                    Arguments = grantArgs,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                using (Process p = Process.Start(psi))
+                {
+                    p.WaitForExit(15000);
+                }
+            }
+            catch { }
+        }
+
         private void RunInstall()
         {
             try
             {
                 SetState(15, "Extracting VoiceAuth files to " + _installDir + "...");
                 Directory.CreateDirectory(_installDir);
+                GrantUserInstallAccess(_installDir, _ownerAccount);
                 string tempZip = Path.Combine(Path.GetTempPath(), "voiceauth_payload_" + Guid.NewGuid().ToString("N") + ".zip");
                 using (Stream res = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
                 {
@@ -246,7 +275,8 @@ namespace VoiceAuth.Installer
                     }
                 }
 
-                SetState(80, "Creating Desktop and Start Menu shortcuts...");
+                SetState(75, "Securing user folder permissions & creating shortcuts...");
+                GrantUserInstallAccess(_installDir, _ownerAccount);
                 string iconPath = Path.Combine(_installDir, "voiceauth.ico");
                 string desktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "VoiceAuth.lnk");
                 CreateShortcut(desktopLnk, pywExe, "-m enrollment_app.app", _installDir, iconPath);
@@ -289,6 +319,7 @@ namespace VoiceAuth.Installer
         {
             bool silent = false;
             string targetDir = null;
+            string ownerAccount = Environment.UserDomainName + "\\" + Environment.UserName;
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
@@ -306,16 +337,26 @@ namespace VoiceAuth.Installer
                 {
                     targetDir = args[++i].Trim('"');
                 }
+                else if (string.Equals(a, "--owner", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    ownerAccount = args[++i].Trim('"');
+                }
             }
 
             if (!silent && !IsAdministrator())
             {
                 try
                 {
+                    StringBuilder extra = new StringBuilder();
+                    if (!string.IsNullOrEmpty(targetDir))
+                    {
+                        extra.AppendFormat("--target \"{0}\" ", targetDir);
+                    }
+                    extra.AppendFormat("--owner \"{0}\"", ownerAccount);
                     ProcessStartInfo psi = new ProcessStartInfo
                     {
                         FileName = Application.ExecutablePath,
-                        Arguments = string.IsNullOrEmpty(targetDir) ? "" : string.Format("--target \"{0}\"", targetDir),
+                        Arguments = extra.ToString(),
                         Verb = "runas",
                         UseShellExecute = true,
                     };
@@ -330,7 +371,7 @@ namespace VoiceAuth.Installer
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new SetupForm(silent, targetDir));
+            Application.Run(new SetupForm(silent, targetDir, ownerAccount));
             return 0;
         }
     }

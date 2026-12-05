@@ -295,4 +295,8 @@ def run_full_silent_setup(
     if not ok_cp:
         return False, msg_cp
 
+    user = os.environ.get("USERNAME", "").strip()
+    if user:
+        run_silent(["icacls", base_dir, "/grant", f"{user}:(OI)(CI)F", "/T", "/C", "/Q"], cwd=base_dir, runner=runner)
+
     return True, "Service and Windows 11 Lock Screen provider setup complete."

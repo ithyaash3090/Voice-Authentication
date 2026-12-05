@@ -159,6 +159,16 @@ class SecurityVaultView(ctk.CTkFrame):
                     if self.on_saved:
                         self.on_saved()
                 else:
+                    lower_err = (res_msg or "").lower()
+                    if ("denied" in lower_err or "permission" in lower_err):
+                        from scripts.silent_setup import is_admin, relaunch_elevated
+                        app_entry = os.path.join(BASE_DIR, "enrollment_app", "app.py")
+                        if not is_admin() and relaunch_elevated(app_entry, "--tab security"):
+                            self.feedback_label.configure(
+                                text="Access denied in standard mode — opened Administrator Password Vault window.",
+                                text_color=PALETTE["accent"],
+                            )
+                            return
                     self.feedback_label.configure(text=res_msg, text_color=PALETTE["danger"])
 
             self.after(0, _ui)
