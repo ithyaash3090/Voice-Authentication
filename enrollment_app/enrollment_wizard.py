@@ -809,7 +809,17 @@ class EnrollmentWizardView(ctk.CTkFrame):
             fg_color="#262B35",
             hover_color="#2F3542",
             command=self._refresh_mics,
-        ).pack(side="left", padx=(0, 8))
+        ).pack(side="left", padx=(0, 6))
+
+        self.auto_mic_btn = ctk.CTkButton(
+            mic_row,
+            text="Auto-Detect Mic",
+            width=116,
+            fg_color="#262B35",
+            hover_color="#2F3542",
+            command=self.run_auto_detect_mic,
+        )
+        self.auto_mic_btn.pack(side="left", padx=(0, 8))
 
         self.profile_dropdown = ctk.CTkOptionMenu(
             mic_row,
@@ -968,6 +978,35 @@ class EnrollmentWizardView(ctk.CTkFrame):
             font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
         )
         self.add_sample_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
+
+    def run_auto_detect_mic(self):
+        """Probe available microphones in the background and select the first working endpoint."""
+        if self.is_recording:
+            return
+        self.auto_mic_btn.configure(state="disabled", text="Probing...")
+        self.instruction_label.configure(text="Probing input devices for a working microphone...", text_color="#4CC2FF")
+
+        def _worker():
+            from scripts.lockscreen_diagnostics import probe_best_working_mic
+            res = probe_best_working_mic(candidate_indices=[i for i in self.device_indices if i is not None])
+
+            def _ui():
+                self.auto_mic_btn.configure(state="normal", text="Auto-Detect Mic")
+                if res.ok and res.device_index in self.device_indices:
+                    pos = self.device_indices.index(res.device_index)
+                    self.mic_dropdown.set(self.device_names[pos])
+                    self._on_mic_selected(self.device_names[pos])
+                    self.instruction_label.configure(text=res.detail, text_color="#2ECC71")
+                else:
+                    self.instruction_label.configure(text=res.detail, text_color="#E74C3C")
+
+            try:
+                if self.winfo_exists():
+                    self.after(0, _ui)
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def run_pre_enrollment_mic_test(self):
         """Run mandatory 2s live microphone test & VU gate before enabling enrollment takes."""
