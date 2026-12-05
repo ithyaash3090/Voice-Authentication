@@ -1065,6 +1065,8 @@ class EnrollmentWizardView(ctk.CTkFrame):
 
     def reset_enrollment_takes(self):
         """Clear all recorded takes and reset Take 1-5 modulation badges and button state."""
+        from enrollment_app.theme import MODULATION_PROMPTS, PALETTE
+
         self.engine.reset()
         self.is_recording = False
         self.audio_buffer.clear()
@@ -1072,9 +1074,18 @@ class EnrollmentWizardView(ctk.CTkFrame):
             guide = MODULATION_GUIDES[idx] if idx < len(MODULATION_GUIDES) else f"Style {idx + 1}"
             lbl.configure(text=f"Take {idx + 1}\n{guide}", fg_color="#262B35")
         self.save_button.configure(state="disabled")
-        self.record_button.configure(text="Record Take 1", fg_color=["#3B8ED0", "#1F6AA5"])
+        self.record_button.configure(
+            text="Record Take 1",
+            fg_color=["#3B8ED0", "#1F6AA5"],
+            state="normal" if getattr(self, "mic_tested", True) else "disabled",
+        )
         self.rec_progress.set(0.0)
         self.level_bar.set(0.0)
+        if hasattr(self, "vad_pill"):
+            self.vad_pill.configure(text="MIC IDLE", fg_color=PALETTE["card"], text_color=PALETTE["text_muted"])
+        if hasattr(self, "modulation_prompt_label") and MODULATION_PROMPTS:
+            m_title, m_hint = MODULATION_PROMPTS[0]
+            self.modulation_prompt_label.configure(text=f"Style Guide ({m_title}): {m_hint}")
         if hasattr(self, "metrics_label"):
             self.metrics_label.configure(
                 text="Acoustic Status: Ready for Take 1",
@@ -1083,7 +1094,11 @@ class EnrollmentWizardView(ctk.CTkFrame):
 
     def _handle_stream_error(self, error_msg: str):
         """Restore button labels and recording state cleanly when input stream opening fails."""
+        from enrollment_app.theme import PALETTE
+
         self.is_recording = False
+        if hasattr(self, "vad_pill"):
+            self.vad_pill.configure(text="MIC IDLE", fg_color=PALETTE["card"], text_color=PALETTE["text_muted"])
         self.instruction_label.configure(
             text=f"Microphone error: {error_msg}",
             text_color="firebrick",
