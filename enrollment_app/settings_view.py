@@ -7,6 +7,7 @@ VoiceAuthService, enabling/disabling the Windows 11 Lock Screen tile, and runnin
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import threading
 from typing import Callable, Optional
@@ -24,18 +25,55 @@ from scripts.silent_setup import (
     register_provider_silent,
     relaunch_elevated,
     restart_service_silent,
+    run_silent,
     unregister_provider_silent,
 )
 
 
+def clean_uninstall(
+    base_dir: str = BASE_DIR,
+    remove_user_data: bool = False,
+    runner=subprocess.run,
+) -> tuple[bool, str]:
+    """Cleanly unregister Lock Screen provider, stop/delete VoiceAuthService, and optionally clear local data."""
+    steps: list[str] = []
+    unreg_ok, unreg_msg = unregister_provider_silent(base_dir=base_dir, runner=runner)
+    steps.append(f"Lock Screen Provider: {unreg_msg}")
+
+    stop_res = run_silent(["sc", "stop", "VoiceAuthService"], runner=runner)
+    del_res = run_silent(["sc", "delete", "VoiceAuthService"], runner=runner)
+    stop_rc, stop_err = stop_res.returncode, (stop_res.stderr or "").strip()
+    del_rc, del_err = del_res.returncode, (del_res.stderr or "").strip()
+    if del_rc == 0:
+        steps.append("VoiceAuthService: stopped and removed from Windows Services.")
+    elif stop_rc == 0:
+        steps.append(f"VoiceAuthService: stopped (delete notice: {del_err or 'not installed'}).")
+    else:
+        steps.append(f"VoiceAuthService: {del_err or stop_err or 'not registered'}.")
+
+    if remove_user_data:
+        for rel_path in ("user_voiceprint.dat", os.path.join("service", "vault.dat")):
+            target = os.path.join(base_dir, rel_path)
+            if os.path.exists(target):
+                try:
+                    os.remove(target)
+                    steps.append(f"Removed {rel_path}")
+                except OSError as exc:
+                    steps.append(f"Could not remove {rel_path}: {exc}")
+
+    return unreg_ok or del_rc == 0, "\n".join(steps)
+
+
 def execute_repair_action(action: str, base_dir: str = BASE_DIR) -> tuple[bool, str]:
-    """Dispatch a silent repair or Lock Screen toggle action."""
+    """Dispatch a silent repair, Lock Screen toggle, or clean uninstall action."""
     if action == "restart_service":
         return restart_service_silent(base_dir=base_dir)
     if action == "enable_lockscreen":
         return register_provider_silent(base_dir=base_dir)
     if action == "disable_lockscreen":
         return unregister_provider_silent(base_dir=base_dir)
+    if action == "clean_uninstall":
+        return clean_uninstall(base_dir=base_dir)
     if action == "diagnostics":
         report = run_preflight_diagnostics(base_dir=base_dir)
         lines = [f"{i.label}: {i.status_code} - {i.detail}" for i in report.items]
@@ -144,6 +182,18 @@ class SettingsRepairView(ctk.CTkFrame):
         )
         self.disable_btn.pack(side="left", padx=(0, 8))
 
+        self.uninstall_btn = ctk.CTkButton(
+            btn_row,
+            text="Clean Uninstall",
+            height=38,
+            fg_color=PALETTE["danger_soft"],
+            hover_color=PALETTE["danger"],
+            text_color=PALETTE["text_primary"],
+            font=font(12, "bold"),
+            command=lambda: self._run_action("clean_uninstall", needs_admin=True),
+        )
+        self.uninstall_btn.pack(side="left", padx=(0, 8))
+
         self.diag_btn = ctk.CTkButton(
             btn_row,
             text="Run Diagnostics",
@@ -192,7 +242,7 @@ class SettingsRepairView(ctk.CTkFrame):
         self.output_box.configure(state="disabled")
 
     def _set_buttons_state(self, state: str):
-        for btn in (self.restart_btn, self.enable_btn, self.disable_btn, self.diag_btn):
+        for btn in (self.restart_btn, self.enable_btn, self.disable_btn, self.uninstall_btn, self.diag_btn):
             btn.configure(state=state)
 
     def _run_action(self, action: str, needs_admin: bool):
