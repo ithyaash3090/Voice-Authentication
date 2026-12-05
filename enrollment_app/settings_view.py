@@ -162,12 +162,13 @@ class SettingsRepairView(ctk.CTkFrame):
         self.mic_banner_label.pack(fill="x", padx=20, pady=(0, 12))
 
         btn_row = ctk.CTkFrame(controls_card, fg_color="transparent")
-        btn_row.pack(fill="x", padx=20, pady=(0, 16))
+        btn_row.pack(fill="x", padx=20, pady=(0, 8))
 
         self.restart_btn = ctk.CTkButton(
             btn_row,
             text="Restart Service",
-            height=38,
+            width=140,
+            height=36,
             fg_color=PALETTE["accent"],
             hover_color=PALETTE["accent_hover"],
             font=font(12, "bold"),
@@ -178,7 +179,8 @@ class SettingsRepairView(ctk.CTkFrame):
         self.enable_btn = ctk.CTkButton(
             btn_row,
             text="Enable Lock Screen Tile",
-            height=38,
+            width=180,
+            height=36,
             fg_color=PALETTE["bg_card_alt"],
             hover_color=PALETTE["border"],
             font=font(12, "bold"),
@@ -189,37 +191,43 @@ class SettingsRepairView(ctk.CTkFrame):
         self.disable_btn = ctk.CTkButton(
             btn_row,
             text="Disable Lock Screen Tile",
-            height=38,
+            width=180,
+            height=36,
             fg_color=PALETTE["danger_soft"],
             hover_color=PALETTE["danger"],
             text_color=PALETTE["text_primary"],
             font=font(12, "bold"),
             command=lambda: self._run_action("disable_lockscreen", needs_admin=True),
         )
-        self.disable_btn.pack(side="left", padx=(0, 8))
+        self.disable_btn.pack(side="left")
+
+        btn_row_2 = ctk.CTkFrame(controls_card, fg_color="transparent")
+        btn_row_2.pack(fill="x", padx=20, pady=(0, 12))
+
+        self.diag_btn = ctk.CTkButton(
+            btn_row_2,
+            text="Run Diagnostics",
+            width=150,
+            height=36,
+            fg_color=PALETTE["bg_card_alt"],
+            hover_color=PALETTE["border"],
+            font=font(12, "bold"),
+            command=lambda: self._run_action("diagnostics", needs_admin=False),
+        )
+        self.diag_btn.pack(side="left", padx=(0, 8))
 
         self.uninstall_btn = ctk.CTkButton(
-            btn_row,
+            btn_row_2,
             text="Clean Uninstall",
-            height=38,
+            width=150,
+            height=36,
             fg_color=PALETTE["danger_soft"],
             hover_color=PALETTE["danger"],
             text_color=PALETTE["text_primary"],
             font=font(12, "bold"),
             command=lambda: self._run_action("clean_uninstall", needs_admin=True),
         )
-        self.uninstall_btn.pack(side="left", padx=(0, 8))
-
-        self.diag_btn = ctk.CTkButton(
-            btn_row,
-            text="Run Diagnostics",
-            height=38,
-            fg_color=PALETTE["bg_card_alt"],
-            hover_color=PALETTE["border"],
-            font=font(12, "bold"),
-            command=lambda: self._run_action("diagnostics", needs_admin=False),
-        )
-        self.diag_btn.pack(side="right")
+        self.uninstall_btn.pack(side="left")
 
         update_row = ctk.CTkFrame(controls_card, fg_color="transparent")
         update_row.pack(fill="x", padx=20, pady=(0, 14))
