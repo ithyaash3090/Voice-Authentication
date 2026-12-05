@@ -194,6 +194,15 @@ class OverviewView(ctk.CTkFrame):
             detail_lbl.pack(side="left", fill="x", expand=True)
             self._row_widgets[key] = (name_lbl, badge_lbl, detail_lbl)
 
+        self.mic_summary_label = ctk.CTkLabel(
+            self.checks_card,
+            text="Active Microphone: Detecting...",
+            anchor="w",
+            font=font(12),
+            text_color=PALETTE["text_secondary"],
+        )
+        self.mic_summary_label.pack(fill="x", padx=16, pady=(2, 12))
+
         actions = ctk.CTkFrame(self, fg_color="transparent")
         actions.pack(fill="x")
         ctk.CTkButton(
@@ -237,8 +246,21 @@ class OverviewView(ctk.CTkFrame):
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    def _update_mic_banner(self):
+        from enrollment_app.mic_config import load_mic_profile
+        saved = load_mic_profile()
+        if saved and saved.device_label:
+            tag = "Verified" if saved.tested_ok else "Saved"
+            self.mic_summary_label.configure(
+                text=f"Active Microphone ({tag}): {saved.device_label} ({saved.sample_rate} Hz)",
+                text_color=PALETTE["success"] if saved.tested_ok else PALETTE["text_secondary"],
+            )
+        elif self.app.device_names:
+            self.mic_summary_label.configure(text=f"Active Microphone (Default): {self.app.device_names[0]}")
+
     def _apply_report(self, report: DiagnosticsReport):
         self.refresh_btn.configure(state="normal", text="Refresh Checks")
+        self._update_mic_banner()
         if report.ready_for_lockscreen:
             self.banner.configure(border_color=PALETTE["success"])
             self.banner_title.configure(text="Ready for Windows 11 Lock Screen (Win + L)", text_color=PALETTE["success"])
@@ -289,8 +311,9 @@ class EnrollmentApp(ctk.CTk):
         self.minsize(880, 600)
         self.configure(fg_color=PALETTE["bg_window"])
 
+        from enrollment_app.mic_config import resolve_preferred_device_index
         self.device_names, self.device_indices = self.get_input_devices()
-        self.selected_device_index: Optional[int] = self.device_indices[0] if self.device_indices else None
+        self.selected_device_index: Optional[int] = resolve_preferred_device_index(self.device_names, self.device_indices)
 
         self._nav_buttons: Dict[str, ctk.CTkButton] = {}
         self._views: Dict[str, ctk.CTkFrame] = {}
@@ -393,7 +416,7 @@ class EnrollmentApp(ctk.CTk):
                     device_index=self.selected_device_index,
                     device_names=self.device_names,
                     device_indices=self.device_indices,
-                    on_device_changed=lambda idx: setattr(self, "selected_device_index", idx),
+                    on_device_changed=self._handle_device_changed,
                     on_back_callback=lambda: self.show_view("overview"),
                     on_complete_callback=lambda _path: self.refresh_overview(),
                 )
@@ -420,6 +443,15 @@ class EnrollmentApp(ctk.CTk):
         overview = self._views.get("overview")
         if isinstance(overview, OverviewView):
             overview.refresh_diagnostics()
+
+    def _handle_device_changed(self, idx: Optional[int]):
+        from enrollment_app.mic_config import MicProfile, save_mic_profile
+        self.selected_device_index = idx
+        label = ""
+        if idx in self.device_indices:
+            label = self.device_names[self.device_indices.index(idx)]
+        save_mic_profile(MicProfile(device_index=idx, device_label=label, tested_ok=True))
+        self.refresh_overview()
 
     def show_view(self, key: str):
         if self._active_key and self._active_key in self._views:
