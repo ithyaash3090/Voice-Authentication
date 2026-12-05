@@ -582,35 +582,82 @@ def resample_audio_to_16k(audio_float: np.ndarray, src_rate: int, target_rate: i
     return np.interp(x_new, x_old, arr).astype(np.float32)
 
 
+def downmix_channels_to_mono(audio_chunk: np.ndarray) -> np.ndarray:
+    """Safely convert multi-channel (frames, ch) audio arrays to 1D float32 mono."""
+    arr = np.asarray(audio_chunk, dtype=np.float32)
+    if arr.ndim <= 1:
+        return arr.flatten()
+    if arr.shape[1] == 1:
+        return arr[:, 0].flatten()
+    return np.mean(arr, axis=1, dtype=np.float32).flatten()
+
+
+def find_mme_fallback_device(device_index: Optional[int]) -> Optional[int]:
+    """Find a matching MME input endpoint when a selected DirectSound/WASAPI/WDM-KS device fails."""
+    try:
+        hostapis = sd.query_hostapis()
+        devices = sd.query_devices()
+        mme_ids = {i for i, h in enumerate(hostapis) if (h.get("name") or "") == "MME"}
+        if not mme_ids:
+            return None
+        target_name = ""
+        if device_index is not None and 0 <= device_index < len(devices):
+            target_name = (devices[device_index].get("name") or "").lower()[:16]
+        for idx, dev in enumerate(devices):
+            if dev.get("max_input_channels", 0) > 0 and dev.get("hostapi") in mme_ids:
+                if target_name and target_name in (dev.get("name") or "").lower():
+                    return idx
+        for idx, dev in enumerate(devices):
+            if dev.get("max_input_channels", 0) > 0 and dev.get("hostapi") in mme_ids:
+                return idx
+    except Exception:
+        return None
+    return None
+
+
 def open_resilient_input_stream(
     device_index: Optional[int],
     target_rate: int = 16000,
     blocksize: int = 1024,
     callback=None,
 ) -> Tuple[sd.InputStream, int]:
-    """Open an InputStream at 16 kHz, falling back to device default_samplerate on PortAudioError."""
-    try:
-        stream = sd.InputStream(
-            device=device_index,
-            channels=1,
-            samplerate=target_rate,
-            dtype="float32",
-            blocksize=blocksize,
-            callback=callback,
-        )
-        return stream, target_rate
-    except Exception:
-        dev_info = sd.query_devices(device_index) if device_index is not None else sd.query_devices(kind="input")
-        native_rate = int(round(float(dev_info.get("default_samplerate", 48000) or 48000)))
-        stream = sd.InputStream(
-            device=device_index,
-            channels=1,
-            samplerate=native_rate,
-            dtype="float32",
-            blocksize=max(blocksize, int(native_rate * 0.032)),
-            callback=callback,
-        )
-        return stream, native_rate
+    """Open an InputStream trying mono/native channels, 16k/native rate, and MME host fallback."""
+    candidates: List[Optional[int]] = [device_index]
+    mme_alt = find_mme_fallback_device(device_index)
+    if mme_alt is not None and mme_alt not in candidates:
+        candidates.append(mme_alt)
+
+    last_err = None
+    for dev_idx in candidates:
+        rates = [target_rate]
+        channels_to_try = [1]
+        try:
+            dev_info = sd.query_devices(dev_idx) if dev_idx is not None else sd.query_devices(kind="input")
+            native_rate = int(round(float(dev_info.get("default_samplerate", 48000) or 48000)))
+            if native_rate > 0 and native_rate not in rates:
+                rates.append(native_rate)
+            max_ch = int(dev_info.get("max_input_channels", 1) or 1)
+            if max_ch > 1:
+                channels_to_try.append(max_ch)
+        except Exception:
+            rates.extend([48000, 44100])
+
+        for ch in channels_to_try:
+            for sr in rates:
+                try:
+                    stream = sd.InputStream(
+                        device=dev_idx,
+                        channels=ch,
+                        samplerate=sr,
+                        dtype="float32",
+                        blocksize=max(blocksize, int(sr * 0.032)),
+                        callback=callback,
+                    )
+                    return stream, sr
+                except Exception as exc:
+                    last_err = exc
+
+    raise last_err if last_err else RuntimeError("Unable to open any audio input stream.")
 
 
 class EnrollmentWizardView(ctk.CTkFrame):
@@ -1043,7 +1090,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             )
             return
 
-        audio_data = np.concatenate(self.audio_buffer, axis=0).flatten()
+        audio_data = downmix_channels_to_mono(np.concatenate(self.audio_buffer, axis=0))
         if self._recorded_sample_rate != 16000:
             audio_data = resample_audio_to_16k(audio_data, self._recorded_sample_rate, 16000)
 
@@ -1255,7 +1302,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
                     while self.is_recording and (time.time() - t0) < 2.8:
                         time.sleep(0.05)
                 self.is_recording = False
-                audio_float = np.concatenate(buf, axis=0).flatten() if buf else np.zeros(0, dtype=np.float32)
+                audio_float = downmix_channels_to_mono(np.concatenate(buf, axis=0)) if buf else np.zeros(0, dtype=np.float32)
                 if actual_sr != 16000 and len(audio_float) > 0:
                     audio_float = resample_audio_to_16k(audio_float, actual_sr, 16000)
                 result = verify_live_audio_against_profile(
@@ -1338,7 +1385,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
                         time.sleep(0.05)
                 self.is_recording = False
 
-                audio_float = np.concatenate(buf, axis=0).flatten() if buf else np.zeros(0, dtype=np.float32)
+                audio_float = downmix_channels_to_mono(np.concatenate(buf, axis=0)) if buf else np.zeros(0, dtype=np.float32)
                 if actual_sr != 16000 and len(audio_float) > 0:
                     audio_float = resample_audio_to_16k(audio_float, actual_sr, 16000)
 
