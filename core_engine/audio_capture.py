@@ -126,6 +126,55 @@ class AudioPreprocessor:
             return (data * scaling).astype(np.float32)
         return data
 
+    @staticmethod
+    def normalize_rms(
+        data: np.ndarray,
+        target_rms: float = 0.12,
+        max_gain: float = 12.0,
+        peak_limit: float = 0.98,
+    ) -> np.ndarray:
+        """Normalize utterance RMS energy so soft and loud recordings match consistently."""
+        if len(data) == 0:
+            return data.astype(np.float32)
+        centered = data.astype(np.float32) - float(np.mean(data))
+        rms = float(np.sqrt(np.mean(np.square(centered))))
+        if rms <= 1e-6:
+            return centered
+        gain = min(max_gain, target_rms / rms)
+        scaled = centered * gain
+        peak = float(np.max(np.abs(scaled)))
+        if peak > peak_limit:
+            scaled = scaled * (peak_limit / peak)
+        return scaled.astype(np.float32)
+
+    @staticmethod
+    def strip_silence_float(
+        data: np.ndarray,
+        frame_size: int = 480,
+        energy_ratio: float = 0.05,
+        min_rms: float = 0.002,
+        min_keep_samples: int = 8000,
+    ) -> np.ndarray:
+        """Trim leading/trailing low-energy silence frames while keeping speech intact."""
+        if len(data) <= min_keep_samples:
+            return data.astype(np.float32)
+        n_frames = len(data) // frame_size
+        if n_frames < 3:
+            return data.astype(np.float32)
+        frames = data[: n_frames * frame_size].reshape(n_frames, frame_size)
+        frame_rms = np.sqrt(np.mean(np.square(frames), axis=1))
+        peak_rms = float(np.max(frame_rms))
+        thresh = max(min_rms, peak_rms * energy_ratio)
+        active = np.where(frame_rms >= thresh)[0]
+        if len(active) == 0:
+            return data.astype(np.float32)
+        start = max(0, int(active[0]) - 1) * frame_size
+        end = min(len(data), (int(active[-1]) + 2) * frame_size)
+        trimmed = data[start:end]
+        if len(trimmed) < min_keep_samples:
+            return data.astype(np.float32)
+        return trimmed.astype(np.float32)
+
 
 class VADAudioSegmenter:
     """
@@ -247,8 +296,9 @@ class AudioCaptureEngine:
             lowcut=self.config.bandpass_low,
             highcut=self.config.bandpass_high,
         )
+        rms_audio = self.preprocessor.normalize_rms(filtered_audio)
         normalized_audio = self.preprocessor.normalize_peak(
-            filtered_audio, target_peak=self.config.target_peak
+            rms_audio, target_peak=self.config.target_peak
         )
         processed_pcm = self.preprocessor.float32_to_pcm16(normalized_audio)
 
