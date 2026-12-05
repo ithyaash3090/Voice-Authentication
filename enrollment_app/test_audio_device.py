@@ -42,6 +42,49 @@ class TestAudioDeviceSelector(unittest.TestCase):
         self.assertGreater(level_speech, 0.1)
         self.assertLessEqual(level_speech, 1.0)
 
+    def test_wasapi_mme_device_deduplication(self):
+        """Verify filter_clean_input_devices prefers WASAPI and deduplicates identical names."""
+        from enrollment_app.app import filter_clean_input_devices
+
+        hostapis = [
+            {"name": "MME"},
+            {"name": "Windows DirectSound"},
+            {"name": "Windows WASAPI"},
+            {"name": "Windows WDM-KS"},
+        ]
+        devices = [
+            {"name": "Microphone Array (Realtek)", "max_input_channels": 2, "hostapi": 0},
+            {"name": "Microphone Array (Realtek)", "max_input_channels": 2, "hostapi": 1},
+            {"name": "Microphone Array (Realtek)", "max_input_channels": 2, "hostapi": 2},
+            {"name": "Microphone Array (Realtek)", "max_input_channels": 2, "hostapi": 3},
+            {"name": "Speakers (Out)", "max_input_channels": 0, "hostapi": 2},
+        ]
+        names, indices = filter_clean_input_devices(devices, hostapis=hostapis, default_idx=2)
+        self.assertEqual(indices, [2])
+        self.assertEqual(len(names), 1)
+        self.assertIn("(WASAPI)", names[0])
+        self.assertIn("[Default]", names[0])
+
+    def test_open_resilient_input_stream_native_rate_fallback(self):
+        """Verify open_resilient_input_stream falls back to device native sample rate on 16k error."""
+        from unittest.mock import MagicMock, patch
+        from enrollment_app.enrollment_wizard import open_resilient_input_stream
+
+        calls = []
+
+        def _fake_stream(**kwargs):
+            calls.append(kwargs["samplerate"])
+            if kwargs["samplerate"] == 16000:
+                raise RuntimeError("Invalid sample rate")
+            return MagicMock()
+
+        with patch("enrollment_app.enrollment_wizard.sd.InputStream", side_effect=_fake_stream), \
+             patch("enrollment_app.enrollment_wizard.sd.query_devices", return_value={"default_samplerate": 48000.0}):
+            stream, actual_rate = open_resilient_input_stream(device_index=3, target_rate=16000)
+            self.assertIsNotNone(stream)
+            self.assertEqual(actual_rate, 48000)
+            self.assertEqual(calls, [16000, 48000])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -206,6 +206,16 @@ class TestEnrollmentWizard(unittest.TestCase):
             ok, sim = SpeakerVerifier().verify_speaker(self.synthetic_phrase_b, loaded, threshold=0.65)
             self.assertTrue(ok, f"Expected multi-template match >= 0.65, got {sim}")
 
+    def test_engine_reset_after_six_takes(self):
+        """Verify EnrollmentEngine.reset clears 5-6 recorded takes back to empty."""
+        engine = EnrollmentEngine(target_takes=5)
+        for idx in range(6):
+            sig = self.synthetic_phrase_a if idx % 2 == 0 else self.synthetic_phrase_b
+            engine.add_take(sig, sample_rate=16000)
+        self.assertEqual(len(engine.takes), 6)
+        engine.reset()
+        self.assertEqual(len(engine.takes), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
