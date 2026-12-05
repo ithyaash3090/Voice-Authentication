@@ -62,7 +62,8 @@ class TestAudioDeviceSelector(unittest.TestCase):
         names, indices = filter_clean_input_devices(devices, hostapis=hostapis, default_idx=2)
         self.assertEqual(indices, [2, 0, 1, 3])
         self.assertEqual(len(names), 4)
-        self.assertIn("(WASAPI)", names[0])
+        self.assertIn("WASAPI", names[0])
+        self.assertIn("48kHz", names[0])
         self.assertIn("[Default]", names[0])
 
     def test_open_resilient_input_stream_native_rate_fallback(self):
