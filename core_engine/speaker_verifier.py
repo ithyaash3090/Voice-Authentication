@@ -159,6 +159,12 @@ class SpeakerVerifier:
 
         return ort.InferenceSession(model_path, sess_options=opts, providers=["CPUExecutionProvider"])
 
+    @staticmethod
+    def preprocess_for_embedding(float_data: np.ndarray) -> np.ndarray:
+        """Apply tight silence trimming and utterance RMS normalization before ECAPA-TDNN inference."""
+        trimmed = AudioPreprocessor.strip_silence_float(float_data, energy_ratio=0.04, min_rms=0.002)
+        return AudioPreprocessor.normalize_rms(trimmed, target_rms=0.20)
+
     def extract_embedding(self, audio: np.ndarray | bytes | AudioResult, sample_rate: int = 16000) -> np.ndarray:
         """
         Extract a 192-dimensional L2-normalized voiceprint vector from audio.
@@ -189,6 +195,8 @@ class SpeakerVerifier:
         # Handle empty or zero audio
         if len(float_data) == 0:
             raise ValueError("Input audio is empty; cannot extract voiceprint.")
+
+        float_data = self.preprocess_for_embedding(float_data)
 
         # Ensure minimum length for temporal pooling in ECAPA-TDNN
         if len(float_data) < self.MIN_AUDIO_SAMPLES:
