@@ -14,8 +14,8 @@ All notable changes to the **Windows 11 Offline Voice Authentication System** ar
 
 ### Release Checklist (Before Tagging Next Version)
 - [x] Website refurbish, direct download flow, customer guide & docs sync (`#131`, `#132`, `#133`, `#138`)
-- [ ] Complete Lock Screen audio sync, telemetry, grammar precision & final QA (`#134`, `#135`, `#136`, `#137`)
-- [ ] Run full test suite + `scripts/verify_release_deployment.py` on `main` and create release tag
+- [x] Lock Screen audio sync, telemetry harness, strict Vosk grammar mode & E2E QA (`#134`, `#135`, `#136`, `#137`)
+- [ ] Run final pre-tag release check and publish `v3.0.0` when approved
 
 ## [v2.0.1] - 2026-12-02
 

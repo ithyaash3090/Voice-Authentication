@@ -497,7 +497,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Replace developer-heavy instructions on the main customer path with a plain-English setup guide (`Download -> Open VoiceAuth -> Win + L`) and Lock Screen troubleshooting FAQ.
   - Acceptance Criteria: First-time non-technical Windows 11 users can follow the guide without opening a terminal.
 
-- [ ] **Issue 43: End-to-End Customer Flow QA (Website -> Installer -> GUI -> Lock Screen)**
+- [x] **Issue 43: End-to-End Customer Flow QA (Website -> Installer -> GUI -> Lock Screen)**
   - Assignee: @ithyaash3090
   - Branch: issue-43-v3-end-to-end-qa
   - Directory: scripts/verify_release_deployment.py
@@ -678,7 +678,7 @@ This document defines the 14-day task backlog for developing and testing the off
 - [x] **Issue 64: Windowed PyInstaller `VoiceAuth.exe` App Bundler With Custom Icon** *(Completed via Issue 36)*
 - [x] **Issue 65: Single-Click Windows 11 Installer (`VoiceAuth-Setup.exe`) & Start Menu Shortcuts** *(Completed via Issue 37)*
 - [x] **Issue 66: In-App Full Uninstall & Clean Registry Removal Wizard** *(Completed via Issue 39)*
-- [ ] **Issue 67: Session 0 Service WASAPI Fallback Sync With Tested User Microphone**
+- [x] **Issue 67: Session 0 Service WASAPI Fallback Sync With Tested User Microphone**
   - Assignee: @rohitravi24
   - Branch: issue-67-session0-wasapi-sync
   - Directory: service/AudioSessionCapture.cs, scripts/service_auth_worker.py
@@ -687,7 +687,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Sync the persisted working microphone profile from `enrollment_app/mic_config.py` with Session 0 WASAPI capture and fallback enumeration so Lock Screen listening prioritizes the user-verified mic.
   - Acceptance Criteria: Session 0 audio capture honors the tested working device name/rate with clean WASAPI fallback when unplugged.
 - [x] **Issue 68: Automated `VoiceAuth-Setup.exe` Artifact Build in Release Workflow** *(Completed via Issue 38)*
-- [ ] **Issue 69: Pre-Logon Lock Screen Status Telemetry & Latency Benchmark Harness**
+- [x] **Issue 69: Pre-Logon Lock Screen Status Telemetry & Latency Benchmark Harness**
   - Assignee: @rohitravi24
   - Branch: issue-69-lockscreen-latency-harness
   - Directory: scripts/lockscreen_diagnostics.py, scripts/service_auth_worker.py
@@ -695,7 +695,7 @@ This document defines the 14-day task backlog for developing and testing the off
   - Objectives:
     - Add a deterministic benchmark and pre-logon pipe status telemetry check measuring end-to-end capture -> ASR -> ECAPA-TDNN unlock latency.
   - Acceptance Criteria: Diagnostics harness reports breakdown timings and pipe readiness with zero regression.
-- [ ] **Issue 70: Offline Vosk Grammar Hint Mode for Strict Passphrase Precision**
+- [x] **Issue 70: Offline Vosk Grammar Hint Mode for Strict Passphrase Precision**
   - Assignee: @rohitravi24
   - Branch: issue-70-vosk-grammar-strict-mode
   - Directory: core_engine/phrase_recognizer.py

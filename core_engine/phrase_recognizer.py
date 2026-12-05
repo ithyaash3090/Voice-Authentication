@@ -79,12 +79,16 @@ class PhraseRecognizer:
         model_path: str | None = None,
         min_confidence: float = DEFAULT_CONFIDENCE_THRESHOLD,
         model_dir: str | None = None,
+        grammar_mode: str = "strict",
     ) -> None:
         if vosk is None:
             raise RuntimeError("Vosk is not installed. Please install with: pip install vosk")
+        if grammar_mode not in ("strict", "open"):
+            raise ValueError(f"Unsupported grammar_mode: {grammar_mode!r}")
 
         resolved_path = model_path or model_dir
         self.min_confidence = min_confidence
+        self.grammar_mode = grammar_mode
         self.model_path = resolved_path or self._resolve_model_path()
         self.model = self._load_model(self.model_path)
         logger.info(f"Offline Phrase Recognizer initialized using model: {self.model_path}")
@@ -132,6 +136,27 @@ class PhraseRecognizer:
         text = re.sub(r"\s+", " ", text).strip()
         return text
 
+    @classmethod
+    def build_phrase_grammar(
+        cls,
+        target_phrase: str,
+        extra_hints: list[str] | tuple[str, ...] | None = None,
+    ) -> str:
+        """Build a deduplicated JSON grammar constraining Vosk to the passphrase tokens plus [unk]."""
+        norm_target = cls.normalize_text(target_phrase)
+        tokens: list[str] = []
+        if norm_target:
+            tokens.append(norm_target)
+            tokens.extend(norm_target.split())
+        if extra_hints:
+            for hint in extra_hints:
+                norm_hint = cls.normalize_text(hint)
+                if norm_hint:
+                    tokens.append(norm_hint)
+                    tokens.extend(norm_hint.split())
+        tokens.append("[unk]")
+        return json.dumps(list(dict.fromkeys(tokens)))
+
     def compute_similarity(self, text_a: str, text_b: str) -> float:
         """
         Calculate string similarity between spoken text and target passphrase
@@ -144,6 +169,16 @@ class PhraseRecognizer:
             return 1.0
         if not norm_a or not norm_b:
             return 0.0
+        # Penalize unknown-word hypotheses produced by constrained Vosk grammars cleanly.
+        if "[unk]" in (text_a or "").lower():
+            norm_a_clean = self.normalize_text((text_a or "").replace("[unk]", " "))
+            if not norm_a_clean:
+                return 0.0
+            words_a = norm_a.split()
+            words_b = norm_b.split()
+            unk_penalty = min(0.4, 0.2 * sum(1 for w in words_a if w == "unk"))
+            seq_ratio = difflib.SequenceMatcher(None, norm_a_clean, norm_b).ratio()
+            return round(max(0.0, 0.65 * seq_ratio - unk_penalty), 4)
         if norm_a == norm_b:
             return 1.0
 
@@ -167,6 +202,8 @@ class PhraseRecognizer:
         audio: np.ndarray | bytes | AudioResult,
         target_phrase: str | None = None,
         threshold: float | None = None,
+        grammar_mode: str | None = None,
+        extra_hints: list[str] | tuple[str, ...] | None = None,
     ) -> PassphraseMatchResult:
         """
         Transcribe spoken audio offline and match against target_phrase.
@@ -198,15 +235,15 @@ class PhraseRecognizer:
                 float_wav = np.clip(float_wav * gain, -0.98, 0.98).astype(np.float32)
         pcm_bytes = AudioPreprocessor.float32_to_pcm16(float_wav)
 
+        active_mode = grammar_mode or self.grammar_mode
+        if active_mode not in ("strict", "open"):
+            raise ValueError(f"Unsupported grammar_mode: {active_mode!r}")
+
         t0 = time.perf_counter()
 
-        # Build grammar constraint for keyword spotting if target_phrase is provided
-        if target_phrase:
-            norm_target = self.normalize_text(target_phrase)
-            words = norm_target.split()
-            # Grammar includes full phrase, individual component words, and unknown token
-            grammar_tokens = list(dict.fromkeys([norm_target] + words + ["[unk]"]))
-            grammar_json = json.dumps(grammar_tokens)
+        # Build constrained Vosk grammar when target_phrase is provided in strict mode
+        if target_phrase and active_mode == "strict":
+            grammar_json = self.build_phrase_grammar(target_phrase, extra_hints=extra_hints)
             recognizer = vosk.KaldiRecognizer(self.model, self.DEFAULT_SAMPLE_RATE, grammar_json)
         else:
             recognizer = vosk.KaldiRecognizer(self.model, self.DEFAULT_SAMPLE_RATE)

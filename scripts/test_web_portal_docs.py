@@ -76,6 +76,13 @@ class TestWebPortalDocs(unittest.TestCase):
         self.assertIn("guide.html", readme)
         self.assertTrue(re.search(r"## \[Unreleased\]", changelog))
 
+    def test_release_deployment_qa_checks_pass(self):
+        """Issue 43: Verify full web portal, docs, and bundler QA checks pass."""
+        from scripts.verify_release_deployment import check_docs_portal, check_opensource_and_workflows
+
+        self.assertTrue(check_docs_portal())
+        self.assertTrue(check_opensource_and_workflows())
+
 
 if __name__ == "__main__":
     unittest.main()

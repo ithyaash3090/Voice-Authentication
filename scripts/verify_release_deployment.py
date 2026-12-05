@@ -36,14 +36,14 @@ class LinkCollector(HTMLParser):
 
 def check_docs_portal() -> bool:
     docs_dir = os.path.join(BASE_DIR, "docs")
-    required = ["index.html", "contribute.html", "styles.css", "app.js"]
+    required = ["index.html", "guide.html", "contribute.html", "styles.css", "app.js"]
     for name in required:
         path = os.path.join(docs_dir, name)
         if not os.path.isfile(path) or os.path.getsize(path) == 0:
             print(f"[FAIL] Missing or empty web asset: {path}")
             return False
 
-    for page in ("index.html", "contribute.html"):
+    for page in ("index.html", "guide.html", "contribute.html"):
         page_path = os.path.join(docs_dir, page)
         html = open(page_path, "r", encoding="utf-8").read()
         parser = LinkCollector()
@@ -57,11 +57,23 @@ def check_docs_portal() -> bool:
                 return False
 
     index_html = open(os.path.join(docs_dir, "index.html"), "r", encoding="utf-8").read()
-    if "VoiceAuth-Win11-Setup.zip" not in index_html:
-        print("[FAIL] docs/index.html does not reference VoiceAuth-Win11-Setup.zip")
+    guide_html = open(os.path.join(docs_dir, "guide.html"), "r", encoding="utf-8").read()
+    styles_css = open(os.path.join(docs_dir, "styles.css"), "r", encoding="utf-8").read()
+
+    if "/releases/latest/download/VoiceAuth-Setup.exe" not in index_html:
+        print("[FAIL] docs/index.html missing direct VoiceAuth-Setup.exe binary download link")
+        return False
+    if "/releases/latest/download/VoiceAuth-Win11-Setup.zip" not in index_html:
+        print("[FAIL] docs/index.html does not reference direct VoiceAuth-Win11-Setup.zip link")
+        return False
+    if "radial-gradient" in styles_css:
+        print("[FAIL] docs/styles.css still contains radial-gradient cliché styling")
+        return False
+    if "Test Mic (2s)" not in guide_html or "VoiceAuthService" not in guide_html:
+        print("[FAIL] docs/guide.html missing mic pre-test or service guidance")
         return False
 
-    print("[PASS] Web portal assets and local links validated.")
+    print("[PASS] Web portal assets, direct installer links, and customer guide validated.")
     return True
 
 
@@ -140,28 +152,54 @@ def check_release_bundle() -> bool:
                 if not any(n.endswith("/" + required) for n in names):
                     print(f"[FAIL] Release archive missing required file: {required}")
                     return False
-            for forbidden in ("vault.dat", "user_voiceprint.dat", "auth_debug.log", "python_path.txt", "/nul"):
+            for forbidden in ("vault.dat", "user_voiceprint.dat", "mic_config.json", "auth_debug.log", "python_path.txt", "/nul"):
                 if any(n.endswith(forbidden) for n in names):
                     print(f"[FAIL] Sensitive/invalid file leaked into release archive: {forbidden}")
                     return False
 
-    print("[PASS] Reproducible Windows 11 release ZIP and SHA256SUMS verified cleanly.")
+    from scripts.build_desktop_exe import build_pyinstaller_command
+    iss_path = os.path.join(BASE_DIR, "installer", "VoiceAuth.iss")
+    if not os.path.isfile(iss_path):
+        print("[FAIL] Missing installer/VoiceAuth.iss")
+        return False
+    cmd = build_pyinstaller_command(icon_path="VoiceAuth.ico")
+    if "--windowed" not in cmd and "--noconsole" not in cmd:
+        print("[FAIL] VoiceAuth.exe bundler command missing windowed/noconsole flag")
+        return False
+
+    print("[PASS] Reproducible Windows 11 release ZIP, VoiceAuth.exe config, Inno script & SHA256SUMS verified.")
+    return True
+
+
+def check_modulation_and_diagnostics() -> bool:
+    from scripts.lockscreen_diagnostics import check_models, run_unlock_latency_benchmark
+
+    models_item = check_models(BASE_DIR)
+    if not models_item.ok:
+        print(f"[FAIL] {models_item.detail}")
+        return False
+    bench = run_unlock_latency_benchmark(base_dir=BASE_DIR, threshold_ms=500.0)
+    if not bench.ok:
+        print(f"[FAIL] Unlock latency budget exceeded: {bench.detail}")
+        return False
+    print(f"[PASS] Lock Screen pre-flight & unlock latency verified ({bench.detail}).")
     return True
 
 
 def main() -> int:
     print("=" * 70)
-    print("ISSUE 27: END-TO-END WEB PORTAL & RELEASE DEPLOYMENT QA")
+    print("ISSUE 43: END-TO-END CUSTOMER FLOW & RELEASE DEPLOYMENT QA")
     print("=" * 70)
     checks = [
         check_docs_portal(),
         check_opensource_and_workflows(),
         check_fluent_icon_and_dll(),
         check_release_bundle(),
+        check_modulation_and_diagnostics(),
     ]
     print("=" * 70)
     if all(checks):
-        print("ALL RELEASE & WEB PORTAL QA CHECKS PASSED (4/4).")
+        print(f"ALL RELEASE & WEB PORTAL QA CHECKS PASSED ({len(checks)}/{len(checks)}).")
         return 0
     print("RELEASE QA CHECKS FAILED.")
     return 1

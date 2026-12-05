@@ -121,6 +121,25 @@ class TestPhraseRecognizer(unittest.TestCase):
         self.assertEqual(d["confidence"], 1.0)
         self.assertEqual(d["latency_ms"], 25.4)
 
+    def test_grammar_hint_builder_and_unk_penalty(self):
+        """Issue 70: Verify strict Vosk grammar tokens and [unk] mismatch penalty."""
+        import json
+
+        grammar = json.loads(self.recognizer.build_phrase_grammar("open my computer!", extra_hints=["please"]))
+        self.assertEqual(grammar[0], "open my computer")
+        self.assertIn("please", grammar)
+        self.assertEqual(grammar[-1], "[unk]")
+
+        score_unk = self.recognizer.compute_similarity("open [unk] computer", "open my computer")
+        self.assertLess(score_unk, 0.82)
+        self.assertEqual(self.recognizer.compute_similarity("[unk]", "open my computer"), 0.0)
+
+        audio = np.zeros(16000, dtype=np.float32)
+        res_open = self.recognizer.recognize(audio, target_phrase="open my computer", grammar_mode="open")
+        self.assertIsInstance(res_open, PassphraseMatchResult)
+        with self.assertRaises(ValueError):
+            self.recognizer.recognize(audio, target_phrase="open my computer", grammar_mode="invalid")
+
 
 if __name__ == "__main__":
     unittest.main()

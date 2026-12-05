@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace VoiceAuth.Service
@@ -92,7 +93,7 @@ namespace VoiceAuth.Service
         int UnregisterEndpointNotificationCallback(IMMNotificationClient client);
     }
 
-    [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B1E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IMMDeviceCollection
     {
         [PreserveSig]
@@ -171,6 +172,43 @@ namespace VoiceAuth.Service
         int GetNextPacketSize(out uint pNumFramesInNextPacket);
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROPERTYKEY
+    {
+        public Guid fmtid;
+        public uint pid;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROPVARIANT
+    {
+        public ushort vt;
+        public ushort wReserved1;
+        public ushort wReserved2;
+        public ushort wReserved3;
+        public IntPtr p;
+        public IntPtr p2;
+    }
+
+    [Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IPropertyStore
+    {
+        [PreserveSig]
+        int GetCount(out uint cProps);
+
+        [PreserveSig]
+        int GetAt(uint iProp, out PROPERTYKEY pkey);
+
+        [PreserveSig]
+        int GetValue(ref PROPERTYKEY key, out PROPVARIANT pv);
+
+        [PreserveSig]
+        int SetValue(ref PROPERTYKEY key, ref PROPVARIANT propvar);
+
+        [PreserveSig]
+        int Commit();
+    }
+
     [Guid("7991EEC9-7E89-4D85-8390-6C703CEC60C0"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IMMNotificationClient
     {
@@ -218,6 +256,17 @@ namespace VoiceAuth.Service
         public bool IsCapturing { get; private set; }
         public string ActiveDeviceName { get; private set; }
         public bool IsUsingFallback { get; private set; }
+        public string PreferredMicHint { get; private set; }
+        public string PreferredMicConfigPath { get; set; }
+
+        [DllImport("ole32.dll")]
+        private static extern int PropVariantClear(ref PROPVARIANT pvar);
+
+        private static readonly PROPERTYKEY PKEY_Device_FriendlyName = new PROPERTYKEY
+        {
+            fmtid = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"),
+            pid = 14
+        };
 
         public event Action<byte[]> OnAudioDataAvailable;
         public event Action<string> OnLogMessage;
@@ -255,7 +304,96 @@ namespace VoiceAuth.Service
         }
 
         /// <summary>
-        /// Selects default recording endpoint or searches for fallback active capture devices.
+        /// Reads the persisted user-tested microphone label from mic_config.json so Session 0
+        /// prioritizes the exact verified endpoint when available.
+        /// </summary>
+        public string LoadPreferredMicHint()
+        {
+            try
+            {
+                List<string> candidates = new List<string>();
+                if (!string.IsNullOrEmpty(PreferredMicConfigPath))
+                {
+                    candidates.Add(PreferredMicConfigPath);
+                }
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                candidates.Add(Path.Combine(baseDir, "mic_config.json"));
+                DirectoryInfo parent = Directory.GetParent(baseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (parent != null)
+                {
+                    candidates.Add(Path.Combine(parent.FullName, "mic_config.json"));
+                }
+                candidates.Add(Path.Combine(Directory.GetCurrentDirectory(), "mic_config.json"));
+                try
+                {
+                    object regDir = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\VoiceAuthentication", "InstallDir", null);
+                    if (regDir is string && !string.IsNullOrEmpty((string)regDir))
+                    {
+                        candidates.Add(Path.Combine((string)regDir, "mic_config.json"));
+                    }
+                }
+                catch { }
+
+                foreach (string path in candidates)
+                {
+                    if (!File.Exists(path)) continue;
+                    string json = File.ReadAllText(path, Encoding.UTF8);
+                    Match m = Regex.Match(json, "\"device_label\"\\s*:\\s*\"([^\"]+)\"");
+                    if (!m.Success) continue;
+                    string label = m.Groups[1].Value.Trim();
+                    int idxSep = label.IndexOf("] ");
+                    if (idxSep >= 0 && idxSep + 2 < label.Length)
+                    {
+                        label = label.Substring(idxSep + 2);
+                    }
+                    label = Regex.Replace(label, "\\s*\\([^()]*\\)\\s*(\\[Default\\])?\\s*$", "").Trim();
+                    if (!string.IsNullOrEmpty(label))
+                    {
+                        PreferredMicHint = label;
+                        return label;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log(string.Format("Warning reading mic_config.json: {0}", ex.Message));
+            }
+            PreferredMicHint = null;
+            return null;
+        }
+
+        private static string GetDeviceFriendlyName(IMMDevice device)
+        {
+            IntPtr storePtr = IntPtr.Zero;
+            PROPVARIANT pv = new PROPVARIANT();
+            try
+            {
+                int hr = device.OpenPropertyStore(0 /* STGM_READ */, out storePtr);
+                if (hr != 0 || storePtr == IntPtr.Zero) return null;
+                IPropertyStore store = (IPropertyStore)Marshal.GetObjectForIUnknown(storePtr);
+                PROPERTYKEY key = PKEY_Device_FriendlyName;
+                if (store.GetValue(ref key, out pv) == 0 && pv.vt == 31 /* VT_LPWSTR */ && pv.p != IntPtr.Zero)
+                {
+                    return Marshal.PtrToStringUni(pv.p);
+                }
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                try { PropVariantClear(ref pv); } catch { }
+                if (storePtr != IntPtr.Zero)
+                {
+                    try { Marshal.Release(storePtr); } catch { }
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Selects user-synced verified mic if plugged in, else default WASAPI endpoint or active fallback.
         /// </summary>
         public bool SelectCaptureDevice()
         {
@@ -267,8 +405,67 @@ namespace VoiceAuth.Service
             _device = null;
             ActiveDeviceName = "Unknown";
             IsUsingFallback = false;
+            string preferredHint = LoadPreferredMicHint();
 
-            // 1. Try to acquire Default Console Audio Capture Device
+            // 0. Priority: Match user-tested microphone from mic_config.json
+            if (!string.IsNullOrEmpty(preferredHint) && _enumerator != null)
+            {
+                try
+                {
+                    IMMDeviceCollection collection;
+                    int hr = _enumerator.EnumAudioEndpoints(EDataFlow.eCapture, DeviceState.Active, out collection);
+                    if (hr == 0 && collection != null)
+                    {
+                        uint count;
+                        collection.GetCount(out count);
+                        string token = preferredHint.Length > 24 ? preferredHint.Substring(0, 24) : preferredHint;
+                        string stem = Regex.Replace(preferredHint, "\\s*\\([^()]*\\).*$", "");
+                        stem = Regex.Replace(stem, "\\s+\\d+$", "").Trim();
+                        IMMDevice stemMatch = null;
+                        string stemMatchDesc = null;
+
+                        for (uint i = 0; i < count; i++)
+                        {
+                            IMMDevice candidate;
+                            if (collection.Item(i, out candidate) == 0 && candidate != null)
+                            {
+                                string devId;
+                                candidate.GetId(out devId);
+                                string friendly = GetDeviceFriendlyName(candidate) ?? devId ?? "";
+                                if (friendly.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    _device = candidate;
+                                    ActiveDeviceName = string.Format("Synced User Mic: {0} ({1})", friendly, devId);
+                                    IsUsingFallback = false;
+                                    Log(string.Format("Synced Session 0 endpoint with tested mic profile: {0}", ActiveDeviceName));
+                                    return true;
+                                }
+                                if (stemMatch == null && stem.Length >= 6 &&
+                                    friendly.IndexOf(stem, StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    stemMatch = candidate;
+                                    stemMatchDesc = string.Format("Synced User Mic: {0} ({1})", friendly, devId);
+                                }
+                            }
+                        }
+                        if (stemMatch != null)
+                        {
+                            _device = stemMatch;
+                            ActiveDeviceName = stemMatchDesc;
+                            IsUsingFallback = false;
+                            Log(string.Format("Synced Session 0 endpoint via device family stem '{0}': {1}", stem, ActiveDeviceName));
+                            return true;
+                        }
+                    }
+                    Log(string.Format("Tested user mic '{0}' unavailable; falling back to default WASAPI endpoint.", preferredHint));
+                }
+                catch (Exception ex)
+                {
+                    Log(string.Format("Preferred mic sync lookup failed: {0}. Falling back to default endpoint.", ex.Message));
+                }
+            }
+
+            // 1. Fallback to Default Console Audio Capture Device
             try
             {
                 int hr = _enumerator.GetDefaultAudioEndpoint(EDataFlow.eCapture, ERole.eConsole, out _device);

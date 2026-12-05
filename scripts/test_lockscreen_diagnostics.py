@@ -52,6 +52,27 @@ class TestLockscreenDiagnostics(unittest.TestCase):
         self.assertFalse(item.ok)
         self.assertEqual(item.status_code, "PIPE_NOT_FOUND")
 
+    def test_unlock_latency_benchmark_and_worker_telemetry(self):
+        """Issues 67 & 69: Verify stage latency harness and synced mic worker telemetry."""
+        from scripts.lockscreen_diagnostics import run_unlock_latency_benchmark
+        from scripts.service_auth_worker import HeadlessAuthWorker, get_synced_mic_info
+
+        bench = run_unlock_latency_benchmark(threshold_ms=1000.0)
+        self.assertTrue(bench.ok, bench.detail)
+        self.assertGreater(bench.speaker_ms, 0.0)
+        self.assertGreater(bench.asr_ms, 0.0)
+        self.assertIn("Total=", bench.detail)
+
+        mic_info = get_synced_mic_info(os.path.join(self.base, "missing_mic.json"))
+        self.assertEqual(mic_info["device_label"], "default")
+        self.assertFalse(mic_info["tested_ok"])
+
+        worker = HeadlessAuthWorker(profile_path=os.path.join(self.base, "missing_vp.dat"))
+        outcome = worker.verify_wav(os.path.join(self.base, "missing.wav"))
+        self.assertEqual(outcome, "FAIL:NO_PROFILE")
+        self.assertEqual(worker.last_telemetry.get("outcome"), "FAIL:NO_PROFILE")
+        self.assertIn("total_ms", worker.last_telemetry)
+
 
 if __name__ == "__main__":
     unittest.main()

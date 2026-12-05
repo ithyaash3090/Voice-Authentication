@@ -310,3 +310,91 @@ def probe_best_working_mic(candidate_indices: Optional[List[int]] = None) -> Mic
             continue
 
     return MicProbeResult(False, None, "", 0, "No working input microphone responded to stream probe.")
+
+
+@dataclass
+class UnlockLatencyBenchmark:
+    """Breakdown of pre-logon verification pipeline latency (Issue 69)."""
+
+    ok: bool
+    vad_ms: float
+    asr_ms: float
+    speaker_ms: float
+    liveness_ms: float
+    total_ms: float
+    pipe_ms: Optional[float]
+    detail: str
+
+
+def run_unlock_latency_benchmark(
+    base_dir: str = BASE_DIR,
+    pipe_path: str = PIPE_PATH,
+    threshold_ms: float = 500.0,
+) -> UnlockLatencyBenchmark:
+    """Measure end-to-end VAD + Vosk ASR + ECAPA-TDNN + Liveness latency and optional pipe RTT."""
+    import numpy as np
+    from core_engine.anti_spoofing import SpectralLivenessFilter
+    from core_engine.audio_capture import AudioCaptureEngine, AudioConfig, AudioPreprocessor
+    from core_engine.phrase_recognizer import PhraseRecognizer
+    from core_engine.speaker_verifier import SpeakerVerifier
+
+    t = np.linspace(0, 1.5, int(16000 * 1.5), endpoint=False)
+    synthetic_wave = (
+        0.18 * np.sin(2 * np.pi * 150.0 * t)
+        + 0.12 * np.sin(2 * np.pi * 300.0 * t)
+        + 0.06 * np.sin(2 * np.pi * 920.0 * t)
+    ).astype(np.float32)
+    pcm = AudioPreprocessor.float32_to_pcm16(synthetic_wave)
+
+    capture = AudioCaptureEngine(AudioConfig(sample_rate=16000))
+    recognizer = PhraseRecognizer(grammar_mode="strict")
+    verifier = SpeakerVerifier()
+    liveness = SpectralLivenessFilter(sample_rate=16000)
+
+    # Warm models with one quick call, then measure deterministic verification pass
+    _ = verifier.extract_embedding(synthetic_wave)
+    _ = recognizer.recognize(pcm, target_phrase="open my computer")
+
+    t0 = time.perf_counter()
+    res = capture.process_raw_pcm(pcm)
+    vad_ms = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    _ = recognizer.recognize(res.pcm_bytes if len(res.pcm_bytes) > 0 else pcm, target_phrase="open my computer")
+    asr_ms = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    emb = verifier.extract_embedding(synthetic_wave)
+    _ = verifier.compute_similarity(emb, emb)
+    speaker_ms = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    _ = liveness.analyze_liveness(synthetic_wave, sample_rate=16000)
+    liveness_ms = (time.perf_counter() - t0) * 1000.0
+
+    total_ms = vad_ms + asr_ms + speaker_ms + liveness_ms
+
+    pipe_ms: Optional[float] = None
+    pipe_item = probe_named_pipe(pipe_path=pipe_path)
+    if pipe_item.ok and "Connected in " in pipe_item.detail:
+        try:
+            pipe_ms = float(pipe_item.detail.split("Connected in ", 1)[1].split(" ms", 1)[0])
+        except Exception:
+            pipe_ms = None
+
+    ok = total_ms < threshold_ms
+    detail = (
+        f"VAD={vad_ms:.1f}ms ASR={asr_ms:.1f}ms Speaker={speaker_ms:.1f}ms "
+        f"Liveness={liveness_ms:.1f}ms Total={total_ms:.1f}ms"
+        + (f" PipeRTT={pipe_ms:.2f}ms" if pipe_ms is not None else " (Pipe idle)")
+    )
+    return UnlockLatencyBenchmark(
+        ok=ok,
+        vad_ms=round(vad_ms, 2),
+        asr_ms=round(asr_ms, 2),
+        speaker_ms=round(speaker_ms, 2),
+        liveness_ms=round(liveness_ms, 2),
+        total_ms=round(total_ms, 2),
+        pipe_ms=round(pipe_ms, 2) if pipe_ms is not None else None,
+        detail=detail,
+    )
