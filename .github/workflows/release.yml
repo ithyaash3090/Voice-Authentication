@@ -48,18 +48,19 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           if exist requirements.txt pip install -r requirements.txt
-          pip install pyinstaller
+          pip install pyinstaller pillow
 
       - name: Build Standalone VoiceAuth.exe & VoiceAuth-Setup.exe
         shell: cmd
         run: |
-          if exist scripts\build_exe.py (
-            python scripts\build_exe.py
+          if exist scripts\build_desktop_exe.py (
+            python scripts\build_desktop_exe.py --output-dir dist
           ) else (
             pyinstaller --noconfirm --noconsole --onefile --name VoiceAuth --distpath dist enrollment_app\app.py
           )
-          if exist scripts\build_installer.py (
-            python scripts\build_installer.py
+          where ISCC.exe >nul 2>&1
+          if %ERRORLEVEL% equ 0 (
+            ISCC.exe /Odist installer\VoiceAuth.iss
           ) else (
             copy /Y dist\VoiceAuth.exe dist\VoiceAuth-Setup.exe
           )
@@ -68,7 +69,7 @@ jobs:
         shell: cmd
         run: |
           python scripts\build_release_bundle.py --require-binaries
-          python -c "import hashlib, pathlib; dist=pathlib.Path('dist'); lines=[]; [lines.append(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}') for p in sorted(dist.iterdir()) if p.is_file() and p.name in {'VoiceAuth.exe', 'VoiceAuth-Setup.exe', 'VoiceAuth-Win11-Setup.zip'}]; (dist / 'SHA256SUMS.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')"
+          python -c "import hashlib, pathlib; dist=pathlib.Path('dist'); existing=(dist / 'SHA256SUMS.txt').read_text(encoding='utf-8').splitlines() if (dist / 'SHA256SUMS.txt').exists() else []; extra=[f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}' for p in sorted(dist.iterdir()) if p.is_file() and p.name in {'VoiceAuth.exe', 'VoiceAuth-Setup.exe'}]; (dist / 'SHA256SUMS.txt').write_text('\n'.join(extra + existing) + '\n', encoding='utf-8')"
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
