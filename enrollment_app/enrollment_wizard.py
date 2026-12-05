@@ -884,15 +884,45 @@ class EnrollmentWizardView(ctk.CTkFrame):
         else:
             self.start_take_recording()
 
+    def reset_enrollment_takes(self):
+        """Clear all recorded takes and reset Take 1-5 modulation badges and button state."""
+        self.engine.reset()
+        self.is_recording = False
+        self.audio_buffer.clear()
+        for idx, lbl in enumerate(self.take_labels):
+            guide = MODULATION_GUIDES[idx] if idx < len(MODULATION_GUIDES) else f"Style {idx + 1}"
+            lbl.configure(text=f"Take {idx + 1}\n{guide}", fg_color="#262B35")
+        self.save_button.configure(state="disabled")
+        self.record_button.configure(text="Record Take 1", fg_color=["#3B8ED0", "#1F6AA5"])
+        self.rec_progress.set(0.0)
+        self.level_bar.set(0.0)
+        if hasattr(self, "metrics_label"):
+            self.metrics_label.configure(
+                text="Acoustic Status: Ready for Take 1",
+                text_color="gray75",
+            )
+
+    def _handle_stream_error(self, error_msg: str):
+        """Restore button labels and recording state cleanly when input stream opening fails."""
+        self.is_recording = False
+        self.instruction_label.configure(
+            text=f"Microphone error: {error_msg}",
+            text_color="firebrick",
+        )
+        if len(self.engine.takes) >= self.engine.target_takes:
+            self.record_button.configure(text="Re-record All Takes", fg_color="gray40")
+        else:
+            current_take = len(self.engine.takes) + 1
+            self.record_button.configure(
+                text=f"Record Take {current_take}",
+                fg_color=["#3B8ED0", "#1F6AA5"],
+            )
+
     def start_take_recording(self):
         """Record audio for 2.8 seconds on a background thread."""
         stop_voice_prompt()
         if len(self.engine.takes) >= self.engine.target_takes:
-            self.engine.reset()
-            for idx, lbl in enumerate(self.take_labels):
-                guide = MODULATION_GUIDES[idx] if idx < len(MODULATION_GUIDES) else f"Style {idx + 1}"
-                lbl.configure(text=f"Take {idx + 1}\n{guide}", fg_color="#262B35")
-            self.save_button.configure(state="disabled")
+            self.reset_enrollment_takes()
 
         entered_phrase = self.passphrase_entry.get().strip()
         if entered_phrase:
@@ -929,6 +959,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
                     except RuntimeError:
                         pass
 
+            stream_failed = False
             try:
                 stream, actual_rate = open_resilient_input_stream(
                     self.device_index,
@@ -941,19 +972,18 @@ class EnrollmentWizardView(ctk.CTkFrame):
                 with stream:
                     time.sleep(duration_sec)
             except Exception as e:
+                stream_failed = True
+                err_text = str(e)
                 try:
-                    self.after(
-                        0,
-                        self.instruction_label.configure,
-                        {"text": f"Microphone error: {str(e)}", "text_color": "firebrick"},
-                    )
+                    self.after(0, lambda msg=err_text: self._handle_stream_error(msg))
                 except RuntimeError:
                     pass
 
-            try:
-                self.after(0, self.finish_take_recording)
-            except RuntimeError:
-                pass
+            if not stream_failed:
+                try:
+                    self.after(0, self.finish_take_recording)
+                except RuntimeError:
+                    pass
 
         threading.Thread(target=record_thread, daemon=True).start()
 
