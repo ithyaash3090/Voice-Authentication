@@ -92,9 +92,14 @@ class HeadlessAuthWorker:
                 _log_diag(f"REJECT: MULTI_VOICE (score={ov_score:.3f})")
                 return "FAIL:MULTI_VOICE"
 
-            # 2. Strict Offline Vosk exact-passphrase match
-            match_res = self.recognizer.recognize(result.pcm_bytes, target_phrase=self.passphrase, threshold=0.82)
-            if not match_res.matched:
+            # 2. Strict Offline Vosk exact-passphrase match (>= 0.82 required)
+            strict_phrase_threshold = 0.82
+            match_res = self.recognizer.recognize(
+                result.pcm_bytes,
+                target_phrase=self.passphrase,
+                threshold=strict_phrase_threshold,
+            )
+            if not match_res.matched or match_res.confidence < strict_phrase_threshold:
                 _log_diag(
                     f"REJECT: PHRASE_MISMATCH (heard='{match_res.transcribed_text}', expected='{self.passphrase}', conf={match_res.confidence:.3f})"
                 )
