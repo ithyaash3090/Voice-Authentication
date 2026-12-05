@@ -498,7 +498,7 @@ This document defines the 14-day task backlog for developing and testing the off
   - Acceptance Criteria: First-time non-technical Windows 11 users can follow the guide without opening a terminal.
 
 - [ ] **Issue 43: End-to-End Customer Flow QA (Website -> Installer -> GUI -> Lock Screen)**
-  - Assignee: @ithyaash3090
+  - Assignee: @rohitravi24
   - Branch: issue-43-v3-end-to-end-qa
   - Directory: scripts/verify_release_deployment.py
   - Phase: Phase 14
@@ -705,7 +705,7 @@ This document defines the 14-day task backlog for developing and testing the off
   - Acceptance Criteria: Exact target passphrases recognize reliably under vocal modulations while substituted phrases remain rejected.
 - [x] **Issue 71: End-to-End 5–6 Modulation Unlock & Website Link QA Suite** *(Consolidated into Issue 43)*
 - [ ] **Issue 72: Final v3.0 Release Checklist, Changelog & Clean Docs Sync**
-  - Assignee: @rohitravi24
+  - Assignee: @ithyaash3090
   - Branch: issue-72-v3-release-docs-sync
   - Directory: README.md, ISSUES.md
   - Phase: Phase 17

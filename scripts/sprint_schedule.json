@@ -1,5 +1,5 @@
 {
-  "current_batch_index": 16,
+  "current_batch_index": 19,
   "batches": [
     {
       "batch_id": 1,
@@ -600,37 +600,9 @@
     },
     {
       "batch_id": 19,
-      "days": "Phase 14 & Phase 17 (Final 8 Remaining Issues - 4 Each)",
-      "status": "pending",
+      "days": "Phase 17 (Final Lock Screen & Docs Hardening - 4 Issues)",
+      "status": "published",
       "issues": [
-        {
-          "title": "Issue 40: Website Visual Refurbish \u2014 Authentic Windows Software Design",
-          "assignee": "ithyaash3090",
-          "branch": "issue-40-website-visual-refurbish",
-          "directory": "docs/index.html, docs/styles.css",
-          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 14 (Website & Customer Flow \u2014 supersedes Issue 61)\nDirectory: docs/index.html, docs/styles.css\nBranch: issue-40-website-visual-refurbish\n\nObjectives:\n1. Replace AI-style neon gradients, decorative badges, and generic cards with a crisp, restrained Windows software product layout.\n2. Showcase authentic product visuals (app setup flow + lock screen unlock experience) and clear 3-step customer instructions.\n\nAcceptance Criteria:\nWebsite reads and looks like a genuine native Windows utility landing page.\n\nReference: ISSUES.md"
-        },
-        {
-          "title": "Issue 41: Direct Windows Installer Download (Zero GitHub Repo Redirects)",
-          "assignee": "ithyaash3090",
-          "branch": "issue-41-direct-download-flow",
-          "directory": "docs/index.html, docs/app.js",
-          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 14 (Website & Customer Flow \u2014 supersedes Issue 62)\nDirectory: docs/index.html, docs/app.js\nBranch: issue-41-direct-download-flow\n\nObjectives:\n1. Point primary download buttons directly to the latest VoiceAuth-Setup.exe / VoiceAuth-Win11-Setup.zip binary asset URL so clicking Download starts the file download immediately instead of redirecting to the GitHub repository.\n2. Keep open-source/repository links subtle in the footer for developers only.\n\nAcceptance Criteria:\nClicking \"Download for Windows 11\" triggers an immediate file download without leaving the product page.\n\nReference: ISSUES.md"
-        },
-        {
-          "title": "Issue 42: Customer Getting Started & Lock Screen Troubleshooting Guide",
-          "assignee": "ithyaash3090",
-          "branch": "issue-42-customer-getting-started",
-          "directory": "docs/guide.html, docs/index.html",
-          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 14 (Website & Customer Flow \u2014 supersedes Issue 63)\nDirectory: docs/guide.html, docs/index.html\nBranch: issue-42-customer-getting-started\n\nObjectives:\n1. Replace developer-heavy instructions on the main customer path with a plain-English setup guide (Download -> Open VoiceAuth -> Win + L) and Lock Screen / Mic Pre-Test troubleshooting FAQ.\n\nAcceptance Criteria:\nFirst-time non-technical Windows 11 users can follow the guide without opening a terminal.\n\nReference: ISSUES.md"
-        },
-        {
-          "title": "Issue 43: End-to-End Customer Flow QA (Website -> Installer -> GUI -> Lock Screen)",
-          "assignee": "ithyaash3090",
-          "branch": "issue-43-v3-end-to-end-qa",
-          "directory": "scripts/verify_release_deployment.py",
-          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 14 (Website & Customer Flow \u2014 supersedes Issue 71)\nDirectory: scripts/verify_release_deployment.py\nBranch: issue-43-v3-end-to-end-qa\n\nObjectives:\n1. Update automated QA to verify direct binary download URLs (no repo redirects on primary CTAs), refurbished docs/ integrity, VoiceAuth.exe build checks, 5-6 modulation unlock checks, and Named Pipe ACL diagnostics.\n\nAcceptance Criteria:\nFull release QA suite passes 100% before tagging any future release.\n\nReference: ISSUES.md"
-        },
         {
           "title": "Issue 67: Session 0 Service WASAPI Fallback Sync With Tested User Microphone",
           "assignee": "rohitravi24",
@@ -654,11 +626,17 @@
         },
         {
           "title": "Issue 72: Final v3.0 Release Checklist, Changelog & Clean Docs Sync",
-          "assignee": "rohitravi24",
+          "assignee": "ithyaash3090",
           "branch": "issue-72-v3-release-docs-sync",
           "directory": "README.md, ISSUES.md",
-          "body": "Assigned to @rohitravi24.\n\nPhase: Phase 17 (Lock Screen & Docs Hardening)\nDirectory: README.md, ISSUES.md\nBranch: issue-72-v3-release-docs-sync\n\nObjectives:\n1. Update README.md, release checklist notes, and user setup documentation to match the 5-6 modulation workflow and Windows Installer packaging (do NOT publish a version tag/release until requested).\n\nAcceptance Criteria:\nRepository docs accurately match the desktop app, installer, and lock screen architecture.\n\nReference: ISSUES.md"
+          "body": "Assigned to @ithyaash3090.\n\nPhase: Phase 17 (Lock Screen & Docs Hardening)\nDirectory: README.md, ISSUES.md\nBranch: issue-72-v3-release-docs-sync\n\nObjectives:\n1. Update README.md, release checklist notes, and user setup documentation to match the 5-6 modulation workflow and Windows Installer packaging (do NOT publish a version tag/release until requested).\n\nAcceptance Criteria:\nRepository docs accurately match the desktop app, installer, and lock screen architecture.\n\nReference: ISSUES.md"
         }
+      ],
+      "published_urls": [
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/135",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/136",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/137",
+        "https://github.com/ithyaash3090/Voice-Authentication/issues/138"
       ]
     }
   ]
