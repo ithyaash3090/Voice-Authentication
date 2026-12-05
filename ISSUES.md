@@ -498,13 +498,13 @@ This document defines the 14-day task backlog for developing and testing the off
   - Acceptance Criteria: First-time non-technical Windows 11 users can follow the guide without opening a terminal.
 
 - [ ] **Issue 43: End-to-End Customer Flow QA (Website -> Installer -> GUI -> Lock Screen)**
-  - Assignee: @rohitravi24
+  - Assignee: @ithyaash3090
   - Branch: issue-43-v3-end-to-end-qa
   - Directory: scripts/verify_release_deployment.py
   - Phase: Phase 14
   - Objectives:
-    - Update automated QA to verify direct binary download URLs (no repo redirects on primary CTAs), refurbished `docs/` integrity, `VoiceAuth.exe` build checks, and Named Pipe ACL diagnostics.
-  - Acceptance Criteria: Full v3.0 release QA suite passes 100% before tagging `v3.0.0`.
+    - Update automated QA to verify direct binary download URLs (no repo redirects on primary CTAs), refurbished `docs/` integrity, `VoiceAuth.exe` build checks, 5–6 modulation unlock verification, and Named Pipe ACL diagnostics.
+  - Acceptance Criteria: Full v3.0 release QA suite passes 100% before tagging a release.
 
 ---
 
@@ -671,16 +671,44 @@ This document defines the 14-day task backlog for developing and testing the off
 
 ---
 
-### Phase 17 (Day 2 Sprint Queue — 6 Issues Each): Website Refurbish, Packaging & Lock Screen E2E Hardening
-- [ ] **Issue 61: Refurbish Product Website Styling Without AI Cliché Gradients** (@ithyaash3090)
-- [ ] **Issue 62: Direct Customer Installer Download Flow With Zero Repo Redirects** (@ithyaash3090)
-- [ ] **Issue 63: Plain-English Customer Onboarding & Microphone Pre-Test Guide Page** (@ithyaash3090)
-- [ ] **Issue 64: Windowed PyInstaller `VoiceAuth.exe` App Bundler With Custom Icon** (@ithyaash3090)
-- [ ] **Issue 65: Single-Click Windows 11 Installer (`VoiceAuth-Setup.exe`) & Start Menu Shortcuts** (@ithyaash3090)
-- [ ] **Issue 66: In-App Full Uninstall & Clean Registry Removal Wizard** (@ithyaash3090)
-- [ ] **Issue 67: Session 0 Service WASAPI Fallback Sync With Tested User Microphone** (@rohitravi24)
-- [ ] **Issue 68: Automated `VoiceAuth-Setup.exe` Artifact Build in Release Workflow** (@rohitravi24)
-- [ ] **Issue 69: Pre-Logon Lock Screen Status Telemetry & Latency Benchmark Harness** (@rohitravi24)
-- [ ] **Issue 70: Offline Vosk Grammar Hint Mode for Strict Passphrase Precision** (@rohitravi24)
-- [ ] **Issue 71: End-to-End 5–6 Modulation Unlock & Website Link QA Suite** (@rohitravi24)
-- [ ] **Issue 72: Final v3.0 Release Checklist, Changelog & Clean Docs Sync** (@rohitravi24)
+### Phase 17 (Final Sprint Queue — Deduplicated Against Issues 36–43): Lock Screen & v3.0 Docs Hardening
+- [x] **Issue 61: Refurbish Product Website Styling Without AI Cliché Gradients** *(Consolidated into Issue 40)*
+- [x] **Issue 62: Direct Customer Installer Download Flow With Zero Repo Redirects** *(Consolidated into Issue 41)*
+- [x] **Issue 63: Plain-English Customer Onboarding & Microphone Pre-Test Guide Page** *(Consolidated into Issue 42)*
+- [x] **Issue 64: Windowed PyInstaller `VoiceAuth.exe` App Bundler With Custom Icon** *(Completed via Issue 36)*
+- [x] **Issue 65: Single-Click Windows 11 Installer (`VoiceAuth-Setup.exe`) & Start Menu Shortcuts** *(Completed via Issue 37)*
+- [x] **Issue 66: In-App Full Uninstall & Clean Registry Removal Wizard** *(Completed via Issue 39)*
+- [ ] **Issue 67: Session 0 Service WASAPI Fallback Sync With Tested User Microphone**
+  - Assignee: @rohitravi24
+  - Branch: issue-67-session0-wasapi-sync
+  - Directory: service/AudioSessionCapture.cs, scripts/service_auth_worker.py
+  - Phase: Phase 17
+  - Objectives:
+    - Sync the persisted working microphone profile from `enrollment_app/mic_config.py` with Session 0 WASAPI capture and fallback enumeration so Lock Screen listening prioritizes the user-verified mic.
+  - Acceptance Criteria: Session 0 audio capture honors the tested working device name/rate with clean WASAPI fallback when unplugged.
+- [x] **Issue 68: Automated `VoiceAuth-Setup.exe` Artifact Build in Release Workflow** *(Completed via Issue 38)*
+- [ ] **Issue 69: Pre-Logon Lock Screen Status Telemetry & Latency Benchmark Harness**
+  - Assignee: @rohitravi24
+  - Branch: issue-69-lockscreen-latency-harness
+  - Directory: scripts/lockscreen_diagnostics.py, scripts/service_auth_worker.py
+  - Phase: Phase 17
+  - Objectives:
+    - Add a deterministic benchmark and pre-logon pipe status telemetry check measuring end-to-end capture -> ASR -> ECAPA-TDNN unlock latency.
+  - Acceptance Criteria: Diagnostics harness reports breakdown timings and pipe readiness with zero regression.
+- [ ] **Issue 70: Offline Vosk Grammar Hint Mode for Strict Passphrase Precision**
+  - Assignee: @rohitravi24
+  - Branch: issue-70-vosk-grammar-strict-mode
+  - Directory: core_engine/phrase_recognizer.py
+  - Phase: Phase 17
+  - Objectives:
+    - Add optional constrained Vosk phrase-grammar support alongside strict exact-phrase matching (`>= 0.82`) to improve offline accuracy on short custom passphrases without relaxing impostor rejection.
+  - Acceptance Criteria: Exact target passphrases recognize reliably under vocal modulations while substituted phrases remain rejected.
+- [x] **Issue 71: End-to-End 5–6 Modulation Unlock & Website Link QA Suite** *(Consolidated into Issue 43)*
+- [ ] **Issue 72: Final v3.0 Release Checklist, Changelog & Clean Docs Sync**
+  - Assignee: @rohitravi24
+  - Branch: issue-72-v3-release-docs-sync
+  - Directory: README.md, ISSUES.md
+  - Phase: Phase 17
+  - Objectives:
+    - Update `README.md`, release checklist notes, and user setup documentation to match the 5–6 modulation workflow and Windows Installer packaging (without publishing a version tag until approved).
+  - Acceptance Criteria: Repository docs accurately match the desktop app, installer, and lock screen architecture.
