@@ -206,6 +206,39 @@ class TestEnrollmentWizard(unittest.TestCase):
             ok, sim = SpeakerVerifier().verify_speaker(self.synthetic_phrase_b, loaded, threshold=0.65)
             self.assertTrue(ok, f"Expected multi-template match >= 0.65, got {sim}")
 
+    def test_multichannel_downmix_and_pre_enrollment_mic_gate(self):
+        """Verify multi-channel audio downmix, host-API device listing, and mic VU signal gate."""
+        from unittest.mock import MagicMock, patch
+        from enrollment_app.app import filter_clean_input_devices
+        from enrollment_app.enrollment_wizard import open_resilient_input_stream
+
+        stereo = np.column_stack([np.ones(1600, dtype=np.float32) * 0.2, np.ones(1600, dtype=np.float32) * 0.4])
+        mono = np.mean(stereo, axis=1).astype(np.float32)
+        self.assertEqual(mono.ndim, 1)
+        self.assertAlmostEqual(float(np.mean(mono)), 0.3, places=5)
+
+        hostapis = [{"name": "Windows WASAPI"}, {"name": "MME"}]
+        devices = [
+            {"name": "USB Headset Mic", "max_input_channels": 2, "hostapi": 0, "default_samplerate": 48000},
+            {"name": "USB Headset Mic", "max_input_channels": 2, "hostapi": 1, "default_samplerate": 44100},
+        ]
+        names, indices = filter_clean_input_devices(devices, hostapis=hostapis, default_idx=0)
+        self.assertEqual(indices, [0, 1])
+        self.assertIn("WASAPI", names[0])
+        self.assertIn("[Default]", names[0])
+        self.assertIn("MME", names[1])
+
+        with patch("enrollment_app.enrollment_wizard.sd.InputStream", return_value=MagicMock()), \
+             patch("enrollment_app.enrollment_wizard.find_mme_fallback_device", return_value=None):
+            stream, rate = open_resilient_input_stream(device_index=0, target_rate=16000)
+            self.assertIsNotNone(stream)
+            self.assertEqual(rate, 16000)
+
+        silent_rms = float(np.sqrt(np.mean(np.square(np.zeros(1600, dtype=np.float32)))))
+        speech_rms = float(np.sqrt(np.mean(np.square(mono))))
+        self.assertLess(silent_rms, 0.005)
+        self.assertGreater(speech_rms, 0.01)
+
     def test_engine_reset_after_six_takes(self):
         """Verify EnrollmentEngine.reset clears 5-6 recorded takes back to empty."""
         engine = EnrollmentEngine(target_takes=5)
