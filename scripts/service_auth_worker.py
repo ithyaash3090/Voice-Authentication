@@ -52,8 +52,9 @@ class HeadlessAuthWorker:
     def _reload_profile_if_needed(self) -> bool:
         if not os.path.exists(self.profile_path):
             return False
-        mtime = os.path.getmtime(self.profile_path)
-        if self.profile_mtime != mtime or self.target_profile is None:
+        st = os.stat(self.profile_path)
+        sig = (st.st_mtime_ns, st.st_size)
+        if self.profile_mtime != sig or self.target_profile is None:
             with open(self.profile_path, "r", encoding="utf-8") as f:
                 profile = json.load(f)
             self.target_profile = VoiceprintProfile.from_dict(profile)
@@ -61,7 +62,11 @@ class HeadlessAuthWorker:
             self.passphrase = self.target_profile.passphrase.strip()
             self.target_embedding = self.target_profile.embedding_array
             self.threshold = float(self.target_profile.threshold)
-            self.profile_mtime = mtime
+            self.profile_mtime = sig
+            _log_diag(
+                f"PROFILE_RELOAD: user='{self.username}', templates={len(self.target_profile.template_arrays)}, "
+                f"threshold={self.threshold:.2f}"
+            )
         return bool(self.username and self.passphrase and self.target_profile is not None and len(self.target_profile.template_arrays) > 0)
 
     def verify_wav(self, wav_path: str) -> str:
@@ -119,8 +124,10 @@ class HeadlessAuthWorker:
                 )
                 return "FAIL:SPOOF_DETECTED"
 
+            tpl_count = len(self.target_profile.template_arrays)
             _log_diag(
                 f"ACCEPT: user='{self.username}', heard='{match_res.transcribed_text}' ({match_res.confidence:.2f}), "
+                f"phrase_conf={match_res.confidence:.2f}, templates={tpl_count}, "
                 f"sim={sim_score:.4f}/{effective_threshold:.2f}, liveness={liveness_res.liveness_score:.3f}"
             )
             return f"OK:{self.username}"
