@@ -27,6 +27,15 @@ PALETTE = {
     "danger_soft": "#3D1D1D",
 }
 
+MODULATION_PROMPTS = [
+    ("Normal Voice", "Speak naturally at your normal desk distance."),
+    ("Soft / Morning", "Speak gently in a low, relaxed morning voice."),
+    ("Firm / Clear", "Speak firmly and clearly with steady volume."),
+    ("Fast Cadence", "Speak the exact same phrase slightly faster."),
+    ("Varied Pitch", "Speak slightly higher or deeper intonation."),
+    ("Extra Modulation", "Optional 6th sample in any additional vocal style."),
+]
+
 FONT_FAMILY = "Segoe UI"
 
 

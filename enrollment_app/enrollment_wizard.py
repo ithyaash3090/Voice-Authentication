@@ -808,7 +808,29 @@ class EnrollmentWizardView(ctk.CTkFrame):
             wraplength=540,
             justify="center",
         )
-        self.instruction_label.pack(pady=(16, 10))
+        self.instruction_label.pack(pady=(14, 4))
+
+        from enrollment_app.theme import MODULATION_PROMPTS, PALETTE
+        first_title, first_hint = MODULATION_PROMPTS[0]
+        self.modulation_prompt_label = ctk.CTkLabel(
+            self.status_box,
+            text=f"Style Guide ({first_title}): {first_hint}",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color="#4CC2FF",
+        )
+        self.modulation_prompt_label.pack(pady=(0, 8))
+
+        self.vad_pill = ctk.CTkLabel(
+            self.status_box,
+            text="MIC IDLE",
+            width=150,
+            height=24,
+            corner_radius=12,
+            fg_color=PALETTE["bg_card_alt"],
+            text_color=PALETTE["text_secondary"],
+            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+        )
+        self.vad_pill.pack(pady=(0, 8))
 
         ctk.CTkLabel(self.status_box, text="Acoustic Input Level", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack()
         self.level_bar = ctk.CTkProgressBar(self.status_box, width=480, height=10, progress_color="#4CC2FF")
@@ -902,6 +924,13 @@ class EnrollmentWizardView(ctk.CTkFrame):
         self.is_recording = True
         current_take_num = len(self.engine.takes) + 1
         guide_label = MODULATION_GUIDES[current_take_num - 1] if current_take_num - 1 < len(MODULATION_GUIDES) else "Natural"
+        from enrollment_app.theme import MODULATION_PROMPTS, PALETTE
+        if hasattr(self, "modulation_prompt_label"):
+            idx = min(current_take_num - 1, len(MODULATION_PROMPTS) - 1)
+            m_title, m_hint = MODULATION_PROMPTS[idx]
+            self.modulation_prompt_label.configure(text=f"Style Guide ({m_title}): {m_hint}")
+        if hasattr(self, "vad_pill"):
+            self.vad_pill.configure(text="LISTENING...", fg_color=PALETTE["accent_soft"], text_color="#4CC2FF")
         self.record_button.configure(text=f"Stop Take {current_take_num}", fg_color="firebrick")
         self.instruction_label.configure(
             text=f"Take {current_take_num}/{self.engine.target_takes} ({guide_label}) — Speak clearly: '{self.passphrase}'",
@@ -926,6 +955,16 @@ class EnrollmentWizardView(ctk.CTkFrame):
                     try:
                         self.after(0, self.level_bar.set, level)
                         self.after(0, self.rec_progress.set, progress)
+                        if hasattr(self, "vad_pill"):
+                            active = rms >= 0.015
+                            self.after(
+                                0,
+                                lambda a=active: self.vad_pill.configure(
+                                    text="SPEECH ACTIVE" if a else "WAITING FOR VOICE",
+                                    fg_color="#173728" if a else "#262B35",
+                                    text_color="#2ECC71" if a else "#A1A9B8",
+                                ),
+                            )
                     except RuntimeError:
                         pass
 
@@ -960,6 +999,8 @@ class EnrollmentWizardView(ctk.CTkFrame):
     def finish_take_recording(self):
         """Analyze recorded audio: checks single voice, exact phrase, and speaker consistency."""
         self.is_recording = False
+        if hasattr(self, "vad_pill"):
+            self.vad_pill.configure(text="MIC IDLE", fg_color="#262B35", text_color="#A1A9B8")
         current_take = len(self.engine.takes) + 1
 
         if not self.audio_buffer:
