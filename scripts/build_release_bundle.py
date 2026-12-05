@@ -23,6 +23,7 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 RUNTIME_ROOT_FILES = [
+    "VERSION",
     "download_models.py",
     "verify_voice.py",
     "install_win11.bat",

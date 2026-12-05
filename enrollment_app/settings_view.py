@@ -79,6 +79,22 @@ def execute_repair_action(action: str, base_dir: str = BASE_DIR) -> tuple[bool, 
         lines = [f"{i.label}: {i.status_code} - {i.detail}" for i in report.items]
         summary = "READY for Win + L" if report.ready_for_lockscreen else "Action needed on marked items"
         return report.ready_for_lockscreen, summary + "\n" + "\n".join(lines)
+    if action == "check_updates":
+        from enrollment_app.app_updater import check_for_app_update
+        res = check_for_app_update()
+        if not res.ok:
+            return False, f"Update check unavailable: {res.error}"
+        if res.update_available:
+            return True, f"Update available: v{res.latest_version} (current v{res.current_version})\nAsset: {res.installer_name}\n{res.release_notes}"
+        return True, f"Up to date — running latest release v{res.current_version}."
+    if action == "install_update":
+        from enrollment_app.app_updater import check_for_app_update, download_and_launch_update
+        res = check_for_app_update()
+        if not res.ok:
+            return False, f"Update check unavailable: {res.error}"
+        if not res.update_available:
+            return True, f"Already running latest version v{res.current_version}."
+        return download_and_launch_update(res, target_dir=base_dir)
     return False, f"Unknown repair action: {action}"
 
 
@@ -205,6 +221,39 @@ class SettingsRepairView(ctk.CTkFrame):
         )
         self.diag_btn.pack(side="right")
 
+        update_row = ctk.CTkFrame(controls_card, fg_color="transparent")
+        update_row.pack(fill="x", padx=20, pady=(0, 14))
+        from enrollment_app.app_updater import get_current_version
+        ctk.CTkLabel(
+            update_row,
+            text=f"Installed App Version: v{get_current_version()}",
+            font=font(12),
+            text_color=PALETTE["text_secondary"],
+            anchor="w",
+        ).pack(side="left")
+
+        self.install_update_btn = ctk.CTkButton(
+            update_row,
+            text="Download & Install Latest Update",
+            height=32,
+            fg_color=PALETTE["bg_card_alt"],
+            hover_color=PALETTE["border"],
+            font=font(12, "bold"),
+            command=lambda: self._run_action("install_update", needs_admin=False),
+        )
+        self.install_update_btn.pack(side="right", padx=(8, 0))
+
+        self.check_update_btn = ctk.CTkButton(
+            update_row,
+            text="Check for Updates",
+            height=32,
+            fg_color=PALETTE["bg_card_alt"],
+            hover_color=PALETTE["border"],
+            font=font(12, "bold"),
+            command=lambda: self._run_action("check_updates", needs_admin=False),
+        )
+        self.check_update_btn.pack(side="right")
+
         output_card = ctk.CTkFrame(
             self,
             fg_color=PALETTE["bg_card"],
@@ -242,7 +291,15 @@ class SettingsRepairView(ctk.CTkFrame):
         self.output_box.configure(state="disabled")
 
     def _set_buttons_state(self, state: str):
-        for btn in (self.restart_btn, self.enable_btn, self.disable_btn, self.uninstall_btn, self.diag_btn):
+        for btn in (
+            self.restart_btn,
+            self.enable_btn,
+            self.disable_btn,
+            self.uninstall_btn,
+            self.diag_btn,
+            self.check_update_btn,
+            self.install_update_btn,
+        ):
             btn.configure(state=state)
 
     def _run_action(self, action: str, needs_admin: bool):

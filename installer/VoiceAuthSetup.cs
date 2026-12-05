@@ -20,13 +20,15 @@ namespace VoiceAuth.Installer
         private readonly string _installDir;
         private readonly bool _silent;
 
-        public SetupForm(bool silent)
+        public SetupForm(bool silent, string targetDir = null)
         {
             _silent = silent;
-            _installDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                "VoiceAuth"
-            );
+            _installDir = !string.IsNullOrEmpty(targetDir)
+                ? Path.GetFullPath(targetDir)
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                    "VoiceAuth"
+                );
 
             Text = "VoiceAuth for Windows 11 Setup";
             Size = new Size(480, 220);
@@ -286,13 +288,23 @@ namespace VoiceAuth.Installer
         private static int Main(string[] args)
         {
             bool silent = false;
-            foreach (string a in args)
+            string targetDir = null;
+            for (int i = 0; i < args.Length; i++)
             {
+                string a = args[i];
                 if (string.Equals(a, "/VERYSILENT", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(a, "/SILENT", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(a, "--extract-only", StringComparison.OrdinalIgnoreCase))
                 {
                     silent = true;
+                }
+                else if (a.StartsWith("--target=", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetDir = a.Substring("--target=".Length).Trim('"');
+                }
+                else if (string.Equals(a, "--target", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    targetDir = args[++i].Trim('"');
                 }
             }
 
@@ -303,6 +315,7 @@ namespace VoiceAuth.Installer
                     ProcessStartInfo psi = new ProcessStartInfo
                     {
                         FileName = Application.ExecutablePath,
+                        Arguments = string.IsNullOrEmpty(targetDir) ? "" : string.Format("--target \"{0}\"", targetDir),
                         Verb = "runas",
                         UseShellExecute = true,
                     };
@@ -317,7 +330,7 @@ namespace VoiceAuth.Installer
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new SetupForm(silent));
+            Application.Run(new SetupForm(silent, targetDir));
             return 0;
         }
     }

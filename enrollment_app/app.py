@@ -106,8 +106,10 @@ class OverviewView(ctk.CTkFrame):
         super().__init__(master, fg_color="transparent")
         self.app = app_controller
         self._row_widgets: Dict[str, Tuple[ctk.CTkLabel, ctk.CTkLabel, ctk.CTkLabel]] = {}
+        self._pending_update = None
         self._build_ui()
         self.refresh_diagnostics()
+        self.check_updates_async(silent=True)
 
     def _build_ui(self):
         header = ctk.CTkFrame(self, fg_color="transparent")
@@ -141,6 +143,18 @@ class OverviewView(ctk.CTkFrame):
             command=self.refresh_diagnostics,
         )
         self.refresh_btn.pack(side="right", pady=4)
+
+        self.update_btn = ctk.CTkButton(
+            header,
+            text="Check Updates",
+            width=130,
+            height=34,
+            fg_color=PALETTE["bg_card_alt"],
+            hover_color=PALETTE["border"],
+            font=font(12, "bold"),
+            command=self._on_update_clicked,
+        )
+        self.update_btn.pack(side="right", padx=(0, 8), pady=4)
 
         self.banner = ctk.CTkFrame(
             self,
@@ -258,6 +272,73 @@ class OverviewView(ctk.CTkFrame):
                 pass
 
         threading.Thread(target=_worker, daemon=True).start()
+
+    def check_updates_async(self, silent: bool = False):
+        """Check GitHub Releases in background for any version newer than local VERSION."""
+        if not silent:
+            self.update_btn.configure(state="disabled", text="Checking...")
+
+        def _worker():
+            from enrollment_app.app_updater import check_for_app_update
+            res = check_for_app_update()
+
+            def _ui():
+                self.update_btn.configure(state="normal")
+                if res.ok and res.update_available:
+                    self._pending_update = res
+                    self.update_btn.configure(
+                        text=f"Install v{res.latest_version}",
+                        fg_color=PALETTE["accent"],
+                        hover_color=PALETTE["accent_hover"],
+                    )
+                    self.banner_sub.configure(
+                        text=f"Update available: v{res.latest_version} (installed v{res.current_version}). Click Install to update.",
+                        text_color=PALETTE["accent"],
+                    )
+                elif not silent:
+                    msg = f"Up to date (v{res.current_version})" if res.ok else "Update check offline"
+                    self.update_btn.configure(text=msg, fg_color=PALETTE["bg_card_alt"])
+                    if res.error:
+                        self.banner_sub.configure(text=res.error, text_color=PALETTE["warning"])
+                else:
+                    self.update_btn.configure(text="Check Updates", fg_color=PALETTE["bg_card_alt"])
+
+            try:
+                if self.winfo_exists():
+                    self.after(0, _ui)
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_update_clicked(self):
+        if self._pending_update and self._pending_update.update_available:
+            res = self._pending_update
+            self.update_btn.configure(state="disabled", text="Downloading...")
+
+            def _worker():
+                from enrollment_app.app_updater import download_and_launch_update
+                ok, msg = download_and_launch_update(res, target_dir=BASE_DIR)
+
+                def _ui():
+                    self.update_btn.configure(
+                        state="normal",
+                        text=f"Install v{res.latest_version}" if not ok else "Updating...",
+                    )
+                    self.banner_sub.configure(
+                        text=msg,
+                        text_color=PALETTE["success"] if ok else PALETTE["warning"],
+                    )
+
+                try:
+                    if self.winfo_exists():
+                        self.after(0, _ui)
+                except RuntimeError:
+                    pass
+
+            threading.Thread(target=_worker, daemon=True).start()
+        else:
+            self.check_updates_async(silent=False)
 
     def _update_mic_banner(self):
         from enrollment_app.mic_config import load_mic_profile
@@ -379,9 +460,10 @@ class EnrollmentApp(ctk.CTk):
             btn.pack(fill="x", padx=12, pady=3)
             self._nav_buttons[key] = btn
 
+        from enrollment_app.app_updater import get_current_version
         footer = ctk.CTkLabel(
             self.sidebar,
-            text="100% Offline  |  DPAPI Protected",
+            text=f"v{get_current_version()}  |  100% Offline  |  DPAPI",
             font=font(11),
             text_color=PALETTE["text_muted"],
         )
