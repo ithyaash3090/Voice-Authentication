@@ -147,20 +147,20 @@ class PhraseRecognizer:
         if norm_a == norm_b:
             return 1.0
 
-        # Exact word subset match
+        # Allow single trailing/leading polite word (e.g., "please") on exact substring match,
+        # while rejecting swapped word order or multi-word altered phrases.
         words_a = norm_a.split()
         words_b = norm_b.split()
-        if norm_a in norm_b or norm_b in norm_a:
+        if (norm_a in norm_b or norm_b in norm_a) and abs(len(words_a) - len(words_b)) <= 1:
             return max(0.90, difflib.SequenceMatcher(None, norm_a, norm_b).ratio())
 
-        # Check token set overlap
         set_a, set_b = set(words_a), set(words_b)
         intersection = set_a.intersection(set_b)
         union = set_a.union(set_b)
         jaccard = len(intersection) / float(len(union)) if union else 0.0
 
         seq_ratio = difflib.SequenceMatcher(None, norm_a, norm_b).ratio()
-        return max(jaccard, seq_ratio)
+        return round(0.65 * seq_ratio + 0.35 * jaccard, 4)
 
     def recognize(
         self,
@@ -181,15 +181,22 @@ class PhraseRecognizer:
         """
         target_threshold = threshold if threshold is not None else self.min_confidence
 
-        # Convert input audio to 16-bit signed PCM bytes
+        # Convert input audio to gain-stabilized 16-bit signed PCM bytes
         if isinstance(audio, AudioResult):
-            pcm_bytes = audio.pcm_bytes
+            float_wav = audio.float_data
         elif isinstance(audio, bytes):
-            pcm_bytes = audio
+            float_wav = AudioPreprocessor.pcm16_to_float32(audio)
         elif isinstance(audio, np.ndarray):
-            pcm_bytes = AudioPreprocessor.float32_to_pcm16(audio)
+            float_wav = audio.astype(np.float32) if audio.dtype != np.float32 else audio
         else:
             raise TypeError(f"Unsupported audio type: {type(audio)}")
+
+        if len(float_wav) > 0:
+            rms = float(np.sqrt(np.mean(np.square(float_wav))))
+            if 1e-5 < rms < 0.08:
+                gain = min(10.0, 0.08 / rms)
+                float_wav = np.clip(float_wav * gain, -0.98, 0.98).astype(np.float32)
+        pcm_bytes = AudioPreprocessor.float32_to_pcm16(float_wav)
 
         t0 = time.perf_counter()
 
