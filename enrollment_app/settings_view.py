@@ -37,7 +37,7 @@ def clean_uninstall(
 ) -> tuple[bool, str]:
     """Cleanly unregister Lock Screen provider, stop/delete VoiceAuthService, and optionally clear local data."""
     steps: list[str] = []
-    unreg_ok, unreg_msg = unregister_provider_silent(base_dir=base_dir)
+    unreg_ok, unreg_msg = unregister_provider_silent(base_dir=base_dir, runner=runner)
     steps.append(f"Lock Screen Provider: {unreg_msg}")
 
     stop_res = run_silent(["sc", "stop", "VoiceAuthService"], runner=runner)
