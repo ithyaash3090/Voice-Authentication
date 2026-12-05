@@ -6,8 +6,13 @@ Validates connection latency (< 5 ms) and protocol commands.
 
 import os
 import subprocess
+import sys
 import time
 import unittest
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 
 class TestNamedPipeServer(unittest.TestCase):
