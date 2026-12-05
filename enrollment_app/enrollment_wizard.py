@@ -391,12 +391,30 @@ class EnrollmentEngine:
         logger.info(f"Successfully exported voiceprint for user '{username}' to {output_path}")
         return data
 
+    def check_owner_match(
+        self,
+        candidate_emb: np.ndarray,
+        min_similarity: float = 0.52,
+    ) -> Tuple[bool, float]:
+        """Verify candidate take matches the enrolled owner (>= 0.52 across modulations)."""
+        if not self.takes:
+            return True, 1.0
+        prior_embeddings = np.stack([t.embedding for t in self.takes], axis=0)
+        reference_emb = np.mean(prior_embeddings, axis=0)
+        reference_emb = reference_emb / (np.linalg.norm(reference_emb) + 1e-9)
+        cross_sim = max(
+            cosine_similarity(reference_emb, candidate_emb),
+            max(cosine_similarity(t.embedding, candidate_emb) for t in self.takes),
+        )
+        return cross_sim >= min_similarity, float(cross_sim)
+
     @staticmethod
     def append_modulation_take(
         profile_path: str,
         audio: np.ndarray,
         sample_rate: int = 16000,
         max_templates: int = 8,
+        min_owner_similarity: float = 0.52,
     ) -> dict:
         """Append an additional modulation embedding to an existing voiceprint file."""
         if not os.path.exists(profile_path):
@@ -409,6 +427,19 @@ class EnrollmentEngine:
         gallery = [list(v) for v in data.get("embeddings", []) if len(v) == len(new_emb)]
         if not gallery and len(data.get("embedding", [])) == len(new_emb):
             gallery.append(list(data["embedding"]))
+
+        if gallery and min_owner_similarity > 0.0:
+            tpl_arrays = [np.array(v, dtype=np.float32) for v in gallery]
+            centroid = np.mean(np.stack(tpl_arrays, axis=0), axis=0)
+            centroid = centroid / (np.linalg.norm(centroid) + 1e-9)
+            owner_sim = max(
+                cosine_similarity(centroid, new_emb),
+                max(cosine_similarity(t, new_emb) for t in tpl_arrays),
+            )
+            if owner_sim < min_owner_similarity:
+                raise ValueError(
+                    f"Speaker mismatch detected (Similarity: {owner_sim:.2f} < {min_owner_similarity:.2f})."
+                )
 
         gallery.append([round(float(x), 6) for x in new_emb])
         if len(gallery) > max_templates:
@@ -1045,17 +1076,10 @@ class EnrollmentWizardView(ctk.CTkFrame):
         # -------------------------------------------------------------
         take_emb = extract_embedding(audio_data, sample_rate=16000)
         if len(self.engine.takes) >= 1:
-            prior_embeddings = np.stack([t.embedding for t in self.engine.takes], axis=0)
-            reference_emb = np.mean(prior_embeddings, axis=0)
-            reference_emb = reference_emb / (np.linalg.norm(reference_emb) + 1e-9)
-
-            cross_sim = max(
-                cosine_similarity(reference_emb, take_emb),
-                max(cosine_similarity(t.embedding, take_emb) for t in self.engine.takes),
-            )
+            is_owner, cross_sim = self.engine.check_owner_match(take_emb, min_similarity=0.52)
             # Allows natural morning/soft/fast modulations of the SAME speaker (>= 0.52)
             # while rejecting completely different speakers.
-            if cross_sim < 0.52:
+            if not is_owner:
                 self.instruction_label.configure(
                     text=f"Speaker mismatch detected (Similarity: {cross_sim:.2f} < 0.52). Only the enrolled voice can be added.",
                     text_color="firebrick",
