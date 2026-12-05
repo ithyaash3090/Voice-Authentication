@@ -164,43 +164,95 @@ async function fetchGitHubRepoStats() {
   }
 }
 
-async function fetchGitHubReleaseAndIssues() {
+function applyAssetTargets({ exeUrl, exeName, zipUrl, zipName, shaUrl, releaseLabel, sizeLabel }) {
   const releaseTagEl = document.getElementById("release-version");
   const releaseSizeEl = document.getElementById("release-size");
+  const primaryUrl = exeUrl || zipUrl;
+  const primaryName = exeUrl ? (exeName || "VoiceAuth-Setup.exe") : (zipName || "VoiceAuth-Win11-Setup.zip");
+
+  document.querySelectorAll('#download-exe-btn, a[href*="VoiceAuth-Setup.exe"]').forEach((btn) => {
+    if (!primaryUrl) return;
+    btn.href = primaryUrl;
+    btn.setAttribute("download", primaryName);
+    if (!exeUrl && zipUrl && btn.id === "download-exe-btn") {
+      btn.textContent = "Download for Windows 11 (Portable ZIP)";
+    }
+  });
+
+  document.querySelectorAll('#download-win11-btn, a[href*="VoiceAuth-Win11-Setup.zip"]').forEach((btn) => {
+    if (!zipUrl) return;
+    btn.href = zipUrl;
+    btn.setAttribute("download", zipName || "VoiceAuth-Win11-Setup.zip");
+  });
+
+  const shaLink = document.getElementById("sha-link");
+  if (shaLink && shaUrl) {
+    shaLink.href = shaUrl;
+    shaLink.setAttribute("download", "SHA256SUMS.txt");
+  }
+
+  if (releaseTagEl && releaseLabel) {
+    releaseTagEl.textContent = releaseLabel;
+  }
+  if (releaseSizeEl && sizeLabel) {
+    releaseSizeEl.textContent = sizeLabel;
+  }
+}
+
+async function fetchGitHubReleaseAndIssues() {
+  const isLocalHost = ["127.0.0.1", "localhost"].includes(window.location.hostname);
+
+  if (isLocalHost) {
+    try {
+      const localRes = await fetch("/downloads/manifest.json");
+      if (localRes.ok) {
+        const manifest = await localRes.json();
+        const exeUrl = manifest.exe ? manifest.exe.url : null;
+        const zipUrl = manifest.zip ? manifest.zip.url : null;
+        const shaUrl = manifest.sha ? manifest.sha.url : null;
+        const activeAsset = manifest.exe || manifest.zip;
+        const sizeLabel = activeAsset
+          ? `${activeAsset.name} (${(activeAsset.size / (1024 * 1024)).toFixed(2)} MB) | Ready for Local Download`
+          : "Local Package Ready";
+        applyAssetTargets({
+          exeUrl,
+          exeName: manifest.exe ? manifest.exe.name : null,
+          zipUrl,
+          zipName: manifest.zip ? manifest.zip.name : null,
+          shaUrl,
+          releaseLabel: `Current Build: ${manifest.tag || "local-main"}`,
+          sizeLabel,
+        });
+      }
+    } catch (_) {
+      // Continue to GitHub release fallback if running simple static server without /downloads/manifest.json
+    }
+  }
+
   const exeBtn = document.getElementById("download-exe-btn");
   const zipBtn = document.getElementById("download-win11-btn");
-  const shaLink = document.getElementById("sha-link");
 
-  if (releaseTagEl && (exeBtn || zipBtn)) {
+  if (!isLocalHost && (exeBtn || zipBtn)) {
     try {
       const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
       if (res.ok) {
         const data = await res.json();
         const assets = data.assets || [];
-        if (data.tag_name) {
-          releaseTagEl.textContent = `Current Release: ${data.tag_name}`;
-        }
         const exeAsset = assets.find((a) => /VoiceAuth-Setup\.exe$/i.test(a.name) || a.name.endsWith(".exe"));
         const zipAsset = assets.find((a) => a.name.endsWith(".zip"));
         const shaAsset = assets.find((a) => a.name === "SHA256SUMS.txt");
-
-        if (exeAsset && exeBtn) {
-          exeBtn.href = exeAsset.browser_download_url;
-          exeBtn.setAttribute("download", exeAsset.name);
-        }
-        if (zipAsset && zipBtn) {
-          zipBtn.href = zipAsset.browser_download_url;
-          zipBtn.setAttribute("download", zipAsset.name);
-        }
         const primaryAsset = exeAsset || zipAsset;
-        if (primaryAsset && releaseSizeEl) {
-          const mb = (primaryAsset.size / (1024 * 1024)).toFixed(2);
-          releaseSizeEl.textContent = `${primaryAsset.name} (${mb} MB) | Windows 11 x64`;
-        }
-        if (shaAsset && shaLink) {
-          shaLink.href = shaAsset.browser_download_url;
-          shaLink.setAttribute("download", "SHA256SUMS.txt");
-        }
+        applyAssetTargets({
+          exeUrl: exeAsset ? exeAsset.browser_download_url : null,
+          exeName: exeAsset ? exeAsset.name : null,
+          zipUrl: zipAsset ? zipAsset.browser_download_url : null,
+          zipName: zipAsset ? zipAsset.name : null,
+          shaUrl: shaAsset ? shaAsset.browser_download_url : null,
+          releaseLabel: data.tag_name ? `Current Release: ${data.tag_name}` : null,
+          sizeLabel: primaryAsset
+            ? `${primaryAsset.name} (${(primaryAsset.size / (1024 * 1024)).toFixed(2)} MB) | Windows 11 x64`
+            : null,
+        });
       }
     } catch (_) {
       // Keep direct /releases/latest/download/* fallback URLs offline

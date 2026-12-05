@@ -83,6 +83,19 @@ class TestWebPortalDocs(unittest.TestCase):
         self.assertTrue(check_docs_portal())
         self.assertTrue(check_opensource_and_workflows())
 
+    def test_local_portal_manifest_exposes_zip_and_sha(self):
+        """Verify serve_portal.ensure_local_dist provides a working local download manifest."""
+        import tempfile
+        from scripts.serve_portal import ensure_local_dist
+
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = ensure_local_dist(tmp)
+            self.assertEqual(manifest["mode"], "local")
+            self.assertIsNotNone(manifest["zip"])
+            self.assertTrue(manifest["zip"]["available"])
+            self.assertGreater(manifest["zip"]["size"], 0)
+            self.assertIsNotNone(manifest["sha"])
+
 
 if __name__ == "__main__":
     unittest.main()
