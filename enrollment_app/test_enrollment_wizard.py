@@ -219,14 +219,17 @@ class TestEnrollmentWizard(unittest.TestCase):
 
         hostapis = [{"name": "Windows WASAPI"}, {"name": "MME"}]
         devices = [
-            {"name": "USB Headset Mic", "max_input_channels": 2, "hostapi": 0},
-            {"name": "USB Headset Mic", "max_input_channels": 2, "hostapi": 1},
+            {"name": "USB Headset Mic", "max_input_channels": 2, "hostapi": 0, "default_samplerate": 48000},
+            {"name": "USB Headset Mic", "max_input_channels": 2, "hostapi": 1, "default_samplerate": 44100},
         ]
         names, indices = filter_clean_input_devices(devices, hostapis=hostapis, default_idx=0)
-        self.assertEqual(indices, [0])
-        self.assertIn("(WASAPI)", names[0])
+        self.assertEqual(indices, [0, 1])
+        self.assertIn("WASAPI", names[0])
+        self.assertIn("[Default]", names[0])
+        self.assertIn("MME", names[1])
 
-        with patch("enrollment_app.enrollment_wizard.sd.InputStream", return_value=MagicMock()):
+        with patch("enrollment_app.enrollment_wizard.sd.InputStream", return_value=MagicMock()), \
+             patch("enrollment_app.enrollment_wizard.find_mme_fallback_device", return_value=None):
             stream, rate = open_resilient_input_stream(device_index=0, target_rate=16000)
             self.assertIsNotNone(stream)
             self.assertEqual(rate, 16000)
@@ -235,6 +238,62 @@ class TestEnrollmentWizard(unittest.TestCase):
         speech_rms = float(np.sqrt(np.mean(np.square(mono))))
         self.assertLess(silent_rms, 0.005)
         self.assertGreater(speech_rms, 0.01)
+
+    def test_engine_reset_after_six_takes(self):
+        """Verify EnrollmentEngine.reset clears 5-6 recorded takes back to empty."""
+        engine = EnrollmentEngine(target_takes=5)
+        for idx in range(6):
+            sig = self.synthetic_phrase_a if idx % 2 == 0 else self.synthetic_phrase_b
+            engine.add_take(sig, sample_rate=16000)
+        self.assertEqual(len(engine.takes), 6)
+        engine.reset()
+        self.assertEqual(len(engine.takes), 0)
+
+    def test_rerecord_all_takes_reset_and_stream_error_recovery(self):
+        """Verify Re-record reset clears 5-6 takes + badges and stream errors restore buttons cleanly."""
+        from enrollment_app.enrollment_wizard import EnrollmentWizardView, MODULATION_GUIDES
+
+        class _DummyWidget:
+            def __init__(self):
+                self.props = {}
+                self.value = None
+
+            def configure(self, **kwargs):
+                self.props.update(kwargs)
+
+            def set(self, val):
+                self.value = val
+
+        view = object.__new__(EnrollmentWizardView)
+        view.engine = EnrollmentEngine(target_takes=5)
+        for idx in range(6):
+            view.engine.add_take(self.synthetic_phrase_a, sample_rate=16000)
+        view.is_recording = True
+        view.audio_buffer = [np.zeros((10, 1), dtype=np.float32)]
+        view.take_labels = [_DummyWidget() for _ in range(5)]
+        view.save_button = _DummyWidget()
+        view.record_button = _DummyWidget()
+        view.rec_progress = _DummyWidget()
+        view.level_bar = _DummyWidget()
+        view.metrics_label = _DummyWidget()
+        view.instruction_label = _DummyWidget()
+
+        view.reset_enrollment_takes()
+        self.assertEqual(len(view.engine.takes), 0)
+        self.assertFalse(view.is_recording)
+        self.assertEqual(len(view.audio_buffer), 0)
+        self.assertEqual(view.save_button.props.get("state"), "disabled")
+        self.assertEqual(view.record_button.props.get("text"), "Record Take 1")
+        for idx, lbl in enumerate(view.take_labels):
+            self.assertEqual(lbl.props.get("fg_color"), "#262B35")
+            self.assertIn(f"Take {idx + 1}\n{MODULATION_GUIDES[idx]}", lbl.props.get("text", ""))
+
+        # Simulate stream failure at Take 1
+        view.is_recording = True
+        view._handle_stream_error("Device unavailable")
+        self.assertFalse(view.is_recording)
+        self.assertIn("Device unavailable", view.instruction_label.props.get("text", ""))
+        self.assertEqual(view.record_button.props.get("text"), "Record Take 1")
 
 
 if __name__ == "__main__":
