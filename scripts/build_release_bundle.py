@@ -28,6 +28,7 @@ INCLUDED_ROOT_FILES = [
 INCLUDED_DIRS = [
     "core_engine",
     "enrollment_app",
+    "installer",
     "scripts",
     "service",
     "credential_provider",
@@ -44,6 +45,8 @@ INCLUDED_EXTENSIONS = {
     ".h",
     ".def",
     ".reg",
+    ".iss",
+    ".ico",
     ".dll",
     ".exe",
 }
@@ -144,6 +147,19 @@ def build_bundle(output_dir: str, require_binaries: bool = False) -> str:
     print(f"[SUCCESS] SHA256 (VoiceAuth-Win11-Setup.zip): {zip_sha}")
     print(f"[SUCCESS] Checksum manifest -> {sums_path}")
     return zip_path
+
+
+def build_installer_command(
+    base_dir: str = BASE_DIR,
+    output_dir: str = None,
+    iscc_path: str = "ISCC.exe",
+) -> list:
+    """Return Inno Setup command to compile installer/VoiceAuth.iss into VoiceAuth-Setup.exe."""
+    out = output_dir or os.path.join(base_dir, "dist")
+    iss_path = os.path.join(base_dir, "installer", "VoiceAuth.iss")
+    if not os.path.isfile(iss_path):
+        raise FileNotFoundError(f"Installer script missing at {iss_path}")
+    return [iscc_path, f"/O{out}", iss_path]
 
 
 if __name__ == "__main__":
