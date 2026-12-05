@@ -582,35 +582,82 @@ def resample_audio_to_16k(audio_float: np.ndarray, src_rate: int, target_rate: i
     return np.interp(x_new, x_old, arr).astype(np.float32)
 
 
+def downmix_channels_to_mono(audio_chunk: np.ndarray) -> np.ndarray:
+    """Safely convert multi-channel (frames, ch) audio arrays to 1D float32 mono."""
+    arr = np.asarray(audio_chunk, dtype=np.float32)
+    if arr.ndim <= 1:
+        return arr.flatten()
+    if arr.shape[1] == 1:
+        return arr[:, 0].flatten()
+    return np.mean(arr, axis=1, dtype=np.float32).flatten()
+
+
+def find_mme_fallback_device(device_index: Optional[int]) -> Optional[int]:
+    """Find a matching MME input endpoint when a selected DirectSound/WASAPI/WDM-KS device fails."""
+    try:
+        hostapis = sd.query_hostapis()
+        devices = sd.query_devices()
+        mme_ids = {i for i, h in enumerate(hostapis) if (h.get("name") or "") == "MME"}
+        if not mme_ids:
+            return None
+        target_name = ""
+        if device_index is not None and 0 <= device_index < len(devices):
+            target_name = (devices[device_index].get("name") or "").lower()[:16]
+        for idx, dev in enumerate(devices):
+            if dev.get("max_input_channels", 0) > 0 and dev.get("hostapi") in mme_ids:
+                if target_name and target_name in (dev.get("name") or "").lower():
+                    return idx
+        for idx, dev in enumerate(devices):
+            if dev.get("max_input_channels", 0) > 0 and dev.get("hostapi") in mme_ids:
+                return idx
+    except Exception:
+        return None
+    return None
+
+
 def open_resilient_input_stream(
     device_index: Optional[int],
     target_rate: int = 16000,
     blocksize: int = 1024,
     callback=None,
 ) -> Tuple[sd.InputStream, int]:
-    """Open an InputStream at 16 kHz, falling back to device default_samplerate on PortAudioError."""
-    try:
-        stream = sd.InputStream(
-            device=device_index,
-            channels=1,
-            samplerate=target_rate,
-            dtype="float32",
-            blocksize=blocksize,
-            callback=callback,
-        )
-        return stream, target_rate
-    except Exception:
-        dev_info = sd.query_devices(device_index) if device_index is not None else sd.query_devices(kind="input")
-        native_rate = int(round(float(dev_info.get("default_samplerate", 48000) or 48000)))
-        stream = sd.InputStream(
-            device=device_index,
-            channels=1,
-            samplerate=native_rate,
-            dtype="float32",
-            blocksize=max(blocksize, int(native_rate * 0.032)),
-            callback=callback,
-        )
-        return stream, native_rate
+    """Open an InputStream trying mono/native channels, 16k/native rate, and MME host fallback."""
+    candidates: List[Optional[int]] = [device_index]
+    mme_alt = find_mme_fallback_device(device_index)
+    if mme_alt is not None and mme_alt not in candidates:
+        candidates.append(mme_alt)
+
+    last_err = None
+    for dev_idx in candidates:
+        rates = [target_rate]
+        channels_to_try = [1]
+        try:
+            dev_info = sd.query_devices(dev_idx) if dev_idx is not None else sd.query_devices(kind="input")
+            native_rate = int(round(float(dev_info.get("default_samplerate", 48000) or 48000)))
+            if native_rate > 0 and native_rate not in rates:
+                rates.append(native_rate)
+            max_ch = int(dev_info.get("max_input_channels", 1) or 1)
+            if max_ch > 1:
+                channels_to_try.append(max_ch)
+        except Exception:
+            rates.extend([48000, 44100])
+
+        for ch in channels_to_try:
+            for sr in rates:
+                try:
+                    stream = sd.InputStream(
+                        device=dev_idx,
+                        channels=ch,
+                        samplerate=sr,
+                        dtype="float32",
+                        blocksize=max(blocksize, int(sr * 0.032)),
+                        callback=callback,
+                    )
+                    return stream, sr
+                except Exception as exc:
+                    last_err = exc
+
+    raise last_err if last_err else RuntimeError("Unable to open any audio input stream.")
 
 
 class EnrollmentWizardView(ctk.CTkFrame):
@@ -643,6 +690,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             self.device_index = self.device_indices[0]
 
         self.selected_threshold = 0.70
+        self.mic_tested = False
         self.engine = EnrollmentEngine(target_takes=5, consistency_threshold=0.55)
         self.is_recording = False
         self.audio_buffer = []
@@ -670,6 +718,14 @@ class EnrollmentWizardView(ctk.CTkFrame):
         if choice in self.device_names:
             idx = self.device_names.index(choice)
             self.device_index = self.device_indices[idx]
+            self.mic_tested = False
+            if hasattr(self, "record_button"):
+                self.record_button.configure(state="disabled")
+            if hasattr(self, "instruction_label"):
+                self.instruction_label.configure(
+                    text="Microphone changed. Click 'Test Mic (2s)' and speak to verify audio input first.",
+                    text_color="#F39C12",
+                )
             if self.on_device_changed:
                 self.on_device_changed(self.device_index)
 
@@ -678,6 +734,9 @@ class EnrollmentWizardView(ctk.CTkFrame):
         values = self.device_names if self.device_names else ["No Microphones Found"]
         self.mic_dropdown.configure(values=values)
         self.mic_dropdown.set(values[0])
+        self.mic_tested = False
+        if hasattr(self, "record_button"):
+            self.record_button.configure(state="disabled")
         if self.device_indices:
             self.device_index = self.device_indices[0]
             if self.on_device_changed:
@@ -733,14 +792,34 @@ class EnrollmentWizardView(ctk.CTkFrame):
         else:
             self.mic_dropdown.set(mic_values[0])
 
+        self.test_mic_button = ctk.CTkButton(
+            mic_row,
+            text="Test Mic (2s)",
+            width=104,
+            fg_color="#0078D4",
+            hover_color="#1886DC",
+            command=self.run_pre_enrollment_mic_test,
+        )
+        self.test_mic_button.pack(side="left", padx=(0, 8))
+
         ctk.CTkButton(
             mic_row,
             text="Refresh",
-            width=76,
+            width=72,
             fg_color="#262B35",
             hover_color="#2F3542",
             command=self._refresh_mics,
-        ).pack(side="left", padx=(0, 10))
+        ).pack(side="left", padx=(0, 6))
+
+        self.auto_mic_btn = ctk.CTkButton(
+            mic_row,
+            text="Auto-Detect Mic",
+            width=116,
+            fg_color="#262B35",
+            hover_color="#2F3542",
+            command=self.run_auto_detect_mic,
+        )
+        self.auto_mic_btn.pack(side="left", padx=(0, 8))
 
         self.profile_dropdown = ctk.CTkOptionMenu(
             mic_row,
@@ -803,12 +882,34 @@ class EnrollmentWizardView(ctk.CTkFrame):
 
         self.instruction_label = ctk.CTkLabel(
             self.status_box,
-            text="Click 'Record Take 1' and speak your passphrase in a quiet room.",
+            text="Step 1: Click 'Test Mic (2s)' and say anything to verify microphone signal before enrolling.",
             font=ctk.CTkFont(family="Segoe UI", size=13),
             wraplength=540,
             justify="center",
         )
-        self.instruction_label.pack(pady=(16, 10))
+        self.instruction_label.pack(pady=(14, 4))
+
+        from enrollment_app.theme import MODULATION_PROMPTS, PALETTE
+        first_title, first_hint = MODULATION_PROMPTS[0]
+        self.modulation_prompt_label = ctk.CTkLabel(
+            self.status_box,
+            text=f"Style Guide ({first_title}): {first_hint}",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color="#4CC2FF",
+        )
+        self.modulation_prompt_label.pack(pady=(0, 8))
+
+        self.vad_pill = ctk.CTkLabel(
+            self.status_box,
+            text="MIC IDLE",
+            width=150,
+            height=24,
+            corner_radius=12,
+            fg_color=PALETTE["bg_card_alt"],
+            text_color=PALETTE["text_secondary"],
+            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+        )
+        self.vad_pill.pack(pady=(0, 8))
 
         ctk.CTkLabel(self.status_box, text="Acoustic Input Level", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack()
         self.level_bar = ctk.CTkProgressBar(self.status_box, width=480, height=10, progress_color="#4CC2FF")
@@ -836,6 +937,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             self.btn_row,
             text="Record Take 1",
             command=self.toggle_recording,
+            state="disabled",
             height=40,
             fg_color="#0078D4",
             hover_color="#1886DC",
@@ -876,6 +978,83 @@ class EnrollmentWizardView(ctk.CTkFrame):
             font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
         )
         self.add_sample_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
+
+    def run_auto_detect_mic(self):
+        """Probe available microphones in the background and select the first working endpoint."""
+        if self.is_recording:
+            return
+        self.auto_mic_btn.configure(state="disabled", text="Probing...")
+        self.instruction_label.configure(text="Probing input devices for a working microphone...", text_color="#4CC2FF")
+
+        def _worker():
+            from scripts.lockscreen_diagnostics import probe_best_working_mic
+            res = probe_best_working_mic(candidate_indices=[i for i in self.device_indices if i is not None])
+
+            def _ui():
+                self.auto_mic_btn.configure(state="normal", text="Auto-Detect Mic")
+                if res.ok and res.device_index in self.device_indices:
+                    pos = self.device_indices.index(res.device_index)
+                    self.mic_dropdown.set(self.device_names[pos])
+                    self._on_mic_selected(self.device_names[pos])
+                    self.instruction_label.configure(text=res.detail, text_color="#2ECC71")
+                else:
+                    self.instruction_label.configure(text=res.detail, text_color="#E74C3C")
+
+            try:
+                if self.winfo_exists():
+                    self.after(0, _ui)
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def run_pre_enrollment_mic_test(self):
+        """Run mandatory 2s live microphone test & VU gate before enabling enrollment takes."""
+        if self.is_recording:
+            return
+        self.is_recording = True
+        self.test_mic_button.configure(state="disabled", text="Testing...")
+        self.record_button.configure(state="disabled")
+        self.instruction_label.configure(
+            text="Testing microphone... Speak normally for 2 seconds.",
+            text_color="#4CC2FF",
+        )
+        self.level_bar.set(0.0)
+        self.rec_progress.set(0.0)
+
+        def _on_level(lvl: float, prog: float):
+            try:
+                if self.winfo_exists():
+                    self.after(0, self.level_bar.set, lvl)
+                    self.after(0, self.rec_progress.set, prog)
+            except RuntimeError:
+                pass
+
+        def _worker():
+            from enrollment_app.mic_tester import run_live_mic_test
+            res = run_live_mic_test(self.device_index, duration_sec=2.0, on_level=_on_level)
+
+            def _ui():
+                self.is_recording = False
+                self.test_mic_button.configure(state="normal", text="Test Mic (2s)")
+                self.level_bar.set(0.0)
+                self.rec_progress.set(1.0 if res.ok else 0.0)
+                if res.ok:
+                    self.mic_tested = True
+                    self.record_button.configure(state="normal")
+                    self.instruction_label.configure(text=res.message, text_color="#2ECC71")
+                else:
+                    self.mic_tested = False
+                    self.record_button.configure(state="disabled")
+                    self.instruction_label.configure(text=res.message, text_color="#E74C3C")
+
+            try:
+                if self.winfo_exists():
+                    self.after(0, _ui)
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def toggle_recording(self):
         """Start or stop recording the current take."""
@@ -932,6 +1111,13 @@ class EnrollmentWizardView(ctk.CTkFrame):
         self.is_recording = True
         current_take_num = len(self.engine.takes) + 1
         guide_label = MODULATION_GUIDES[current_take_num - 1] if current_take_num - 1 < len(MODULATION_GUIDES) else "Natural"
+        from enrollment_app.theme import MODULATION_PROMPTS, PALETTE
+        if hasattr(self, "modulation_prompt_label"):
+            idx = min(current_take_num - 1, len(MODULATION_PROMPTS) - 1)
+            m_title, m_hint = MODULATION_PROMPTS[idx]
+            self.modulation_prompt_label.configure(text=f"Style Guide ({m_title}): {m_hint}")
+        if hasattr(self, "vad_pill"):
+            self.vad_pill.configure(text="LISTENING...", fg_color=PALETTE["accent_soft"], text_color="#4CC2FF")
         self.record_button.configure(text=f"Stop Take {current_take_num}", fg_color="firebrick")
         self.instruction_label.configure(
             text=f"Take {current_take_num}/{self.engine.target_takes} ({guide_label}) — Speak clearly: '{self.passphrase}'",
@@ -956,6 +1142,16 @@ class EnrollmentWizardView(ctk.CTkFrame):
                     try:
                         self.after(0, self.level_bar.set, level)
                         self.after(0, self.rec_progress.set, progress)
+                        if hasattr(self, "vad_pill"):
+                            active = rms >= 0.015
+                            self.after(
+                                0,
+                                lambda a=active: self.vad_pill.configure(
+                                    text="SPEECH ACTIVE" if a else "WAITING FOR VOICE",
+                                    fg_color="#173728" if a else "#262B35",
+                                    text_color="#2ECC71" if a else "#A1A9B8",
+                                ),
+                            )
                     except RuntimeError:
                         pass
 
@@ -990,6 +1186,8 @@ class EnrollmentWizardView(ctk.CTkFrame):
     def finish_take_recording(self):
         """Analyze recorded audio: checks single voice, exact phrase, and speaker consistency."""
         self.is_recording = False
+        if hasattr(self, "vad_pill"):
+            self.vad_pill.configure(text="MIC IDLE", fg_color="#262B35", text_color="#A1A9B8")
         current_take = len(self.engine.takes) + 1
 
         if not self.audio_buffer:
@@ -1002,7 +1200,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             )
             return
 
-        audio_data = np.concatenate(self.audio_buffer, axis=0).flatten()
+        audio_data = downmix_channels_to_mono(np.concatenate(self.audio_buffer, axis=0))
         if self._recorded_sample_rate != 16000:
             audio_data = resample_audio_to_16k(audio_data, self._recorded_sample_rate, 16000)
 
@@ -1214,7 +1412,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
                     while self.is_recording and (time.time() - t0) < 2.8:
                         time.sleep(0.05)
                 self.is_recording = False
-                audio_float = np.concatenate(buf, axis=0).flatten() if buf else np.zeros(0, dtype=np.float32)
+                audio_float = downmix_channels_to_mono(np.concatenate(buf, axis=0)) if buf else np.zeros(0, dtype=np.float32)
                 if actual_sr != 16000 and len(audio_float) > 0:
                     audio_float = resample_audio_to_16k(audio_float, actual_sr, 16000)
                 result = verify_live_audio_against_profile(
@@ -1297,7 +1495,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
                         time.sleep(0.05)
                 self.is_recording = False
 
-                audio_float = np.concatenate(buf, axis=0).flatten() if buf else np.zeros(0, dtype=np.float32)
+                audio_float = downmix_channels_to_mono(np.concatenate(buf, axis=0)) if buf else np.zeros(0, dtype=np.float32)
                 if actual_sr != 16000 and len(audio_float) > 0:
                     audio_float = resample_audio_to_16k(audio_float, actual_sr, 16000)
 

@@ -256,3 +256,57 @@ def run_preflight_diagnostics(base_dir: str = BASE_DIR, pipe_path: str = PIPE_PA
         ready_for_lockscreen=all(item.ok for item in items),
         items=items,
     )
+
+
+@dataclass
+class MicProbeResult:
+    """Result returned by probe_best_working_mic."""
+
+    ok: bool
+    device_index: Optional[int]
+    device_name: str
+    sample_rate: int
+    detail: str
+
+
+def probe_best_working_mic(candidate_indices: Optional[List[int]] = None) -> MicProbeResult:
+    """Probe available microphones safely and return the first healthy stream endpoint."""
+    try:
+        import sounddevice as sd
+        from enrollment_app.enrollment_wizard import open_resilient_input_stream
+    except Exception as exc:
+        return MicProbeResult(False, None, "", 0, f"Audio library unavailable: {exc}")
+
+    try:
+        devices = sd.query_devices()
+    except Exception as exc:
+        return MicProbeResult(False, None, "", 0, f"Unable to enumerate devices: {exc}")
+
+    if candidate_indices is None:
+        candidate_indices = [i for i, d in enumerate(devices) if d.get("max_input_channels", 0) > 0]
+
+    for idx in candidate_indices:
+        if idx is None or not (0 <= idx < len(devices)):
+            continue
+        name = str(devices[idx].get("name", f"Microphone {idx}"))
+        try:
+            stream, actual_sr = open_resilient_input_stream(idx, target_rate=16000)
+            try:
+                with stream:
+                    time.sleep(0.05)
+                return MicProbeResult(
+                    ok=True,
+                    device_index=idx,
+                    device_name=name,
+                    sample_rate=actual_sr,
+                    detail=f"Auto-selected working mic [{idx}] {name} ({actual_sr} Hz).",
+                )
+            finally:
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+        except Exception:
+            continue
+
+    return MicProbeResult(False, None, "", 0, "No working input microphone responded to stream probe.")
