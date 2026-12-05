@@ -206,6 +206,52 @@ class TestEnrollmentWizard(unittest.TestCase):
             ok, sim = SpeakerVerifier().verify_speaker(self.synthetic_phrase_b, loaded, threshold=0.65)
             self.assertTrue(ok, f"Expected multi-template match >= 0.65, got {sim}")
 
+    def test_rerecord_all_takes_reset_and_stream_error_recovery(self):
+        """Verify Re-record reset clears 5-6 takes + badges and stream errors restore buttons cleanly."""
+        from enrollment_app.enrollment_wizard import EnrollmentWizardView, MODULATION_GUIDES
+
+        class _DummyWidget:
+            def __init__(self):
+                self.props = {}
+                self.value = None
+
+            def configure(self, **kwargs):
+                self.props.update(kwargs)
+
+            def set(self, val):
+                self.value = val
+
+        view = object.__new__(EnrollmentWizardView)
+        view.engine = EnrollmentEngine(target_takes=5)
+        for idx in range(6):
+            view.engine.add_take(self.synthetic_phrase_a, sample_rate=16000)
+        view.is_recording = True
+        view.audio_buffer = [np.zeros((10, 1), dtype=np.float32)]
+        view.take_labels = [_DummyWidget() for _ in range(5)]
+        view.save_button = _DummyWidget()
+        view.record_button = _DummyWidget()
+        view.rec_progress = _DummyWidget()
+        view.level_bar = _DummyWidget()
+        view.metrics_label = _DummyWidget()
+        view.instruction_label = _DummyWidget()
+
+        view.reset_enrollment_takes()
+        self.assertEqual(len(view.engine.takes), 0)
+        self.assertFalse(view.is_recording)
+        self.assertEqual(len(view.audio_buffer), 0)
+        self.assertEqual(view.save_button.props.get("state"), "disabled")
+        self.assertEqual(view.record_button.props.get("text"), "Record Take 1")
+        for idx, lbl in enumerate(view.take_labels):
+            self.assertEqual(lbl.props.get("fg_color"), "#262B35")
+            self.assertIn(f"Take {idx + 1}\n{MODULATION_GUIDES[idx]}", lbl.props.get("text", ""))
+
+        # Simulate stream failure at Take 1
+        view.is_recording = True
+        view._handle_stream_error("Device unavailable")
+        self.assertFalse(view.is_recording)
+        self.assertIn("Device unavailable", view.instruction_label.props.get("text", ""))
+        self.assertEqual(view.record_button.props.get("text"), "Record Take 1")
+
 
 if __name__ == "__main__":
     unittest.main()
