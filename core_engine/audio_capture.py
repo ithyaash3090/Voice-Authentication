@@ -74,6 +74,14 @@ class AudioPreprocessor:
     """Preprocesses audio data: bandpass filtering and amplitude normalization."""
 
     @staticmethod
+    def downmix_to_mono(audio_data: np.ndarray) -> np.ndarray:
+        """Convert 1D or multi-channel (N, C) audio array cleanly into 1D float32 mono."""
+        arr = np.asarray(audio_data, dtype=np.float32)
+        if arr.ndim <= 1:
+            return arr.flatten()
+        return np.mean(arr, axis=1, dtype=np.float32).flatten()
+
+    @staticmethod
     def pcm16_to_float32(pcm_data: bytes | np.ndarray) -> np.ndarray:
         """Convert 16-bit signed PCM to float32 normalized in [-1.0, 1.0]."""
         if isinstance(pcm_data, bytes):
