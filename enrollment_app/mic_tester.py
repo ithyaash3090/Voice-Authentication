@@ -82,7 +82,11 @@ def run_live_mic_test(
     on_level: Optional[Callable[[float, float], None]] = None,
 ) -> MicPreTestResult:
     """Open resilient input stream for duration_sec and validate real vocal signal."""
-    from enrollment_app.enrollment_wizard import open_resilient_input_stream, resample_audio_to_16k
+    from enrollment_app.enrollment_wizard import (
+        downmix_channels_to_mono,
+        open_resilient_input_stream,
+        resample_audio_to_16k,
+    )
 
     buf = []
     actual_rate_box = [16000]
@@ -106,7 +110,7 @@ def run_live_mic_test(
         with stream:
             time.sleep(duration_sec)
 
-        raw = np.concatenate(buf, axis=0).flatten() if buf else np.zeros(0, dtype=np.float32)
+        raw = downmix_channels_to_mono(np.concatenate(buf, axis=0)) if buf else np.zeros(0, dtype=np.float32)
         if actual_rate != 16000 and len(raw) > 0:
             raw = resample_audio_to_16k(raw, actual_rate, 16000)
         return evaluate_mic_signal(raw, sample_rate=actual_rate)
