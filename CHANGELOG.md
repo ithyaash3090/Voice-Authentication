@@ -2,6 +2,21 @@
 
 All notable changes to the **Windows 11 Offline Voice Authentication System** are documented in this file.
 
+## [Unreleased] - v3.0 Release Preparation Checklist
+
+> Note: Prepared on `main` ahead of `@rohitravi24`'s remaining Lock Screen & QA issues (`#134`–`#137`). Release tag/publish stays paused until approved.
+
+### Added
+- **Multi-Modulation 5–6 Take Enrollment & Scoring** (`enrollment_app/enrollment_wizard.py`, `core_engine/speaker_verifier.py`): Guided 5-take modulation workflow (`Normal Voice`, `Soft / Morning`, `Firm / Clear`, `Fast Cadence`, `Varied Pitch`) + `Add Sample (+1)` for 6th+ variations, owner-only `>= 0.52` cross-modulation gate, top-k/centroid multi-template scoring, strict `>= 0.82` exact passphrase gate, and live `user_voiceprint.dat` hot-reload in `scripts/service_auth_worker.py`.
+- **All-Device Mic Enumeration, Pre-Test & Auto-Detection** (`enrollment_app/app.py`, `enrollment_app/mic_tester.py`, `enrollment_app/mic_config.py`): Lists all `WASAPI`, `MME`, `DirectSound`, and `WDM-KS` input microphones, adds mandatory 2s `Test Mic (2s)` VU verification, adds multi-channel downmix and native sample-rate + MME fallback audio capture, persists the tested microphone across app tabs, and adds one-click `Auto-Detect Mic`.
+- **In-App Controls & Windows Desktop Installer** (`enrollment_app/settings_view.py`, `scripts/build_desktop_exe.py`, `installer/VoiceAuth.iss`, `.github/workflows/release.yml`): Added live `Repair & Settings` service restart, lock screen toggle, diagnostics, and clean uninstall controls alongside `VoiceAuth.exe` & `VoiceAuth-Setup.exe` packaging.
+- **Refurbished Product Website & Customer Guide** (`docs/index.html`, `docs/styles.css`, `docs/app.js`, `docs/guide.html`): Native Windows dark software layout, direct `.exe` / `.zip` binary downloads with zero repo redirects, and plain-English Getting Started + Microphone & Lock Screen troubleshooting FAQ.
+
+### Release Checklist (Before Tagging Next Version)
+- [x] Website refurbish, direct download flow, customer guide & docs sync (`#131`, `#132`, `#133`, `#138`)
+- [ ] Complete Lock Screen audio sync, telemetry, grammar precision & final QA (`#134`, `#135`, `#136`, `#137`)
+- [ ] Run full test suite + `scripts/verify_release_deployment.py` on `main` and create release tag
+
 ## [v2.0.1] - 2026-12-02
 
 ### Added

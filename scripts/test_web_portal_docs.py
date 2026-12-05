@@ -1,0 +1,81 @@
+"""Unit tests validating the refurbished Windows 11 website, direct download flow, and guide docs."""
+
+from html.parser import HTMLParser
+import os
+import re
+import unittest
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DOCS_DIR = os.path.join(BASE_DIR, "docs")
+
+
+class _HrefParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.anchors = []
+        self.assets = []
+
+    def handle_starttag(self, tag, attrs):
+        attr_map = dict(attrs)
+        if tag == "a" and "href" in attr_map:
+            self.anchors.append(attr_map)
+        if tag in ("link", "script"):
+            ref = attr_map.get("href") or attr_map.get("src")
+            if ref:
+                self.assets.append(ref)
+
+
+class TestWebPortalDocs(unittest.TestCase):
+    def test_all_local_links_and_assets_exist(self):
+        """Verify every local page, stylesheet, and script link in docs/ resolves cleanly."""
+        for page in ("index.html", "guide.html", "contribute.html"):
+            path = os.path.join(DOCS_DIR, page)
+            self.assertTrue(os.path.isfile(path), f"Missing docs/{page}")
+            with open(path, "r", encoding="utf-8") as fh:
+                parser = _HrefParser()
+                parser.feed(fh.read())
+
+            for ref in [a["href"] for a in parser.anchors] + parser.assets:
+                if ref.startswith(("http://", "https://", "#")):
+                    continue
+                rel = ref.split("#", 1)[0]
+                if rel:
+                    self.assertTrue(
+                        os.path.exists(os.path.join(DOCS_DIR, rel)),
+                        f"Broken local ref '{ref}' in docs/{page}",
+                    )
+
+    def test_primary_download_links_point_directly_to_binaries(self):
+        """Issues 40 & 41: Ensure primary download CTAs trigger direct .exe/.zip binary downloads."""
+        with open(os.path.join(DOCS_DIR, "index.html"), "r", encoding="utf-8") as fh:
+            html = fh.read()
+        with open(os.path.join(DOCS_DIR, "styles.css"), "r", encoding="utf-8") as fh:
+            css = fh.read()
+
+        self.assertIn("/releases/latest/download/VoiceAuth-Setup.exe", html)
+        self.assertIn("/releases/latest/download/VoiceAuth-Win11-Setup.zip", html)
+        self.assertIn('id="download-exe-btn"', html)
+        self.assertIn('id="download-win11-btn"', html)
+        self.assertIn('href="guide.html"', html)
+        self.assertNotIn("radial-gradient", css)
+
+    def test_customer_guide_and_release_docs_sync(self):
+        """Issues 42 & 72: Verify plain-English guide sections and README/CHANGELOG sync."""
+        with open(os.path.join(DOCS_DIR, "guide.html"), "r", encoding="utf-8") as fh:
+            guide = fh.read()
+        self.assertIn("Test Mic (2s)", guide)
+        self.assertIn("Auto-Detect Mic", guide)
+        self.assertIn("Add Sample (+1)", guide)
+        self.assertIn("VoiceAuthService", guide)
+
+        with open(os.path.join(BASE_DIR, "README.md"), "r", encoding="utf-8") as fh:
+            readme = fh.read()
+        with open(os.path.join(BASE_DIR, "CHANGELOG.md"), "r", encoding="utf-8") as fh:
+            changelog = fh.read()
+        self.assertIn("VoiceAuth-Setup.exe", readme)
+        self.assertIn("guide.html", readme)
+        self.assertTrue(re.search(r"## \[Unreleased\]", changelog))
+
+
+if __name__ == "__main__":
+    unittest.main()

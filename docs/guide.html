@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Getting Started &amp; Troubleshooting | VoiceAuth for Windows 11</title>
+  <meta name="description" content="Plain-English customer setup guide, microphone pre-test walkthrough, and Windows 11 Lock Screen troubleshooting FAQ." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav-wrap">
+    <nav class="container nav">
+      <a class="brand" href="index.html">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 128 128" fill="none">
+            <rect x="52" y="19" width="24" height="53" rx="12" stroke="currentColor" stroke-width="7"/>
+            <path d="M41 52v8c0 12.7 10.3 23 23 23s23-10.3 23-23v-8" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+            <path d="M64 83v19M49 102h30" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>VoiceAuth for Windows 11</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="#mic-guide">Mic &amp; Takes</a>
+        <a href="#faq">Troubleshooting FAQ</a>
+        <a class="nav-cta" href="index.html#download">Download</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="section" style="border-top:none; padding-top:42px;">
+      <div class="pill">Customer Setup Guide &middot; No Terminal Required</div>
+      <h1 style="font-size:clamp(1.85rem, 3.2vw, 2.5rem); margin-bottom:10px;">
+        Getting Started with VoiceAuth on Windows 11
+      </h1>
+      <p class="hero-lead">
+        Follow these four plain-English steps from first download to unlocking your Windows 11 desktop with your voice. Your Windows PIN and password always stay active as backup.
+      </p>
+
+      <div class="btn-row">
+        <a
+          class="btn btn-primary"
+          href="https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Setup.exe"
+          download="VoiceAuth-Setup.exe"
+        >
+          Download VoiceAuth-Setup.exe
+        </a>
+        <a
+          class="btn btn-secondary"
+          href="https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip"
+          download="VoiceAuth-Win11-Setup.zip"
+        >
+          Download Portable ZIP
+        </a>
+        <a class="btn btn-secondary" href="index.html">Back to Product Overview</a>
+      </div>
+    </section>
+
+    <!-- Step-by-Step Setup -->
+    <section class="section" id="quickstart">
+      <div class="section-header">
+        <h2>Step-by-Step Setup</h2>
+        <p>Complete setup cleanly using only mouse clicks inside the Windows app.</p>
+      </div>
+
+      <ol class="step-list">
+        <li class="step-item">
+          <span class="step-num">1</span>
+          <div>
+            <strong>Install and Launch VoiceAuth</strong>
+            <p style="color:var(--muted); font-size:0.9rem;">
+              Run <strong>VoiceAuth-Setup.exe</strong> (or unzip <strong>VoiceAuth-Win11-Setup.zip</strong> and launch the app). Open <strong>One-Click Setup</strong> inside the app and click setup to prepare offline AI weights and register the background service cleanly.
+            </p>
+          </div>
+        </li>
+        <li class="step-item">
+          <span class="step-num">2</span>
+          <div>
+            <strong>Test Your Microphone First (<span class="mono-tag">Enroll Voice</span> Tab)</strong>
+            <p style="color:var(--muted); font-size:0.9rem;">
+              Choose your microphone from the list (all active WASAPI, MME, DirectSound, and WDM-KS endpoints are shown) or click <strong>Auto-Detect Mic</strong>, then click <strong>Test Mic (2s)</strong> and speak a few words. Recording unlocks as soon as healthy microphone signal is confirmed.
+            </p>
+          </div>
+        </li>
+        <li class="step-item">
+          <span class="step-num">3</span>
+          <div>
+            <strong>Record 5–6 Modulations of the Same Passphrase &amp; Save</strong>
+            <p style="color:var(--muted); font-size:0.9rem;">
+              Enter your spoken passphrase and record Takes 1–5 following the style prompts (normal, soft morning tone, clear firm tone, faster cadence, varied pitch). Use <strong>Add Sample (+1)</strong> anytime to add extra vocal variations, then click <strong>Save Voiceprint</strong> and verify with <strong>Test Voice Match</strong>.
+            </p>
+          </div>
+        </li>
+        <li class="step-item">
+          <span class="step-num">4</span>
+          <div>
+            <strong>Save Unlock Password (<span class="mono-tag">Password Vault</span>) &amp; Try <span class="mono-tag">Win + L</span></strong>
+            <p style="color:var(--muted); font-size:0.9rem;">
+              Enter your Windows account password in <strong>Password Vault</strong> so Windows 11 LogonUI can sign you in locally after voice verification succeeds. Press <strong>Win + L</strong>, select <strong>Voice Authentication</strong> under Sign-in options, and speak your passphrase clearly.
+            </p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <!-- Microphone & Modulation Tips -->
+    <section class="section" id="mic-guide">
+      <div class="section-header">
+        <h2>Microphone Pre-Test &amp; Modulation Tips</h2>
+        <p>Why we test microphones first and ask for 5–6 vocal variations.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Prefer WASAPI or MME Endpoints</h3>
+          <p>Multiple entries for the same headset or laptop array are expected (WASAPI, MME, DirectSound, WDM-KS). Start with the top <strong>WASAPI [Default]</strong> device or click <strong>Auto-Detect Mic</strong>.</p>
+        </div>
+        <div class="card">
+          <h3>Always Speak the Exact Same Words</h3>
+          <p>Vary your tone, speed, and volume across Takes 1–6, not the words themselves. The offline passphrase gate enforces &ge; 0.82 phrase similarity during lock screen unlock.</p>
+        </div>
+        <div class="card">
+          <h3>Morning &amp; Headset Variations</h3>
+          <p>Notice higher misses early in the morning or on a new headset? Open <strong>Enroll Voice</strong> and click <strong>Add Sample (+1)</strong> once while speaking in that tone so it merges into your gallery immediately.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lock Screen Troubleshooting FAQ -->
+    <section class="section" id="faq">
+      <div class="section-header">
+        <h2>Lock Screen Troubleshooting FAQ</h2>
+        <p>Quick fixes inside the app if microphone capture or lock screen sign-in does not trigger right away.</p>
+      </div>
+
+      <div class="faq-list">
+        <div class="card">
+          <h3>Microphone test says "No audio signal detected"</h3>
+          <p>Check that your mic privacy toggle or physical mute button is off, pick another endpoint (WASAPI or MME) in the dropdown, or click <strong>Auto-Detect Mic</strong> to probe and select the working input device automatically.</p>
+        </div>
+        <div class="card">
+          <h3>Voice tile does not appear on <span class="mono-tag">Win + L</span></h3>
+          <p>Open VoiceAuth as Administrator, switch to <strong>Repair &amp; Settings</strong>, and click <strong>Enable Lock Screen Tile</strong> followed by <strong>Run Diagnostics</strong> to confirm the tile and pipe show ready.</p>
+        </div>
+        <div class="card">
+          <h3>Windows service (<span class="mono-tag">VoiceAuthService</span>) is stopped or disabled</h3>
+          <p>Open <strong>Repair &amp; Settings</strong> -> click <strong>Restart Service</strong>, or press <span class="mono-tag">Win + R</span>, open <span class="mono-tag">services.msc</span>, locate <strong>Windows Voice Authentication Daemon</strong>, set Startup type to <strong>Automatic</strong>, and click <strong>Start</strong>.</p>
+        </div>
+        <div class="card">
+          <h3>Locked out after 3 failed attempts?</h3>
+          <p>After 3 failed voice checks, Windows Hello safely stops listening for that lock screen session. Simply click the <strong>PIN</strong> or <strong>Password</strong> icon under Sign-in options to log in immediately with zero data loss.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <span>VoiceAuth for Windows 11 &middot; Getting Started Guide</span>
+    <div class="footer-links">
+      <a href="index.html">Home &amp; Download</a>
+      <a href="contribute.html">Contributor Portal</a>
+      <a href="https://github.com/ithyaash3090/Voice-Authentication" target="_blank" rel="noopener noreferrer">Source Code</a>
+    </div>
+  </footer>
+</body>
+</html>

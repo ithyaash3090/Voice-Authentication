@@ -6,7 +6,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 **Official Website & Download Portal:** https://ithyaash3090.github.io/Voice-Authentication/  
-**Direct Windows 11 Installer ZIP:** [Download VoiceAuth-Win11-Setup.zip](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip)
+**Getting Started & Mic Guide:** https://ithyaash3090.github.io/Voice-Authentication/guide.html  
+**Direct Windows 11 Installer (.exe):** [Download VoiceAuth-Setup.exe](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Setup.exe)  
+**Portable Windows 11 Bundle (.zip):** [Download VoiceAuth-Win11-Setup.zip](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip)
 
 A local, offline voice biometrics authentication system designed for Windows 11 logon (Windows Hello style). It allows users to unlock their laptop or PC using a spoken passphrase and biometric speaker verification without requiring an internet connection or a dedicated GPU.
 
@@ -94,12 +96,16 @@ To verify model integrity:
 python download_models.py --check
 ```
 
-### Step 3: Enroll Your Voiceprint Profile
-Launch the desktop calibration wizard to record 3 consistent voice takes and calibrate sensitivity:
+### Step 3: Enroll Your 5–6 Modulation Voiceprint Profile
+Launch the unified desktop application (`python -m enrollment_app.app` or `VoiceAuth.exe`):
 ```powershell
-python enrollment_app/app.py
+python -m enrollment_app.app
 ```
-This generates your encrypted `user_voiceprint.dat` profile.
+Inside the **Enroll Voice** tab:
+1. Select your microphone (all active `WASAPI`, `MME`, `DirectSound`, and `WDM-KS` input endpoints are listed) or click **Auto-Detect Mic**.
+2. Click **Test Mic (2s)** to confirm clean audio capture before recording.
+3. Record **5 guided takes** of your exact passphrase across varied vocal modulations (`Normal`, `Soft / Morning`, `Firm / Clear`, `Fast Cadence`, `Varied Pitch`), optionally append 6th+ variations via **Add Sample (+1)**, and click **Save Voiceprint** (`user_voiceprint.dat`).
+4. Open **Password Vault** to store your Windows logon password using local hardware-bound DPAPI encryption, or use **One-Click Setup** to download models, start `VoiceAuthService`, and register the Lock Screen tile directly in the GUI.
 
 ### Step 4: Install the Windows Background Service
 Open an **Administrator PowerShell** prompt:
@@ -162,9 +168,16 @@ python -m unittest discover -s enrollment_app -p "test_*.py"
 - **Code of Conduct**: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 - **Release History**: [CHANGELOG.md](CHANGELOG.md)
 
+## Packaging Windows Installer Artifacts
+Build the standalone windowed app (`VoiceAuth.exe`) and portable release archive (`VoiceAuth-Win11-Setup.zip` + `installer/VoiceAuth.iss`) locally:
+```powershell
+python scripts/build_desktop_exe.py
+python scripts/build_release_bundle.py
+```
+
 ## Quick One-Shot Setup (`install_win11.bat`)
 
-Download [VoiceAuth-Win11-Setup.zip](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip), extract it, right-click `install_win11.bat`, and choose **Run as administrator** to install dependencies, download offline models, enroll your voiceprint, encrypt your password into DPAPI, and activate the lock-screen tile automatically.
+Download [VoiceAuth-Setup.exe](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Setup.exe) or extract [VoiceAuth-Win11-Setup.zip](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip), right-click `install_win11.bat`, and choose **Run as administrator** to install dependencies, download offline models, enroll your voiceprint, encrypt your password into DPAPI, and activate the lock-screen tile automatically.
 
 ## License
 

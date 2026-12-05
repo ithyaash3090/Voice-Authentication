@@ -468,7 +468,7 @@ This document defines the 14-day task backlog for developing and testing the off
 ---
 
 ### Phase 14 (Days 7 to 8): Refurbished Product Website & Direct Download Flow
-- [ ] **Issue 40: Website Visual Refurbish — Authentic Windows Software Design**
+- [x] **Issue 40: Website Visual Refurbish — Authentic Windows Software Design**
   - Assignee: @ithyaash3090
   - Branch: issue-40-website-visual-refurbish
   - Directory: docs/index.html, docs/styles.css
@@ -478,7 +478,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Showcase authentic product visuals (app setup flow + lock screen unlock experience) and clear 3-step customer instructions.
   - Acceptance Criteria: Website reads and looks like a genuine native Windows utility landing page.
 
-- [ ] **Issue 41: Direct Windows Installer Download (Zero GitHub Repo Redirects)**
+- [x] **Issue 41: Direct Windows Installer Download (Zero GitHub Repo Redirects)**
   - Assignee: @ithyaash3090
   - Branch: issue-41-direct-download-flow
   - Directory: docs/index.html, docs/app.js
@@ -488,7 +488,7 @@ This document defines the 14-day task backlog for developing and testing the off
     - Keep open-source/repository links subtle in the footer for developers only.
   - Acceptance Criteria: Clicking "Download for Windows 11" triggers an immediate file download without leaving the product page.
 
-- [ ] **Issue 42: Customer Getting Started & Lock Screen Troubleshooting Guide**
+- [x] **Issue 42: Customer Getting Started & Lock Screen Troubleshooting Guide**
   - Assignee: @ithyaash3090
   - Branch: issue-42-customer-getting-started
   - Directory: docs/guide.html, docs/index.html
@@ -498,7 +498,7 @@ This document defines the 14-day task backlog for developing and testing the off
   - Acceptance Criteria: First-time non-technical Windows 11 users can follow the guide without opening a terminal.
 
 - [ ] **Issue 43: End-to-End Customer Flow QA (Website -> Installer -> GUI -> Lock Screen)**
-  - Assignee: @rohitravi24
+  - Assignee: @ithyaash3090
   - Branch: issue-43-v3-end-to-end-qa
   - Directory: scripts/verify_release_deployment.py
   - Phase: Phase 14
@@ -704,8 +704,8 @@ This document defines the 14-day task backlog for developing and testing the off
     - Add optional constrained Vosk phrase-grammar support alongside strict exact-phrase matching (`>= 0.82`) to improve offline accuracy on short custom passphrases without relaxing impostor rejection.
   - Acceptance Criteria: Exact target passphrases recognize reliably under vocal modulations while substituted phrases remain rejected.
 - [x] **Issue 71: End-to-End 5–6 Modulation Unlock & Website Link QA Suite** *(Consolidated into Issue 43)*
-- [ ] **Issue 72: Final v3.0 Release Checklist, Changelog & Clean Docs Sync**
-  - Assignee: @ithyaash3090
+- [x] **Issue 72: Final v3.0 Release Checklist, Changelog & Clean Docs Sync**
+  - Assignee: @rohitravi24
   - Branch: issue-72-v3-release-docs-sync
   - Directory: README.md, ISSUES.md
   - Phase: Phase 17
