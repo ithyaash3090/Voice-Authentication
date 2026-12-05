@@ -24,14 +24,15 @@ DIST_DIR = os.path.join(BASE_DIR, "dist")
 
 
 def ensure_local_dist(dist_dir: str = DIST_DIR) -> dict:
-    """Ensure dist/ contains an up-to-date VoiceAuth-Win11-Setup.zip + SHA256SUMS.txt."""
+    """Ensure dist/ contains up-to-date VoiceAuth-Setup.exe, VoiceAuth-Win11-Setup.zip & SHA256SUMS.txt."""
     os.makedirs(dist_dir, exist_ok=True)
+    exe_path = os.path.join(dist_dir, "VoiceAuth-Setup.exe")
     zip_path = os.path.join(dist_dir, "VoiceAuth-Win11-Setup.zip")
     sums_path = os.path.join(dist_dir, "SHA256SUMS.txt")
-    if not os.path.isfile(zip_path) or not os.path.isfile(sums_path):
+    if not os.path.isfile(zip_path) or not os.path.isfile(sums_path) or (
+        os.name == "nt" and not os.path.isfile(exe_path)
+    ):
         build_bundle(dist_dir, require_binaries=False)
-
-    exe_path = os.path.join(dist_dir, "VoiceAuth-Setup.exe")
     manifest = {
         "mode": "local",
         "tag": "local-main (v2.0.1+)",

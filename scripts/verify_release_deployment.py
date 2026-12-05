@@ -148,13 +148,22 @@ def check_release_bundle() -> bool:
 
         with zipfile.ZipFile(zip_path, "r") as zf:
             names = zf.namelist()
-            for required in ("VoiceCredentialProvider.dll", "VoiceAuthService.exe", "install_win11.bat", "README.md", "LICENSE"):
-                if not any(n.endswith("/" + required) for n in names):
-                    print(f"[FAIL] Release archive missing required file: {required}")
+            if os.name == "nt":
+                exe_path = os.path.join(tmpdir, "VoiceAuth-Setup.exe")
+                if not os.path.isfile(exe_path) or "VoiceAuthentication/VoiceAuth-Setup.exe" not in names:
+                    print("[FAIL] Standalone VoiceAuth-Setup.exe missing from bundle.")
                     return False
-            for forbidden in ("vault.dat", "user_voiceprint.dat", "mic_config.json", "auth_debug.log", "python_path.txt", "/nul"):
+                if set(names) != {"VoiceAuthentication/VoiceAuth-Setup.exe", "VoiceAuthentication/README.md"}:
+                    print(f"[FAIL] Bundle contains clutter outside installer + README: {names}")
+                    return False
+            else:
+                for required in ("VoiceCredentialProvider.dll", "VoiceAuthService.exe", "install_win11.bat", "README.md"):
+                    if not any(n.endswith("/" + required) for n in names):
+                        print(f"[FAIL] Release archive missing required file: {required}")
+                        return False
+            for forbidden in ("ISSUES.md", "COLLABORATOR.md", "vault.dat", "user_voiceprint.dat", "mic_config.json", "auth_debug.log", "python_path.txt", "/nul"):
                 if any(n.endswith(forbidden) for n in names):
-                    print(f"[FAIL] Sensitive/invalid file leaked into release archive: {forbidden}")
+                    print(f"[FAIL] Dev/sensitive file leaked into release archive: {forbidden}")
                     return False
 
     from scripts.build_desktop_exe import build_pyinstaller_command

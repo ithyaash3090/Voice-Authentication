@@ -25,13 +25,20 @@ class TestInstallerBundle(unittest.TestCase):
             self.assertTrue(cmd[1].startswith("/O"))
             self.assertTrue(cmd[2].endswith("VoiceAuth.iss"))
 
-    def test_release_bundle_includes_installer_script(self):
+    def test_release_bundle_contains_only_installer_and_readme_without_bloat(self):
         import zipfile
         with tempfile.TemporaryDirectory() as tmp:
             zip_path = build_bundle(output_dir=tmp, require_binaries=False)
             with zipfile.ZipFile(zip_path, "r") as zf:
                 names = set(zf.namelist())
-            self.assertIn("VoiceAuthentication/installer/VoiceAuth.iss", names)
+            self.assertIn("VoiceAuthentication/README.md", names)
+            if os.name == "nt":
+                self.assertEqual(
+                    names,
+                    {"VoiceAuthentication/VoiceAuth-Setup.exe", "VoiceAuthentication/README.md"},
+                )
+            for blocked in ("ISSUES.md", "COLLABORATOR.md", "test_installer_bundle.py"):
+                self.assertFalse(any(n.endswith(blocked) for n in names), f"Unexpected dev file: {blocked}")
 
 
 if __name__ == "__main__":
