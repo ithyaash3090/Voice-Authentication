@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ithyaash3090.github.io/Voice-Authentication/sitemap.xml
