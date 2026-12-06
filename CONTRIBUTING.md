@@ -52,15 +52,16 @@ python -m unittest discover -s service -p "test_*.py"
 python scripts/verify_e2e_integration.py
 ```
 
-### Pull Request Checklist
-1. Create a feature branch from `main` (e.g., `git checkout -b issue-xx-short-name`).
-2. Keep personal files (`user_voiceprint.dat`, `service/vault.dat`, `service/auth_debug.log`, `service/python_path.txt`) untracked.
-3. Verify `objdump -p credential_provider/VoiceCredentialProvider.dll` shows no non-system runtime DLL dependencies (`libwinpthread-1.dll`, `libstdc++-6.dll`).
-4. Never commit plaintext secrets or bypass Windows DPAPI biometric authorization checks.
-5. Open a PR targeting `main` and link the corresponding GitHub Issue (`Closes #...`).
+### Pull Request & Branch Policy
+1. Direct pushes to `main` are blocked for everyone (including repository admins/co-owners). All changes must come from a feature branch or fork via Pull Request (`git checkout -b issue-xx-short-name`).
+2. Every Pull Request targeting `main` requires review approval from a designated Co-Owner (`@ithyaash3090` or `@rohitravi24`) as defined in `.github/CODEOWNERS`.
+3. Keep personal files (`user_voiceprint.dat`, `service/vault.dat`, `service/auth_debug.log`, `service/python_path.txt`) untracked.
+4. Verify `objdump -p credential_provider/VoiceCredentialProvider.dll` shows no non-system runtime DLL dependencies (`libwinpthread-1.dll`, `libstdc++-6.dll`).
+5. Never commit plaintext secrets or bypass Windows DPAPI biometric authorization checks.
+6. Link the corresponding GitHub Issue (`Closes #...`).
 
 ---
 
-## Maintainers
-- `@ithyaash3090`
-- `@rohitravi24`
+## Repository Co-Owners (Administrators)
+- `@ithyaash3090` (Owner / Admin)
+- `@rohitravi24` (Co-Owner / Admin)

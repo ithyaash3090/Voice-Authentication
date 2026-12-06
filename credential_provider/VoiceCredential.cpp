@@ -881,26 +881,26 @@ static float SdfSegment(float px, float py, float ax, float ay, float bx, float 
 
 static float ComputeMicrophoneGlyphAlpha(float px, float py)
 {
-    const float stroke = 3.25f;
+    const float stroke = 4.2f;
 
-    // 1. Solid white rounded microphone capsule
-    float dCapsule = SdfSegment(px, py, 0.0f, -29.0f, 0.0f, -4.0f) - 14.5f;
+    // 1. Solid white rounded microphone capsule (scaled 1.28x inside 128x128 canvas)
+    float dCapsule = SdfSegment(px, py, 0.0f, -37.0f, 0.0f, -5.0f) - 18.5f;
 
     // 2. Bold U-cradle arc around capsule base with vertical rounded tips
     float dU = 100.0f;
-    if (py >= -3.0f)
+    if (py >= -4.0f)
     {
-        float rU = sqrtf(px * px + (py + 3.0f) * (py + 3.0f));
-        dU = fabsf(rU - 24.5f) - stroke;
+        float rU = sqrtf(px * px + (py + 4.0f) * (py + 4.0f));
+        dU = fabsf(rU - 31.5f) - stroke;
     }
     else
     {
-        dU = SdfSegment(fabsf(px), py, 24.5f, -7.0f, 24.5f, -3.0f) - stroke;
+        dU = SdfSegment(fabsf(px), py, 31.5f, -9.0f, 31.5f, -4.0f) - stroke;
     }
 
     // 3. Bold stand stem and rounded horizontal base
-    float dStem = SdfSegment(px, py, 0.0f, 21.5f, 0.0f, 36.5f) - stroke;
-    float dBase = SdfSegment(px, py, -11.5f, 36.5f, 11.5f, 36.5f) - stroke;
+    float dStem = SdfSegment(px, py, 0.0f, 27.5f, 0.0f, 47.0f) - stroke;
+    float dBase = SdfSegment(px, py, -15.0f, 47.0f, 15.0f, 47.0f) - stroke;
 
     float dGlyph = dCapsule;
     if (dU < dGlyph) dGlyph = dU;
