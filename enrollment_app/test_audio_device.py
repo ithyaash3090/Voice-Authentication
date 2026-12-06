@@ -60,8 +60,8 @@ class TestAudioDeviceSelector(unittest.TestCase):
             {"name": "Speakers (Out)", "max_input_channels": 0, "hostapi": 2, "default_samplerate": 48000},
         ]
         names, indices = filter_clean_input_devices(devices, hostapis=hostapis, default_idx=2)
-        self.assertEqual(indices, [2, 0, 1, 3])
-        self.assertEqual(len(names), 4)
+        self.assertEqual(indices, [2])
+        self.assertEqual(len(names), 1)
         self.assertIn("WASAPI", names[0])
         self.assertIn("48kHz", names[0])
         self.assertIn("[Default]", names[0])

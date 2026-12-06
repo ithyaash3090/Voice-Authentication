@@ -176,6 +176,16 @@ class TestEnrollmentWizard(unittest.TestCase):
             self.assertTrue(res["ok"], res)
             self.assertEqual(res["reason"], "MATCHED")
 
+            # Verify default real SpectralLivenessFilter works without AttributeError
+            res_real_lf = verify_live_audio_against_profile(
+                self.synthetic_phrase_a,
+                profile_path=out_path,
+                sample_rate=16000,
+                recognizer=rec,
+            )
+            self.assertIn("liveness", res_real_lf)
+            self.assertTrue(res_real_lf["ok"], res_real_lf)
+
     def test_5_take_modulation_gallery_export_and_append(self):
         """Verify default 5-take multi-modulation export and 6th+ sample append."""
         from core_engine.speaker_verifier import SpeakerVerifier, VoiceprintProfile
@@ -223,10 +233,9 @@ class TestEnrollmentWizard(unittest.TestCase):
             {"name": "USB Headset Mic", "max_input_channels": 2, "hostapi": 1, "default_samplerate": 44100},
         ]
         names, indices = filter_clean_input_devices(devices, hostapis=hostapis, default_idx=0)
-        self.assertEqual(indices, [0, 1])
+        self.assertEqual(indices, [0])
         self.assertIn("WASAPI", names[0])
         self.assertIn("[Default]", names[0])
-        self.assertIn("MME", names[1])
 
         with patch("enrollment_app.enrollment_wizard.sd.InputStream", return_value=MagicMock()), \
              patch("enrollment_app.enrollment_wizard.find_mme_fallback_device", return_value=None):

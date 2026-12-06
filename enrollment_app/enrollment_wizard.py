@@ -452,41 +452,33 @@ def record_audio_resilient(
     on_chunk=None,
     is_active=None,
 ) -> np.ndarray:
-    """Record mono float32 audio, falling back to device native sample rate and resampling to 16 kHz."""
-    rates_to_try: List[int] = [int(target_rate)]
-    try:
-        dev_info = sd.query_devices(device_index) if device_index is not None else sd.query_devices(kind="input")
-        native_rate = int(round(float(dev_info.get("default_samplerate", target_rate))))
-        if native_rate > 0 and native_rate not in rates_to_try:
-            rates_to_try.append(native_rate)
-    except Exception:
-        pass
+    """Record float32 audio using resilient stream fallback, downmixing and resampling to 16 kHz."""
+    buf: List[np.ndarray] = []
+    actual_rate_box = [int(target_rate)]
 
-    last_err = None
-    for sr in rates_to_try:
-        buf: List[np.ndarray] = []
-        total_frames = int(duration_sec * sr)
+    def _cb(indata, frames, time_info, status):
+        if is_active is None or is_active():
+            buf.append(indata.copy())
+            if on_chunk:
+                rms = float(np.sqrt(np.mean(np.square(indata))))
+                total_frames = max(1, int(duration_sec * actual_rate_box[0]))
+                progress = min(1.0, (len(buf) * len(indata)) / total_frames)
+                on_chunk(min(1.0, rms * 6.0), progress)
 
-        def _cb(indata, frames, time_info, status):
-            if is_active is None or is_active():
-                buf.append(indata.copy())
-                if on_chunk:
-                    rms = float(np.sqrt(np.mean(np.square(indata))))
-                    progress = min(1.0, (len(buf) * len(indata)) / max(1, total_frames))
-                    on_chunk(min(1.0, rms * 6.0), progress)
+    stream, actual_sr = open_resilient_input_stream(
+        device_index,
+        target_rate=target_rate,
+        blocksize=1024,
+        callback=_cb,
+    )
+    actual_rate_box[0] = actual_sr
+    with stream:
+        t0 = time.time()
+        while (is_active is None or is_active()) and (time.time() - t0) < duration_sec:
+            time.sleep(0.04)
 
-        try:
-            with sd.InputStream(device=device_index, channels=1, samplerate=sr, dtype="float32", blocksize=1024, callback=_cb):
-                t0 = time.time()
-                while (is_active is None or is_active()) and (time.time() - t0) < duration_sec:
-                    time.sleep(0.04)
-            audio = np.concatenate(buf, axis=0).flatten() if buf else np.zeros(0, dtype=np.float32)
-            return resample_to_16k(audio, src_rate=sr, target_rate=target_rate)
-        except Exception as exc:
-            last_err = exc
-            continue
-
-    raise RuntimeError(str(last_err) if last_err else "Unable to open audio input stream.")
+    audio = downmix_channels_to_mono(np.concatenate(buf, axis=0)) if buf else np.zeros(0, dtype=np.float32)
+    return resample_to_16k(audio, src_rate=actual_sr, target_rate=target_rate)
 
 
 def verify_live_audio_against_profile(
@@ -541,8 +533,13 @@ def verify_live_audio_against_profile(
                 "detail": f"Exact phrase mismatch: heard '{p_res.transcribed_text}' instead of '{expected_phrase}'.",
             }
 
-    live_res = lf.verify_liveness(processed_audio, sample_rate=sample_rate)
-    if not live_res.is_live:
+    if hasattr(lf, "analyze_liveness"):
+        live_res = lf.analyze_liveness(processed_audio, sample_rate=sample_rate)
+        is_live = not (live_res.is_spoof and live_res.liveness_score < 0.35)
+    else:
+        live_res = lf.verify_liveness(processed_audio, sample_rate=sample_rate)
+        is_live = bool(getattr(live_res, "is_live", not getattr(live_res, "is_spoof", False)))
+    if not is_live:
         return {
             "ok": False,
             "reason": "SPOOF_DETECTED",
@@ -644,18 +641,50 @@ def open_resilient_input_stream(
 
         for ch in channels_to_try:
             for sr in rates:
+                default_bs = max(blocksize, int(sr * 0.032))
+                stream = None
                 try:
                     stream = sd.InputStream(
                         device=dev_idx,
                         channels=ch,
                         samplerate=sr,
                         dtype="float32",
-                        blocksize=max(blocksize, int(sr * 0.032)),
+                        blocksize=default_bs,
                         callback=callback,
                     )
+                    stream.start()
+                    stream.stop()
                     return stream, sr
                 except Exception as exc:
                     last_err = exc
+                    opened_ok = stream is not None
+                    if stream is not None:
+                        try:
+                            stream.close()
+                        except Exception:
+                            pass
+                    # If the stream opened at this (ch, sr) but start() rejected the buffer size, retry blocksize=0
+                    if opened_ok and default_bs != 0:
+                        stream0 = None
+                        try:
+                            stream0 = sd.InputStream(
+                                device=dev_idx,
+                                channels=ch,
+                                samplerate=sr,
+                                dtype="float32",
+                                blocksize=0,
+                                callback=callback,
+                            )
+                            stream0.start()
+                            stream0.stop()
+                            return stream0, sr
+                        except Exception as exc0:
+                            last_err = exc0
+                            if stream0 is not None:
+                                try:
+                                    stream0.close()
+                                except Exception:
+                                    pass
 
     raise last_err if last_err else RuntimeError("Unable to open any audio input stream.")
 

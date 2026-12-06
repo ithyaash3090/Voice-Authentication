@@ -113,7 +113,10 @@ def run_live_mic_test(
         raw = downmix_channels_to_mono(np.concatenate(buf, axis=0)) if buf else np.zeros(0, dtype=np.float32)
         if actual_rate != 16000 and len(raw) > 0:
             raw = resample_audio_to_16k(raw, actual_rate, 16000)
-        return evaluate_mic_signal(raw, sample_rate=actual_rate)
+            eval_rate = 16000
+        else:
+            eval_rate = actual_rate
+        return evaluate_mic_signal(raw, sample_rate=eval_rate)
     except Exception as exc:
         return MicPreTestResult(
             ok=False,
