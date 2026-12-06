@@ -914,9 +914,9 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
             return E_OUTOFMEMORY;
         }
 
-        // Render Windows 11 Fluent Design monochrome white outline-only microphone glyph
-        // on a transparent 32-bit premultiplied BGRA canvas (matching Face/PIN/Password icons).
-        const float stroke = 2.15f;
+        // Render Windows 11 solid white microphone glyph matching reference icon
+        // on a transparent 32-bit premultiplied BGRA canvas.
+        const float stroke = 3.25f;
 
         for (int y = 0; y < size; ++y)
         {
@@ -925,25 +925,24 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
             {
                 float px = (x + 0.5f) - (size * 0.5f);
 
-                // 1. Hollow Fluent microphone capsule outline (white border only)
-                float dCapsuleFill = SdfSegment(px, py, 0.0f, -31.0f, 0.0f, -4.0f) - 11.0f;
-                float dCapsule = fabsf(dCapsuleFill) - stroke;
+                // 1. Solid white rounded microphone capsule
+                float dCapsule = SdfSegment(px, py, 0.0f, -29.0f, 0.0f, -4.0f) - 14.5f;
 
-                // 2. Open U-cradle arc around capsule base with vertical rounded tips
+                // 2. Bold U-cradle arc around capsule base with vertical rounded tips
                 float dU = 100.0f;
-                if (py >= -4.0f)
+                if (py >= -3.0f)
                 {
-                    float rU = sqrtf(px * px + (py + 4.0f) * (py + 4.0f));
-                    dU = fabsf(rU - 21.5f) - stroke;
+                    float rU = sqrtf(px * px + (py + 3.0f) * (py + 3.0f));
+                    dU = fabsf(rU - 24.5f) - stroke;
                 }
                 else
                 {
-                    dU = SdfSegment(fabsf(px), py, 21.5f, -12.0f, 21.5f, -4.0f) - stroke;
+                    dU = SdfSegment(fabsf(px), py, 24.5f, -7.0f, 24.5f, -3.0f) - stroke;
                 }
 
-                // 3. Stand stem and horizontal base
-                float dStem = SdfSegment(px, py, 0.0f, 17.5f, 0.0f, 36.0f) - stroke;
-                float dBase = SdfSegment(px, py, -14.0f, 36.0f, 14.0f, 36.0f) - stroke;
+                // 3. Bold stand stem and rounded horizontal base
+                float dStem = SdfSegment(px, py, 0.0f, 21.5f, 0.0f, 36.5f) - stroke;
+                float dBase = SdfSegment(px, py, -11.5f, 36.5f, 11.5f, 36.5f) - stroke;
 
                 float dGlyph = dCapsule;
                 if (dU < dGlyph) dGlyph = dU;
