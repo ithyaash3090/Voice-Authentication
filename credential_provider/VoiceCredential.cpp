@@ -914,10 +914,9 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
             return E_OUTOFMEMORY;
         }
 
-        // Render Windows 11 Fluent Design monochrome white outline microphone + voice wave glyph
+        // Render Windows 11 Fluent Design monochrome white outline-only microphone glyph
         // on a transparent 32-bit premultiplied BGRA canvas (matching Face/PIN/Password icons).
-        const float stroke = 2.75f;
-        const float waveStroke = 2.40f;
+        const float stroke = 2.15f;
 
         for (int y = 0; y < size; ++y)
         {
@@ -926,8 +925,8 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
             {
                 float px = (x + 0.5f) - (size * 0.5f);
 
-                // 1. Hollow Fluent microphone capsule outline
-                float dCapsuleFill = SdfSegment(px, py, 0.0f, -33.0f, 0.0f, -4.0f) - 12.0f;
+                // 1. Hollow Fluent microphone capsule outline (white border only)
+                float dCapsuleFill = SdfSegment(px, py, 0.0f, -31.0f, 0.0f, -4.0f) - 11.0f;
                 float dCapsule = fabsf(dCapsuleFill) - stroke;
 
                 // 2. Open U-cradle arc around capsule base with vertical rounded tips
@@ -935,30 +934,23 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
                 if (py >= -4.0f)
                 {
                     float rU = sqrtf(px * px + (py + 4.0f) * (py + 4.0f));
-                    dU = fabsf(rU - 23.0f) - stroke;
+                    dU = fabsf(rU - 21.5f) - stroke;
                 }
                 else
                 {
-                    dU = SdfSegment(fabsf(px), py, 23.0f, -12.0f, 23.0f, -4.0f) - stroke;
+                    dU = SdfSegment(fabsf(px), py, 21.5f, -12.0f, 21.5f, -4.0f) - stroke;
                 }
 
                 // 3. Stand stem and horizontal base
-                float dStem = SdfSegment(px, py, 0.0f, 19.0f, 0.0f, 38.0f) - stroke;
-                float dBase = SdfSegment(px, py, -15.0f, 38.0f, 15.0f, 38.0f) - stroke;
-
-                // 4. Symmetric rounded acoustic wave arcs on both sides
-                float dWaveInner = SdfSymmetricSideArc(px, py, -18.5f, 34.0f, 0.44f) - waveStroke;
-                float dWaveOuter = SdfSymmetricSideArc(px, py, -18.5f, 45.0f, 0.54f) - waveStroke;
+                float dStem = SdfSegment(px, py, 0.0f, 17.5f, 0.0f, 36.0f) - stroke;
+                float dBase = SdfSegment(px, py, -14.0f, 36.0f, 14.0f, 36.0f) - stroke;
 
                 float dGlyph = dCapsule;
                 if (dU < dGlyph) dGlyph = dU;
                 if (dStem < dGlyph) dGlyph = dStem;
                 if (dBase < dGlyph) dGlyph = dBase;
 
-                float mainAlpha = Clamp01(0.75f - dGlyph);
-                float waveMin = (dWaveInner < dWaveOuter) ? dWaveInner : dWaveOuter;
-                float waveAlpha = Clamp01(0.75f - waveMin) * 0.85f;
-                float alpha = (mainAlpha > waveAlpha) ? mainAlpha : waveAlpha;
+                float alpha = Clamp01(0.75f - dGlyph);
 
                 if (alpha <= 0.0f)
                 {
