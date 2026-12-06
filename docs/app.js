@@ -130,21 +130,40 @@ function showToast(msg) {
   toast._tid = setTimeout(() => toast.classList.remove("show"), 2600);
 }
 
-function initGHelperWaveBackground() {
-  const canvas = document.getElementById("ghelper-wave-canvas");
-  if (!canvas) return;
+function initVoiceAuraBackground() {
+  let canvas = document.getElementById("voice-aura-canvas");
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+    canvas.id = "voice-aura-canvas";
+    canvas.className = "site-aura-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.prepend(canvas);
+  }
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
   let width = 0;
   let height = 0;
   let dpr = 1;
-  let phase = 0;
+  let tick = 0;
+
+  // Deterministic 192-dim speaker embedding constellation particles across the full website
+  const nodes = Array.from({ length: 42 }, (_, idx) => {
+    const seed = (idx + 1) * 1.6180339;
+    return {
+      x: ((seed * 37.3) % 1),
+      y: ((seed * 73.7) % 1),
+      vx: ((idx % 2 === 0 ? 1 : -1) * (0.00018 + (idx % 5) * 0.00004)),
+      vy: ((idx % 3 === 0 ? -1 : 1) * (0.00014 + (idx % 4) * 0.00003)),
+      radius: 1.5 + (idx % 3) * 0.85,
+      hue: idx % 3 === 0 ? "94, 230, 156" : idx % 3 === 1 ? "76, 194, 255" : "129, 140, 248"
+    };
+  });
 
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    width = canvas.clientWidth || window.innerWidth;
-    height = canvas.clientHeight || 480;
+    width = window.innerWidth;
+    height = window.innerHeight;
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -153,39 +172,62 @@ function initGHelperWaveBackground() {
   resize();
   window.addEventListener("resize", resize);
 
-  const strandCount = 26;
   function draw() {
     ctx.clearRect(0, 0, width, height);
-    phase += 0.016;
+    tick += 0.012;
 
-    const grad = ctx.createLinearGradient(0, 0, width, 0);
-    grad.addColorStop(0.0, "rgba(216, 155, 255, 0.34)");
-    grad.addColorStop(0.5, "rgba(182, 224, 255, 0.24)");
-    grad.addColorStop(1.0, "rgba(104, 224, 255, 0.38)");
-
-    ctx.lineWidth = 1.05;
-    for (let i = 0; i < strandCount; i++) {
-      const ratio = i / (strandCount - 1);
-      const baseY = height * (0.28 + ratio * 0.44);
-      const waveAmp = 48 + Math.sin(phase * 0.6 + ratio * 2.8) * 26;
-      const offset = ratio * 1.9;
+    // 1. Concentric Voiceprint Harmonic Orbits pulsing subtly behind the viewport
+    const focusX = width * 0.68;
+    const focusY = Math.min(height * 0.36, 320);
+    for (let ring = 0; ring < 5; ring++) {
+      const baseR = 90 + ring * 78 + ((tick * 24 + ring * 38) % 78);
+      const fade = Math.max(0.02, 0.14 - (baseR / 560) * 0.12);
       ctx.beginPath();
-      ctx.strokeStyle = grad;
-      const step = Math.max(12, Math.floor(width / 80));
-      for (let x = -20; x <= width + 20; x += step) {
-        const nx = x / Math.max(width, 1);
-        const y =
-          baseY +
-          Math.sin(nx * 5.2 + phase + offset) * waveAmp * 0.65 +
-          Math.cos(nx * 2.9 - phase * 0.72 + offset * 1.3) * waveAmp * 0.45;
-        if (x <= -20) {
-          ctx.moveTo(x, y);
-        } else {
-          ctx.lineTo(x, y);
-        }
+      for (let a = 0; a <= Math.PI * 2 + 0.12; a += 0.1) {
+        const mod = Math.sin(a * (4 + (ring % 3)) + tick * (1.2 + ring * 0.25)) * (8 + ring * 2.5);
+        const rx = focusX + Math.cos(a) * (baseR + mod) * 1.15;
+        const ry = focusY + Math.sin(a) * (baseR + mod) * 0.72;
+        if (a === 0) ctx.moveTo(rx, ry);
+        else ctx.lineTo(rx, ry);
       }
+      ctx.strokeStyle = ring % 2 === 0 ? `rgba(76, 194, 255, ${fade.toFixed(3)})` : `rgba(94, 230, 156, ${fade.toFixed(3)})`;
+      ctx.lineWidth = 1.1;
       ctx.stroke();
     }
+
+    // 2. Gentle full-viewport biometric constellation links + nodes
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      n.x = (n.x + n.vx + 1) % 1;
+      n.y = (n.y + n.vy + 1) % 1;
+    }
+
+    const maxDist = 175;
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      const ax = a.x * width;
+      const ay = a.y * height;
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        const bx = b.x * width;
+        const by = b.y * height;
+        const dist = Math.hypot(ax - bx, ay - by);
+        if (dist < maxDist) {
+          const alpha = (1 - dist / maxDist) * 0.16;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.strokeStyle = `rgba(108, 224, 255, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 0.85;
+          ctx.stroke();
+        }
+      }
+      ctx.beginPath();
+      ctx.arc(ax, ay, a.radius, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${a.hue}, 0.52)`;
+      ctx.fill();
+    }
+
     requestAnimationFrame(draw);
   }
 
@@ -605,7 +647,7 @@ git push -u origin feat/your-change</pre>`,
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  initGHelperWaveBackground();
+  initVoiceAuraBackground();
   initPipelineExplorer();
   initInfiniteHeroTelemetry();
   initLockScreenSimulator();
