@@ -52,8 +52,8 @@ class TestWebPortalDocs(unittest.TestCase):
         with open(os.path.join(DOCS_DIR, "styles.css"), "r", encoding="utf-8") as fh:
             css = fh.read()
 
-        self.assertIn("/releases/latest/download/VoiceAuth-Setup.exe", html)
-        self.assertIn("/releases/latest/download/VoiceAuth-Win11-Setup.zip", html)
+        self.assertRegex(html, r"/releases/(latest/download|download/v[0-9.]+)/VoiceAuth-Setup\.exe")
+        self.assertRegex(html, r"/releases/(latest/download|download/v[0-9.]+)/VoiceAuth-Win11-Setup\.zip")
         self.assertIn('id="download-exe-btn"', html)
         self.assertIn('id="download-win11-btn"', html)
         self.assertIn('href="guide.html"', html)

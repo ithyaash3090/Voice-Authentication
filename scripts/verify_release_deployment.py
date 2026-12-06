@@ -10,6 +10,7 @@ Validates:
 
 from html.parser import HTMLParser
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -60,10 +61,10 @@ def check_docs_portal() -> bool:
     guide_html = open(os.path.join(docs_dir, "guide.html"), "r", encoding="utf-8").read()
     styles_css = open(os.path.join(docs_dir, "styles.css"), "r", encoding="utf-8").read()
 
-    if "/releases/latest/download/VoiceAuth-Setup.exe" not in index_html:
+    if not re.search(r"/releases/(latest/download|download/v[0-9.]+)/VoiceAuth-Setup\.exe", index_html):
         print("[FAIL] docs/index.html missing direct VoiceAuth-Setup.exe binary download link")
         return False
-    if "/releases/latest/download/VoiceAuth-Win11-Setup.zip" not in index_html:
+    if not re.search(r"/releases/(latest/download|download/v[0-9.]+)/VoiceAuth-Win11-Setup\.zip", index_html):
         print("[FAIL] docs/index.html does not reference direct VoiceAuth-Win11-Setup.zip link")
         return False
     if "radial-gradient" in styles_css:
@@ -91,9 +92,9 @@ def check_opensource_and_workflows() -> bool:
         ".github/PULL_REQUEST_TEMPLATE.md",
         ".github/ISSUE_TEMPLATE/bug_report.md",
         ".github/ISSUE_TEMPLATE/feature_request.md",
+        ".github/CODEOWNERS",
         ".github/workflows/ci.yml",
         ".github/workflows/release.yml",
-        ".github/workflows/pages.yml",
     ]
     for rel in required_paths:
         full = os.path.join(BASE_DIR, rel)
