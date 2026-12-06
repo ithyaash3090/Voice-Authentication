@@ -175,13 +175,14 @@ function initVoiceAuraBackground() {
   function draw() {
     ctx.clearRect(0, 0, width, height);
     tick += 0.012;
+    const isLight = document.documentElement.dataset.theme === "light";
 
     // 1. Concentric Voiceprint Harmonic Orbits pulsing subtly behind the viewport
     const focusX = width * 0.68;
     const focusY = Math.min(height * 0.36, 320);
     for (let ring = 0; ring < 5; ring++) {
       const baseR = 90 + ring * 78 + ((tick * 24 + ring * 38) % 78);
-      const fade = Math.max(0.02, 0.14 - (baseR / 560) * 0.12);
+      const fade = Math.max(0.03, (isLight ? 0.16 : 0.14) - (baseR / 560) * 0.11);
       ctx.beginPath();
       for (let a = 0; a <= Math.PI * 2 + 0.12; a += 0.1) {
         const mod = Math.sin(a * (4 + (ring % 3)) + tick * (1.2 + ring * 0.25)) * (8 + ring * 2.5);
@@ -190,8 +191,12 @@ function initVoiceAuraBackground() {
         if (a === 0) ctx.moveTo(rx, ry);
         else ctx.lineTo(rx, ry);
       }
-      ctx.strokeStyle = ring % 2 === 0 ? `rgba(76, 194, 255, ${fade.toFixed(3)})` : `rgba(94, 230, 156, ${fade.toFixed(3)})`;
-      ctx.lineWidth = 1.1;
+      if (isLight) {
+        ctx.strokeStyle = ring % 2 === 0 ? `rgba(11, 110, 138, ${fade.toFixed(3)})` : `rgba(201, 120, 28, ${fade.toFixed(3)})`;
+      } else {
+        ctx.strokeStyle = ring % 2 === 0 ? `rgba(76, 194, 255, ${fade.toFixed(3)})` : `rgba(94, 230, 156, ${fade.toFixed(3)})`;
+      }
+      ctx.lineWidth = 1.15;
       ctx.stroke();
     }
 
@@ -213,18 +218,19 @@ function initVoiceAuraBackground() {
         const by = b.y * height;
         const dist = Math.hypot(ax - bx, ay - by);
         if (dist < maxDist) {
-          const alpha = (1 - dist / maxDist) * 0.16;
+          const alpha = (1 - dist / maxDist) * (isLight ? 0.14 : 0.16);
           ctx.beginPath();
           ctx.moveTo(ax, ay);
           ctx.lineTo(bx, by);
-          ctx.strokeStyle = `rgba(108, 224, 255, ${alpha.toFixed(3)})`;
+          ctx.strokeStyle = isLight ? `rgba(11, 110, 138, ${alpha.toFixed(3)})` : `rgba(108, 224, 255, ${alpha.toFixed(3)})`;
           ctx.lineWidth = 0.85;
           ctx.stroke();
         }
       }
       ctx.beginPath();
       ctx.arc(ax, ay, a.radius, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${a.hue}, 0.52)`;
+      const lightHue = i % 3 === 0 ? "22, 156, 101" : i % 3 === 1 ? "11, 110, 138" : "201, 120, 28";
+      ctx.fillStyle = isLight ? `rgba(${lightHue}, 0.45)` : `rgba(${a.hue}, 0.52)`;
       ctx.fill();
     }
 
@@ -646,7 +652,109 @@ git push -u origin feat/your-change</pre>`,
   });
 }
 
+function applyTheme(theme) {
+  const mode = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = mode;
+  try {
+    localStorage.setItem("voiceauth-theme", mode);
+  } catch (_) {}
+
+  const btn = document.getElementById("lantern-theme-btn");
+  if (!btn) return;
+  const isLight = mode === "light";
+  btn.setAttribute("aria-pressed", String(isLight));
+  btn.title = isLight ? "Pull lantern for Dark Mode" : "Pull lantern for Light Mode";
+  const tag = btn.querySelector(".lantern-tag");
+  if (tag) tag.textContent = isLight ? "Light" : "Dark";
+  const glass = btn.querySelector(".lantern-glow-core");
+  if (glass) glass.setAttribute("fill", isLight ? "#fbbf24" : "#38bdf8");
+  const bulb = btn.querySelector(".lantern-bulb-halo");
+  if (bulb) bulb.setAttribute("fill", isLight ? "rgba(251, 191, 36, 0.42)" : "rgba(56, 189, 248, 0.28)");
+}
+
+function initLanternThemeToggle() {
+  let saved = "dark";
+  try {
+    saved = localStorage.getItem("voiceauth-theme") || "dark";
+  } catch (_) {}
+
+  if (!document.getElementById("lantern-theme-btn")) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "lantern-theme-btn";
+    btn.className = "lantern-pull-btn";
+    btn.setAttribute("aria-label", "Pull hanging lantern to switch Light or Dark mode");
+    btn.innerHTML = `
+      <svg class="lantern-cord" width="44" height="68" viewBox="0 0 44 68" fill="none" aria-hidden="true">
+        <line x1="22" y1="0" x2="22" y2="20" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+        <rect x="15" y="19" width="14" height="4" rx="2" fill="#64748b"/>
+        <circle class="lantern-bulb-halo" cx="22" cy="36" r="14" fill="rgba(56, 189, 248, 0.28)"/>
+        <g class="lantern-glass">
+          <path d="M14 25h16l3 10-3 12H14l-3-12 3-10z" fill="#1e293b" stroke="#94a3b8" stroke-width="1.8"/>
+          <path class="lantern-glow-core" d="M16 27h12l2 8-2 9H16l-2-9 2-8z" fill="#38bdf8"/>
+          <line x1="22" y1="25" x2="22" y2="47" stroke="rgba(15,23,42,0.45)" stroke-width="1.4"/>
+        </g>
+        <line x1="22" y1="47" x2="22" y2="57" stroke="#94a3b8" stroke-width="1.8"/>
+        <circle cx="22" cy="60" r="4" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4"/>
+      </svg>
+      <span class="lantern-tag">Dark</span>
+    `;
+    document.body.appendChild(btn);
+
+    let startY = null;
+    let dragged = false;
+
+    btn.addEventListener("pointerdown", (e) => {
+      startY = e.clientY;
+      dragged = false;
+      btn.setPointerCapture(e.pointerId);
+    });
+
+    btn.addEventListener("pointermove", (e) => {
+      if (startY === null) return;
+      const dy = Math.max(0, Math.min(26, e.clientY - startY));
+      if (dy > 5) dragged = true;
+      btn.style.transform = `translateY(${dy}px) rotate(${(-dy * 0.22).toFixed(2)}deg)`;
+    });
+
+    function releasePull(e) {
+      if (startY === null) return;
+      const dy = Math.max(0, e.clientY - startY);
+      startY = null;
+      btn.style.transform = "";
+      if (!dragged || dy >= 12) {
+        triggerToggle();
+      }
+    }
+
+    btn.addEventListener("pointerup", releasePull);
+    btn.addEventListener("pointercancel", () => {
+      startY = null;
+      btn.style.transform = "";
+    });
+    btn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        triggerToggle();
+      }
+    });
+
+    function triggerToggle() {
+      btn.classList.remove("pulling");
+      void btn.offsetWidth;
+      btn.classList.add("pulling");
+      const cur = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+      const next = cur === "light" ? "dark" : "light";
+      applyTheme(next);
+      showToast(next === "light" ? "Lantern pulled: Light Mode active" : "Lantern pulled: Dark Mode active");
+    }
+  }
+
+  applyTheme(saved);
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  initLanternThemeToggle();
   initVoiceAuraBackground();
   initPipelineExplorer();
   initInfiniteHeroTelemetry();
