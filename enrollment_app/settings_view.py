@@ -81,20 +81,19 @@ def execute_repair_action(action: str, base_dir: str = BASE_DIR) -> tuple[bool, 
         return report.ready_for_lockscreen, summary + "\n" + "\n".join(lines)
     if action == "check_updates":
         from enrollment_app.app_updater import check_for_app_update
-        res = check_for_app_update()
+        res = check_for_app_update(base_dir=base_dir)
         if not res.ok:
             return False, f"Update check unavailable: {res.error}"
         if res.update_available:
-            return True, f"Update available: v{res.latest_version} (current v{res.current_version})\nAsset: {res.installer_name}\n{res.release_notes}"
+            kind = "Updated build available" if res.same_version_update else "Update available"
+            return True, f"{kind}: v{res.latest_version} (current v{res.current_version})\nAsset: {res.installer_name}\n{res.release_notes}"
         return True, f"Up to date — running latest release v{res.current_version}."
     if action == "install_update":
         from enrollment_app.app_updater import check_for_app_update, download_and_launch_update
-        res = check_for_app_update()
+        res = check_for_app_update(base_dir=base_dir)
         if not res.ok:
             return False, f"Update check unavailable: {res.error}"
-        if not res.update_available:
-            return True, f"Already running latest version v{res.current_version}."
-        return download_and_launch_update(res, target_dir=base_dir)
+        return download_and_launch_update(res, target_dir=base_dir, force=True)
     return False, f"Unknown repair action: {action}"
 
 

@@ -129,12 +129,28 @@ def collect_runtime_files(base_dir: str = BASE_DIR) -> List[Tuple[str, str]]:
 
 def build_runtime_payload(payload_zip_path: str, base_dir: str = BASE_DIR) -> int:
     """Write minimal runtime payload ZIP used by VoiceAuth-Setup.exe."""
+    import datetime
+    import json
+
     collected = collect_runtime_files(base_dir=base_dir)
     os.makedirs(os.path.dirname(os.path.abspath(payload_zip_path)), exist_ok=True)
     with zipfile.ZipFile(payload_zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         gitkeep = os.path.join(base_dir, "models", ".gitkeep")
         if os.path.isfile(gitkeep):
             zf.write(gitkeep, "models/.gitkeep")
+        version_file = os.path.join(base_dir, "VERSION")
+        ver = "3.0.0"
+        if os.path.isfile(version_file):
+            with open(version_file, "r", encoding="utf-8") as vf:
+                ver = vf.read().strip().lstrip("vV") or ver
+        meta_json = json.dumps(
+            {
+                "version": ver,
+                "built_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            },
+            indent=2,
+        )
+        zf.writestr("build_meta.json", meta_json)
         try:
             from scripts.build_desktop_exe import generate_fluent_ico
             ico_tmp = os.path.join(os.path.dirname(os.path.abspath(payload_zip_path)), "voiceauth.ico")

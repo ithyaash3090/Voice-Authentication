@@ -1,11 +1,12 @@
 """
 enrollment_app/app_updater.py - In-App GitHub Release Update Checker & Installer
-Checks GitHub Releases (supporting both public repositories and private gh/token auth),
-verifies SHA256 checksums, and downloads/launches VoiceAuth-Setup.exe to update in place.
+Checks GitHub Releases (supporting both newer version tags AND updated builds of the same
+release tag via asset SHA-256 digests / timestamps), verifies SHA256SUMS, and updates in place.
 """
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import os
@@ -24,15 +25,18 @@ CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
 @dataclass
 class UpdateCheckResult:
-    """Outcome of checking GitHub Releases for a newer VoiceAuth version."""
+    """Outcome of checking GitHub Releases for a newer or updated VoiceAuth build."""
 
     ok: bool
     current_version: str
     latest_version: str
     update_available: bool
+    same_version_update: bool = False
     installer_url: Optional[str] = None
     installer_api_url: Optional[str] = None
     installer_name: str = "VoiceAuth-Setup.exe"
+    asset_digest: str = ""
+    asset_updated_at: str = ""
     checksums_url: Optional[str] = None
     checksums_api_url: Optional[str] = None
     release_url: Optional[str] = None
@@ -52,6 +56,26 @@ def get_current_version(base_dir: str = BASE_DIR) -> str:
         except Exception:
             pass
     return "3.0.0"
+
+
+def _read_json_safe(path: str) -> dict:
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _parse_iso_utc(ts: str) -> Optional[datetime.datetime]:
+    if not ts:
+        return None
+    try:
+        return datetime.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    except Exception:
+        return None
 
 
 def parse_semver(tag: str) -> Tuple[int, ...]:
@@ -102,9 +126,10 @@ def check_for_app_update(
     repo: str = DEFAULT_REPO,
     token: Optional[str] = None,
     fetcher: Callable[[str, Optional[str]], dict] = _http_get_json,
+    base_dir: str = BASE_DIR,
 ) -> UpdateCheckResult:
-    """Query GitHub Releases for latest version and locate VoiceAuth-Setup.exe asset."""
-    curr = (current_version or get_current_version()).lstrip("vV")
+    """Query GitHub Releases for newer version tags or updated builds of the same version."""
+    curr = (current_version or get_current_version(base_dir=base_dir)).lstrip("vV")
     resolved_token = token if token is not None else _resolve_github_token()
     api_url = f"https://api.github.com/repos/{repo}/releases/latest"
 
@@ -136,14 +161,39 @@ def check_for_app_update(
     sums_asset = next((a for a in assets if str(a.get("name", "")) == "SHA256SUMS.txt"), None)
     chosen = exe_asset or zip_asset
 
+    remote_digest = str(chosen.get("digest") or "") if chosen else ""
+    remote_updated_at = str(chosen.get("updated_at") or "") if chosen else ""
+
+    higher_version = is_newer_version(latest_clean, curr)
+    same_version_update = False
+
+    if not higher_version and parse_semver(latest_clean) == parse_semver(curr):
+        local_meta = _read_json_safe(os.path.join(base_dir, "VERSION_META.json"))
+        build_meta = _read_json_safe(os.path.join(base_dir, "build_meta.json"))
+        saved_digest = str(local_meta.get("digest") or "")
+        saved_updated = str(local_meta.get("updated_at") or "")
+
+        if saved_digest and remote_digest and saved_digest != remote_digest:
+            same_version_update = True
+        elif saved_updated and remote_updated_at and saved_updated != remote_updated_at:
+            same_version_update = True
+        elif not local_meta and remote_updated_at and build_meta.get("built_at"):
+            dt_remote = _parse_iso_utc(remote_updated_at)
+            dt_built = _parse_iso_utc(str(build_meta.get("built_at")))
+            if dt_remote and dt_built and (dt_remote - dt_built).total_seconds() > 600:
+                same_version_update = True
+
     return UpdateCheckResult(
         ok=True,
         current_version=curr,
         latest_version=latest_clean,
-        update_available=is_newer_version(latest_clean, curr),
+        update_available=higher_version or same_version_update,
+        same_version_update=same_version_update,
         installer_url=chosen.get("browser_download_url") if chosen else None,
         installer_api_url=chosen.get("url") if chosen else None,
         installer_name=str(chosen.get("name")) if chosen else "VoiceAuth-Setup.exe",
+        asset_digest=remote_digest,
+        asset_updated_at=remote_updated_at,
         checksums_url=sums_asset.get("browser_download_url") if sums_asset else None,
         checksums_api_url=sums_asset.get("url") if sums_asset else None,
         release_url=data.get("html_url"),
@@ -179,15 +229,36 @@ def verify_sha256_manifest(file_path: str, filename: str, manifest_text: str) ->
     return digest.hexdigest().lower() == expected
 
 
+def record_installed_release_meta(result: UpdateCheckResult, target_dir: str) -> None:
+    """Persist installed release asset digest/timestamp cleanly to VERSION_META.json."""
+    try:
+        meta_path = os.path.join(target_dir, "VERSION_META.json")
+        with open(meta_path, "w", encoding="utf-8") as mf:
+            json.dump(
+                {
+                    "version": result.latest_version,
+                    "digest": result.asset_digest,
+                    "updated_at": result.asset_updated_at,
+                },
+                mf,
+                indent=2,
+            )
+    except Exception:
+        pass
+
+
 def download_and_launch_update(
     result: UpdateCheckResult,
     target_dir: str = BASE_DIR,
     token: Optional[str] = None,
     downloader: Callable[..., bytes] = _download_bytes,
     launcher=subprocess.Popen,
+    force: bool = False,
 ) -> Tuple[bool, str]:
-    """Download latest release installer, verify checksum, and launch updater targeting target_dir."""
-    if not result.ok or not result.update_available:
+    """Download release installer, verify checksum, record metadata, and launch updater."""
+    if not result.ok:
+        return False, result.error or "Update check failed."
+    if not result.update_available and not force:
         return False, "Already running the latest version."
 
     resolved_token = token if token is not None else _resolve_github_token()
@@ -215,9 +286,12 @@ def download_and_launch_update(
             except Exception:
                 pass
 
+        record_installed_release_meta(result, target_dir)
+
         if result.installer_name.lower().endswith(".exe"):
             launcher([out_path, "--target", target_dir], cwd=tmp_dir)
-            return True, f"Launched v{result.latest_version} installer for in-place update."
+            label = f"v{result.latest_version} (latest build)" if (force or result.same_version_update) else f"v{result.latest_version}"
+            return True, f"Launched {label} installer for in-place update."
         os.startfile(out_path)
         return True, f"Downloaded v{result.latest_version} bundle to {out_path}."
     except Exception as exc:

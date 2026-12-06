@@ -364,13 +364,19 @@ class OverviewView(ctk.CTkFrame):
                 self.update_btn.configure(state="normal")
                 if res.ok and res.update_available:
                     self._pending_update = res
+                    btn_txt = f"Update v{res.latest_version}*" if res.same_version_update else f"Install v{res.latest_version}"
+                    banner_txt = (
+                        f"Updated build available for v{res.latest_version}. Click Update to install in-place."
+                        if res.same_version_update
+                        else f"Update available: v{res.latest_version} (installed v{res.current_version}). Click Install to update."
+                    )
                     self.update_btn.configure(
-                        text=f"Install v{res.latest_version}",
+                        text=btn_txt,
                         fg_color=PALETTE["accent"],
                         hover_color=PALETTE["accent_hover"],
                     )
                     self.banner_sub.configure(
-                        text=f"Update available: v{res.latest_version} (installed v{res.current_version}). Click Install to update.",
+                        text=banner_txt,
                         text_color=PALETTE["accent"],
                     )
                 elif not silent:

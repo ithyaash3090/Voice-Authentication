@@ -130,6 +130,81 @@ class TestAppUpdater(unittest.TestCase):
         finally:
             os.remove(path)
 
+    def test_same_version_asset_digest_and_force_install(self):
+        """Verify refreshed builds on the same tag (e.g. v3.0.0) are detected and installable."""
+        import json
+
+        with tempfile.TemporaryDirectory() as base:
+            with open(os.path.join(base, "VERSION"), "w", encoding="utf-8") as vf:
+                vf.write("3.0.0\n")
+            with open(os.path.join(base, "VERSION_META.json"), "w", encoding="utf-8") as mf:
+                json.dump({"version": "3.0.0", "digest": "sha256:old", "updated_at": "2026-12-05T14:50:14Z"}, mf)
+
+            payload = {
+                "tag_name": "v3.0.0",
+                "html_url": "https://example.invalid/releases/tag/v3.0.0",
+                "assets": [
+                    {
+                        "name": "VoiceAuth-Setup.exe",
+                        "browser_download_url": "https://example.invalid/VoiceAuth-Setup.exe",
+                        "digest": "sha256:new",
+                        "updated_at": "2026-12-06T09:10:00Z",
+                    }
+                ],
+            }
+            res = check_for_app_update(token="", fetcher=lambda _u, _t: payload, base_dir=base)
+            self.assertTrue(res.ok)
+            self.assertTrue(res.update_available)
+            self.assertTrue(res.same_version_update)
+
+            # Force install also works cleanly even if local VERSION_META already matches
+            same_res = UpdateCheckResult(
+                ok=True,
+                current_version="3.0.0",
+                latest_version="3.0.0",
+                update_available=False,
+                installer_url="https://example.invalid/VoiceAuth-Setup.exe",
+                installer_name="VoiceAuth-Setup.exe",
+                asset_digest="sha256:new",
+                asset_updated_at="2026-12-06T09:10:00Z",
+            )
+            launched = []
+            ok, msg = download_and_launch_update(
+                same_res,
+                target_dir=base,
+                token="",
+                downloader=lambda _u, _t, _o: b"MZ-TEST",
+                launcher=lambda cmd, cwd=None: launched.append(cmd) or MagicMock(),
+                force=True,
+            )
+            self.assertTrue(ok, msg)
+            self.assertEqual(len(launched), 1)
+            meta = json.load(open(os.path.join(base, "VERSION_META.json"), encoding="utf-8"))
+            self.assertEqual(meta["digest"], "sha256:new")
+
+    def test_same_version_timestamp_fallback_without_version_meta(self):
+        import json
+
+        with tempfile.TemporaryDirectory() as base:
+            with open(os.path.join(base, "VERSION"), "w", encoding="utf-8") as vf:
+                vf.write("3.0.0\n")
+            with open(os.path.join(base, "build_meta.json"), "w", encoding="utf-8") as bf:
+                json.dump({"version": "3.0.0", "built_at": "2026-12-05T14:00:00Z"}, bf)
+
+            payload = {
+                "tag_name": "v3.0.0",
+                "assets": [
+                    {
+                        "name": "VoiceAuth-Setup.exe",
+                        "browser_download_url": "https://example.invalid/VoiceAuth-Setup.exe",
+                        "updated_at": "2026-12-05T16:30:00Z",
+                    }
+                ],
+            }
+            res = check_for_app_update(token="", fetcher=lambda _u, _t: payload, base_dir=base)
+            self.assertTrue(res.update_available)
+            self.assertTrue(res.same_version_update)
+
 
 if __name__ == "__main__":
     unittest.main()

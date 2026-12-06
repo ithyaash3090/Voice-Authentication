@@ -64,6 +64,8 @@ x86/
 *.key
 credentials.vault
 mic_config.json
+VERSION_META.json
+build_meta.json
 service/python_path.txt
 service/auth_debug.log
 
