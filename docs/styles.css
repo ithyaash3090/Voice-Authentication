@@ -414,10 +414,23 @@ h1 {
 .release-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 10px;
   font-size: 0.84rem;
   color: var(--muted);
   font-weight: 500;
+}
+
+.arch-highlight {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: rgba(47, 129, 247, 0.14);
+  border: 1px solid rgba(88, 166, 255, 0.42);
+  color: var(--accent);
 }
 
 .download-note {
