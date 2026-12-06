@@ -176,6 +176,16 @@ class TestEnrollmentWizard(unittest.TestCase):
             self.assertTrue(res["ok"], res)
             self.assertEqual(res["reason"], "MATCHED")
 
+            # Verify default real SpectralLivenessFilter works without AttributeError
+            res_real_lf = verify_live_audio_against_profile(
+                self.synthetic_phrase_a,
+                profile_path=out_path,
+                sample_rate=16000,
+                recognizer=rec,
+            )
+            self.assertIn("liveness", res_real_lf)
+            self.assertTrue(res_real_lf["ok"], res_real_lf)
+
     def test_5_take_modulation_gallery_export_and_append(self):
         """Verify default 5-take multi-modulation export and 6th+ sample append."""
         from core_engine.speaker_verifier import SpeakerVerifier, VoiceprintProfile

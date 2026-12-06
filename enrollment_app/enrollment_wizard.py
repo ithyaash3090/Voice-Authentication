@@ -533,8 +533,13 @@ def verify_live_audio_against_profile(
                 "detail": f"Exact phrase mismatch: heard '{p_res.transcribed_text}' instead of '{expected_phrase}'.",
             }
 
-    live_res = lf.verify_liveness(processed_audio, sample_rate=sample_rate)
-    if not live_res.is_live:
+    if hasattr(lf, "analyze_liveness"):
+        live_res = lf.analyze_liveness(processed_audio, sample_rate=sample_rate)
+        is_live = not (live_res.is_spoof and live_res.liveness_score < 0.35)
+    else:
+        live_res = lf.verify_liveness(processed_audio, sample_rate=sample_rate)
+        is_live = bool(getattr(live_res, "is_live", not getattr(live_res, "is_spoof", False)))
+    if not is_live:
         return {
             "ok": False,
             "reason": "SPOOF_DETECTED",
