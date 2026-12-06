@@ -96,6 +96,39 @@ class TestWebPortalDocs(unittest.TestCase):
             self.assertGreater(manifest["zip"]["size"], 0)
             self.assertIsNotNone(manifest["sha"])
 
+    def test_local_portal_supports_head_and_byte_ranges(self):
+        """Verify serve_portal supports HEAD probes and 206 byte-range downloads cleanly."""
+        import functools
+        import http.client
+        import http.server
+        import threading
+        from scripts.serve_portal import DOCS_DIR, PortalRequestHandler, ensure_local_dist
+
+        ensure_local_dist()
+        handler = functools.partial(PortalRequestHandler, directory=DOCS_DIR)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        port = server.server_address[1]
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("HEAD", "/downloads/VoiceAuth-Win11-Setup.zip")
+            head_res = conn.getresponse()
+            head_res.read()
+            self.assertEqual(head_res.status, 200)
+            self.assertEqual(head_res.getheader("Accept-Ranges"), "bytes")
+            self.assertEqual(head_res.getheader("X-Content-Type-Options"), "nosniff")
+
+            conn.request("GET", "/downloads/VoiceAuth-Win11-Setup.zip", headers={"Range": "bytes=0-15"})
+            range_res = conn.getresponse()
+            chunk = range_res.read()
+            self.assertEqual(range_res.status, 206)
+            self.assertEqual(len(chunk), 16)
+            conn.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

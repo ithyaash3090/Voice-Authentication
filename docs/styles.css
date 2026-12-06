@@ -439,6 +439,41 @@ h1 {
   color: var(--muted);
 }
 
+.install-trust-note {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.install-trust-note summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+  list-style: none;
+}
+
+.install-trust-note summary::-webkit-details-marker {
+  display: none;
+}
+
+.install-trust-note[open] summary {
+  margin-bottom: 6px;
+}
+
+.install-trust-note p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
+.install-trust-note a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* Decorative Acoustic Equalizer Bar Strip */
 .hero-wave-strip {
   margin-top: 18px;

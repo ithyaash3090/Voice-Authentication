@@ -75,9 +75,10 @@ Offline voice authentication and Windows 11 lock screen sign-in.
 
 ## Quick Install
 1. Double-click **VoiceAuth-Setup.exe** (approve the Windows Administrator prompt).
-2. Wait for setup to install VoiceAuth and open the desktop app automatically.
-3. Inside **Enroll Voice**, pick your microphone, click **Test Mic (2s)**, record 5-6 variations of your passphrase, and save.
-4. Open **One-Click Setup** and **Password Vault** inside the app, then press **Win + L** to unlock Windows with your voice.
+2. If Windows Defender SmartScreen displays *Windows protected your PC* on an unsigned open-source build, verify the SHA-256 hash against **SHA256SUMS.txt**, then choose **More info -> Run anyway**.
+3. Wait for setup to install VoiceAuth and open the desktop app automatically.
+4. Inside **Enroll Voice**, pick your microphone, click **Test Mic (2s)**, record 5-6 variations of your passphrase, and save.
+5. Open **One-Click Setup** and **Password Vault** inside the app, then press **Win + L** to unlock Windows with your voice.
 """
 
 
@@ -164,6 +165,67 @@ def build_runtime_payload(payload_zip_path: str, base_dir: str = BASE_DIR) -> in
     return len(collected)
 
 
+SETUP_MANIFEST_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity version="{version}.0" processorArchitecture="amd64" name="VoiceAuth.Setup" type="win32"/>
+  <description>VoiceAuth for Windows 11 Installer</description>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <supportedOS Id="{{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}}"/>
+    </application>
+  </compatibility>
+</assembly>
+"""
+
+
+def find_signtool() -> str | None:
+    """Locate Windows SDK signtool.exe when Authenticode signing is configured."""
+    on_path = shutil.which("signtool.exe")
+    if on_path:
+        return on_path
+    kits_root = r"C:\Program Files (x86)\Windows Kits\10\bin"
+    if os.path.isdir(kits_root):
+        for root, _, files in os.walk(kits_root):
+            if "signtool.exe" in files and root.lower().endswith("\\x64"):
+                return os.path.join(root, "signtool.exe")
+    return None
+
+
+def sign_authenticode(file_path: str) -> bool:
+    """Sign a PE binary with a real CA PFX when CODESIGN_PFX_PATH is provided."""
+    pfx_path = os.environ.get("CODESIGN_PFX_PATH") or os.environ.get("VOICEAUTH_PFX_PATH")
+    pfx_pass = os.environ.get("CODESIGN_PFX_PASSWORD") or os.environ.get("VOICEAUTH_PFX_PASSWORD") or ""
+    if not pfx_path or not os.path.isfile(pfx_path) or not os.path.isfile(file_path):
+        return False
+    signtool = find_signtool()
+    if not signtool:
+        return False
+    cmd = [
+        signtool,
+        "sign",
+        "/fd",
+        "SHA256",
+        "/tr",
+        "http://timestamp.digicert.com",
+        "/td",
+        "SHA256",
+        "/f",
+        pfx_path,
+    ]
+    if pfx_pass:
+        cmd.extend(["/p", pfx_pass])
+    cmd.append(file_path)
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    return res.returncode == 0
+
+
 def build_setup_exe(output_dir: str, base_dir: str = BASE_DIR) -> str | None:
     """Compile standalone VoiceAuth-Setup.exe with embedded minimal runtime payload on Windows."""
     csc = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
@@ -173,17 +235,27 @@ def build_setup_exe(output_dir: str, base_dir: str = BASE_DIR) -> str | None:
 
     os.makedirs(output_dir, exist_ok=True)
     out_exe = os.path.join(output_dir, "VoiceAuth-Setup.exe")
+    version_file = os.path.join(base_dir, "VERSION")
+    ver = "3.0.0"
+    if os.path.isfile(version_file):
+        with open(version_file, "r", encoding="utf-8") as vf:
+            ver = vf.read().strip().lstrip("vV") or ver
 
     with tempfile.TemporaryDirectory() as work:
         payload_zip = os.path.join(work, "payload.zip")
         build_runtime_payload(payload_zip, base_dir=base_dir)
         ico_file = os.path.join(work, "voiceauth.ico")
+        manifest_file = os.path.join(work, "setup.manifest")
+        with open(manifest_file, "w", encoding="utf-8") as mf:
+            mf.write(SETUP_MANIFEST_XML.format(version=ver))
 
         cmd = [
             csc,
             "/nologo",
+            "/optimize+",
             "/target:winexe",
             f"/out:{out_exe}",
+            f"/win32manifest:{manifest_file}",
             "/r:System.dll",
             "/r:System.Drawing.dll",
             "/r:System.Windows.Forms.dll",
@@ -198,6 +270,7 @@ def build_setup_exe(output_dir: str, base_dir: str = BASE_DIR) -> str | None:
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0 or not os.path.isfile(out_exe):
             raise RuntimeError(f"Failed compiling VoiceAuth-Setup.exe:\n{res.stdout}\n{res.stderr}")
+        sign_authenticode(out_exe)
     return out_exe
 
 

@@ -4,10 +4,20 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+
+[assembly: AssemblyTitle("VoiceAuth for Windows 11 Setup")]
+[assembly: AssemblyDescription("Offline voice biometric authentication installer for Windows 11 x64.")]
+[assembly: AssemblyCompany("Voice Authentication Contributors")]
+[assembly: AssemblyProduct("VoiceAuth for Windows 11")]
+[assembly: AssemblyCopyright("MIT License - Voice Authentication Contributors")]
+[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyFileVersion("3.0.0.0")]
+[assembly: ComVisible(false)]
 
 namespace VoiceAuth.Installer
 {
@@ -254,13 +264,33 @@ namespace VoiceAuth.Installer
                 }
                 try { File.Delete(tempZip); } catch { }
 
-                SetState(55, "Installing Python runtime dependencies (if needed)...");
+                SetState(55, "Checking Python runtime dependencies...");
                 string pyExe = FindPythonExe(false);
                 string pywExe = FindPythonExe(true);
+                bool depsReady = false;
+                try
+                {
+                    ProcessStartInfo probePsi = new ProcessStartInfo
+                    {
+                        FileName = pyExe,
+                        Arguments = "-c \"import numpy, onnxruntime, vosk, sounddevice, customtkinter, webrtcvad\"",
+                        WorkingDirectory = _installDir,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                    };
+                    using (Process probeProc = Process.Start(probePsi))
+                    {
+                        probeProc.WaitForExit(10000);
+                        depsReady = probeProc.HasExited && probeProc.ExitCode == 0;
+                    }
+                }
+                catch { }
+
                 string reqCore = Path.Combine(_installDir, "core_engine", "requirements.txt");
                 string reqApp = Path.Combine(_installDir, "enrollment_app", "requirements.txt");
-                if (File.Exists(reqCore) && File.Exists(reqApp))
+                if (!depsReady && File.Exists(reqCore) && File.Exists(reqApp))
                 {
+                    SetState(60, "Installing Python runtime dependencies...");
                     ProcessStartInfo pipPsi = new ProcessStartInfo
                     {
                         FileName = pyExe,
