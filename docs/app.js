@@ -113,10 +113,17 @@ function initLockScreenSimulator() {
 
   function startVoiceDemo() {
     clearTimers();
+    const eqEl = document.getElementById("hero-eq");
+    if (eqEl) eqEl.classList.add("active");
     setStatus('MIC OPEN (2-tone chime) - Speak NOW: "hello welcome back"', "listening");
     timerIds.push(setTimeout(() => setStatus("Hearing voice... Keep speaking...", "listening"), 1100));
     timerIds.push(setTimeout(() => setStatus("Verifying exact phrase & multi-modulation voiceprint...", "listening"), 2200));
-    timerIds.push(setTimeout(() => setStatus("Voice verified! Unlocking Windows desktop via CredPack LSA...", "verified"), 3200));
+    timerIds.push(
+      setTimeout(() => {
+        if (eqEl) eqEl.classList.remove("active");
+        setStatus("Voice verified! Unlocking Windows desktop via CredPack LSA...", "verified");
+      }, 3200)
+    );
   }
 
   simBtn.addEventListener("click", () => {
@@ -311,10 +318,21 @@ async function fetchGitHubReleaseAndIssues() {
     .join("");
 }
 
+function initFaqAccordion() {
+  document.querySelectorAll(".accordion-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = btn.closest(".accordion-item");
+      if (!item) return;
+      item.classList.toggle("open");
+    });
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   initPipelineExplorer();
   initLockScreenSimulator();
   initCopyButtons();
+  initFaqAccordion();
   fetchGitHubRepoStats();
   fetchGitHubReleaseAndIssues();
 });

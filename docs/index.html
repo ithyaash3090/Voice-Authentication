@@ -3,77 +3,119 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VoiceAuth for Windows 11 — Offline Biometric Sign-In</title>
-  <meta name="description" content="Unlock Windows 11 offline with your voice passphrase, 5-take modulation voiceprint verification, pre-enrollment microphone testing, and native Lock Screen sign-in." />
+  <title>VoiceAuth for Windows 11 — Open-Source Offline Biometric Sign-In</title>
+  <meta name="description" content="Open-source Windows 11 offline voice unlock: download VoiceAuth-Setup.exe, enroll 5-6 voice modulations, and unlock Win + L privately with zero cloud calls." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Decorative Creamy Multi-Color Ambient Orbs -->
+  <div class="bg-decor" aria-hidden="true">
+    <div class="bg-orb orb-1"></div>
+    <div class="bg-orb orb-2"></div>
+    <div class="bg-orb orb-3"></div>
+  </div>
+
   <header class="nav-wrap">
     <nav class="container nav">
       <a class="brand" href="#top">
         <span class="brand-icon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 128 128" fill="none">
-            <rect x="52" y="19" width="24" height="53" rx="12" stroke="currentColor" stroke-width="7"/>
-            <path d="M41 52v8c0 12.7 10.3 23 23 23s23-10.3 23-23v-8" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
-            <path d="M64 83v19M49 102h30" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+          <svg width="18" height="18" viewBox="0 0 128 128" fill="none">
+            <rect x="48" y="18" width="32" height="58" rx="16" fill="currentColor"/>
+            <path d="M36 56v6c0 15.5 12.5 28 28 28s28-12.5 28-28v-6" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+            <path d="M64 90v18M49 108h30" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
           </svg>
         </span>
-        <span>VoiceAuth for Windows 11</span>
+        <span>VoiceAuth <span style="font-weight:500; color:var(--muted);">Open Source</span></span>
       </a>
       <div class="nav-links">
-        <a href="#features">Overview</a>
-        <a href="#pipeline">How It Works</a>
-        <a href="#benchmarks">Performance</a>
-        <a href="guide.html">Getting Started Guide</a>
-        <a class="nav-cta" href="#download">Download</a>
+        <a href="#features">Features</a>
+        <a href="#bundle">Inside Download</a>
+        <a href="#pipeline">Architecture</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="guide.html">User Guide</a>
+        <a href="contribute.html">Contribute</a>
+        <a class="nav-cta" href="#download">Download v3.0.0</a>
       </div>
     </nav>
   </header>
 
   <main id="top" class="container">
+    <!-- Open Source Community Ribbon -->
+    <div class="oss-ribbon">
+      <span><strong>Open-Source Windows 11 Biometric Project</strong> &middot; Built for privacy, speed, and community transparency</span>
+      <div class="oss-ribbon-badges">
+        <span class="chip chip-coral">MIT License</span>
+        <span class="chip chip-mint">100% Offline AI</span>
+        <span class="chip chip-sky">Python + C++ + C#</span>
+        <span class="chip chip-amber">Windows 11 x64</span>
+      </div>
+    </div>
+
     <!-- Hero & Direct Windows 11 Installer Download -->
     <section class="hero" id="download">
       <div>
-        <div class="pill">Windows 11 x64 &middot; 100% Offline &middot; Native Sign-In</div>
-        <h1>Sign in to Windows 11 with your voice — offline and private.</h1>
+        <div class="pill">
+          <span class="pill-dot" aria-hidden="true"></span>
+          <span>Offline Voice Unlock &middot; Zero Cloud &middot; Coexists With PIN &amp; Face</span>
+        </div>
+        <h1>Unlock Windows 11 with <span class="gradient-text">your own voice</span> — private, fast, and open source.</h1>
         <p class="hero-lead">
-          VoiceAuth adds a coexisting Voice Authentication option to your Windows 11 lock screen. Test your microphone, record 5–6 vocal variations of your passphrase on-device, and unlock without cloud servers or GPU hardware.
+          VoiceAuth adds a native <strong>Voice Authentication</strong> tile to your Windows 11 lock screen alongside Face, PIN, and Password. Record 5–6 natural voice variations on your laptop, verify offline in ~280 ms, and inspect every line of open-source code.
         </p>
 
         <div class="btn-row">
           <a
             id="download-exe-btn"
             class="btn btn-primary"
-            href="https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Setup.exe"
+            href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Setup.exe"
             download="VoiceAuth-Setup.exe"
           >
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            Download for Windows 11 (.exe)
+            Download Installer (.exe)
           </a>
           <a
             id="download-win11-btn"
             class="btn btn-secondary"
-            href="https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip"
+            href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Win11-Setup.zip"
             download="VoiceAuth-Win11-Setup.zip"
           >
             Portable ZIP Bundle
           </a>
-          <a class="btn btn-secondary" href="guide.html">
-            Setup &amp; Troubleshooting Guide
+          <a
+            class="btn btn-secondary"
+            href="https://github.com/ithyaash3090/Voice-Authentication"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub Source
           </a>
         </div>
 
         <div class="release-meta">
           <span id="release-version">Current Release: v3.0.0</span>
           <span id="release-size">Includes VoiceAuth App, Service EXE &amp; Lock Screen DLL</span>
-          <span>Requires Windows 11 64-bit</span>
+          <span>No GPU Required</span>
         </div>
         <p class="download-note">
-          Direct binary download starts immediately. Always verify file hashes via
-          <a id="sha-link" href="https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/SHA256SUMS.txt" download="SHA256SUMS.txt">SHA256SUMS.txt</a>.
+          Direct binary download starts immediately. Verify file integrity with
+          <a id="sha-link" href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/SHA256SUMS.txt" download="SHA256SUMS.txt">SHA256SUMS.txt</a>.
         </p>
+
+        <div class="hero-wave-strip" aria-label="Live acoustic equalizer preview">
+          <div id="hero-eq" class="eq-bars" aria-hidden="true">
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+          </div>
+          <span style="font-size:0.84rem; color:var(--muted);">
+            <strong>Live Acoustic Engine:</strong> ECAPA-TDNN Speaker Embedding + Vosk Offline ASR + Replay Filter
+          </span>
+        </div>
       </div>
 
       <!-- Authentic Windows 11 Lock Screen Sign-in Options Preview -->
@@ -83,12 +125,10 @@
           <span>Interactive</span>
         </div>
         <div class="lock-avatar">
-          <svg width="42" height="42" viewBox="0 0 128 128" fill="none" aria-label="Windows 11 Fluent Microphone Icon">
-            <rect x="52" y="19" width="24" height="53" rx="12" stroke="#FFFFFF" stroke-width="5.5"/>
-            <path d="M41 52v8c0 12.7 10.3 23 23 23s23-10.3 23-23v-8" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
-            <path d="M64 83v19M49 102h30" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
-            <path d="M31.7 31.5a34 34 0 000 28.4M96.3 31.5a34 34 0 010 28.4" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="4.8" stroke-linecap="round"/>
-            <path d="M21.8 22.8a45 45 0 000 45.8M106.2 22.8a45 45 0 010 45.8" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="4.8" stroke-linecap="round"/>
+          <svg width="46" height="46" viewBox="0 0 128 128" fill="none" aria-label="Windows 11 Voice Authentication Solid White Icon">
+            <rect x="46" y="18" width="36" height="60" rx="18" fill="#FFFFFF"/>
+            <path d="M35 55v6c0 16 13 29 29 29s29-13 29-29v-6" stroke="#FFFFFF" stroke-width="8.5" stroke-linecap="round"/>
+            <path d="M64 90v18M49 108h30" stroke="#FFFFFF" stroke-width="8.5" stroke-linecap="round"/>
           </svg>
         </div>
         <div class="lock-user">Windows User</div>
@@ -117,9 +157,9 @@
           </button>
           <button class="signin-option-btn active" data-mode="voice" title="Voice Authentication" type="button" aria-label="Voice Authentication">
             <svg width="20" height="20" viewBox="0 0 128 128" fill="none">
-              <rect x="52" y="19" width="24" height="53" rx="12" stroke="currentColor" stroke-width="7"/>
-              <path d="M41 52v8c0 12.7 10.3 23 23 23s23-10.3 23-23v-8" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
-              <path d="M64 83v19M49 102h30" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+              <rect x="46" y="18" width="36" height="60" rx="18" fill="currentColor"/>
+              <path d="M35 55v6c0 16 13 29 29 29s29-13 29-29v-6" stroke="currentColor" stroke-width="8.5" stroke-linecap="round"/>
+              <path d="M64 90v18M49 108h30" stroke="currentColor" stroke-width="8.5" stroke-linecap="round"/>
             </svg>
           </button>
         </div>
@@ -133,19 +173,20 @@
     <!-- Desktop App Workflow Visuals -->
     <section class="section" id="features">
       <div class="section-header">
-        <h2>Designed as a Clean Native Windows Utility</h2>
-        <p>Every microphone setup check, 5–6 take voiceprint gallery, and lock screen toggle lives inside one desktop window.</p>
+        <span class="section-kicker">Friendly Desktop Utility</span>
+        <h2>Designed to Be Clear, Safe, and Enjoyable to Use</h2>
+        <p>Supported-mic detection, 5–6 take modulation enrollment, DPAPI password encryption, and Lock Screen controls live inside one clean Windows app.</p>
       </div>
 
-      <div class="showcase-grid" style="margin-bottom:16px;">
-        <div class="mock-app-panel">
+      <div class="showcase-grid" style="margin-bottom:18px;">
+        <div class="mock-app-panel card-coral">
           <div class="window-bar">
             <span class="window-bar-title">VoiceAuth &middot; Enroll Voice</span>
-            <span style="color:var(--success);">Mic Verified</span>
+            <span style="color:var(--success); font-weight:700;">Supported Mic Ready</span>
           </div>
-          <h3 style="font-size:1rem; margin-bottom:6px;">5–6 Take Cross-Modulation Calibration</h3>
-          <p style="font-size:0.88rem; color:var(--muted);">
-            Select from all available WASAPI, MME, DirectSound, and WDM-KS microphones, run a 2-second mic test, and record your passphrase across natural vocal variations so morning, quiet, and normal tones all match accurately.
+          <h3 style="font-size:1.05rem; margin-bottom:6px;">5–6 Take Cross-Modulation Enrollment</h3>
+          <p style="font-size:0.9rem; color:var(--muted);">
+            VoiceAuth automatically filters out confusing loopback/virtual drivers to show only your laptop's supported microphone, verifies live audio in 2 seconds, and calibrates 5–6 natural voice styles so morning, quiet, or fast speech still unlocks reliably.
           </p>
           <div class="take-badges" aria-label="Enrollment Take Guides">
             <div class="take-badge done"><strong>Take 1</strong><br />Normal Voice</div>
@@ -156,44 +197,86 @@
           </div>
         </div>
 
-        <div class="mock-app-panel">
+        <div class="mock-app-panel card-mint">
           <div class="window-bar">
-            <span class="window-bar-title">VoiceAuth &middot; Repair &amp; Controls</span>
-            <span>Local Only</span>
+            <span class="window-bar-title">VoiceAuth &middot; Repair &amp; Security</span>
+            <span style="color:var(--mint); font-weight:700;">Hardware Bound</span>
           </div>
-          <h3 style="font-size:1rem; margin-bottom:6px;">In-App Service Control &amp; Hardware Security</h3>
-          <p style="font-size:0.88rem; color:var(--muted); margin-bottom:10px;">
-            Start or restart <span class="mono-tag">VoiceAuthService</span>, run lock screen pipe diagnostics, or toggle Windows LogonUI registration directly inside the app without editing registry keys manually.
+          <h3 style="font-size:1.05rem; margin-bottom:6px;">In-App Service Control &amp; 3-Layer Verification</h3>
+          <p style="font-size:0.9rem; color:var(--muted); margin-bottom:12px;">
+            Start or restart <span class="mono-tag">VoiceAuthService</span>, toggle Windows LogonUI integration, check for updates, or cleanly uninstall directly inside the GUI.
           </p>
           <div class="grid-3" style="gap:8px;">
             <div class="step-item" style="padding:10px 12px; display:block;">
-              <strong style="font-size:0.84rem; display:block;">Exact Phrase Gate</strong>
-              <span style="font-size:0.78rem; color:var(--muted);">Offline Vosk check (&ge; 0.82)</span>
+              <strong style="font-size:0.84rem; display:block; color:var(--accent-strong);">Exact Phrase</strong>
+              <span style="font-size:0.78rem; color:var(--muted);">Vosk offline (&ge; 0.82)</span>
             </div>
             <div class="step-item" style="padding:10px 12px; display:block;">
-              <strong style="font-size:0.84rem; display:block;">Replay Filter</strong>
-              <span style="font-size:0.78rem; color:var(--muted);">Blocks speaker playback</span>
+              <strong style="font-size:0.84rem; display:block; color:var(--mint);">Anti-Spoofing</strong>
+              <span style="font-size:0.78rem; color:var(--muted);">Blocks speaker replays</span>
             </div>
             <div class="step-item" style="padding:10px 12px; display:block;">
-              <strong style="font-size:0.84rem; display:block;">DPAPI + 3-Try Lock</strong>
-              <span style="font-size:0.78rem; color:var(--muted);">Safe fallback to PIN</span>
+              <strong style="font-size:0.84rem; display:block; color:var(--indigo);">DPAPI Vault</strong>
+              <span style="font-size:0.78rem; color:var(--muted);">3-try safe PIN fallback</span>
             </div>
           </div>
         </div>
       </div>
 
       <div class="grid-3">
-        <div class="card">
-          <h3>Pre-Enrollment Mic Validation</h3>
-          <p>Detects muted or unsupported endpoints upfront with a live VU check and automatic multi-channel / native sample-rate conversion.</p>
+        <div class="card card-amber">
+          <div class="card-icon icon-amber" aria-hidden="true">MIC</div>
+          <h3>Smart Supported-Mic Detection</h3>
+          <p>Automatically hides noisy virtual/loopback entries and handles 4-channel 48 kHz WASAPI microphone arrays without manual driver tweaks.</p>
         </div>
-        <div class="card">
-          <h3>Private On-Device Biometrics</h3>
-          <p>Runs locally using quantized INT8 ECAPA-TDNN embeddings and offline Vosk speech recognition with zero network traffic.</p>
+        <div class="card card-sky">
+          <div class="card-icon icon-sky" aria-hidden="true">AI</div>
+          <h3>100% On-Device Biometrics</h3>
+          <p>Runs locally using quantized INT8 ECAPA-TDNN voice embeddings and offline Vosk speech recognition with zero internet dependency.</p>
         </div>
-        <div class="card">
+        <div class="card card-mint">
+          <div class="card-icon icon-mint" aria-hidden="true">WIN</div>
           <h3>Coexists Safely With Windows Hello</h3>
-          <p>Keeps your Windows PIN, Password, and Face active at all times (<span class="mono-tag">CREDENTIAL_PROVIDER_NO_DEFAULT</span>) and enforces clean lockout rules.</p>
+          <p>Your PIN, Password, and Face remain active at all times (<span class="mono-tag">CREDENTIAL_PROVIDER_NO_DEFAULT</span>) for stress-free daily use.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Inside the Download Package -->
+    <section class="section" id="bundle">
+      <div class="section-header">
+        <span class="section-kicker">Transparent Open-Source Packaging</span>
+        <h2>What You Get When You Download VoiceAuth</h2>
+        <p>Every binary in <span class="mono-tag">VoiceAuth-Setup.exe</span> and <span class="mono-tag">VoiceAuth-Win11-Setup.zip</span> is built cleanly from public source code on GitHub Actions.</p>
+      </div>
+      <div class="bundle-grid">
+        <div class="bundle-item">
+          <span class="bundle-badge chip-coral">GUI</span>
+          <div>
+            <strong>VoiceAuth Desktop App (<span class="mono-tag">VoiceAuth.exe</span>)</strong>
+            <p style="font-size:0.88rem; color:var(--muted);">Modern Fluent interface for one-click setup, microphone testing, 5–6 take voice enrollment, in-app voice match testing, and DPAPI vault setup.</p>
+          </div>
+        </div>
+        <div class="bundle-item">
+          <span class="bundle-badge chip-mint">SVC</span>
+          <div>
+            <strong>Windows Background Service (<span class="mono-tag">VoiceAuthService.exe</span>)</strong>
+            <p style="font-size:0.88rem; color:var(--muted);">Lightweight (~28.6 MB idle RAM) <span class="mono-tag">LocalSystem</span> service handling Session 0 WASAPI capture and Named Pipe IPC.</p>
+          </div>
+        </div>
+        <div class="bundle-item">
+          <span class="bundle-badge chip-sky">COM</span>
+          <div>
+            <strong>Lock Screen Tile Provider (<span class="mono-tag">VoiceCredentialProvider.dll</span>)</strong>
+            <p style="font-size:0.88rem; color:var(--muted);">Native C++ V2 Credential Provider displaying the transparent white microphone icon on Windows 11 <span class="mono-tag">Win + L</span>.</p>
+          </div>
+        </div>
+        <div class="bundle-item">
+          <span class="bundle-badge chip-amber">AI</span>
+          <div>
+            <strong>Offline AI Models (<span class="mono-tag">ecapa_tdnn.onnx</span> + <span class="mono-tag">Vosk</span>)</strong>
+            <p style="font-size:0.88rem; color:var(--muted);">Pre-bundled or downloaded with SHA-256 verification so speaker identity and exact passphrase verification never touch the cloud.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -201,8 +284,9 @@
     <!-- Interactive Architecture Pipeline -->
     <section class="section" id="pipeline">
       <div class="section-header">
-        <h2>Under the Hood: Logon Unlock Flow</h2>
-        <p>Inspect each stage connecting the Windows 11 sign-in screen to your local biometric worker and DPAPI credential store.</p>
+        <span class="section-kicker">Interactive Architecture Explorer</span>
+        <h2>Under the Hood: How Voice Unlock Works</h2>
+        <p>Click any stage below to see how the Windows 11 lock screen safely communicates with your local AI verifier.</p>
       </div>
 
       <div class="pipeline-steps">
@@ -224,29 +308,30 @@
     <!-- Verified Benchmarks -->
     <section class="section" id="benchmarks">
       <div class="section-header">
-        <h2>Measured CPU-Only Performance</h2>
-        <p>Verified on Windows 11 x64 laptops without GPU acceleration.</p>
+        <span class="section-kicker">Measured Accuracy &amp; Footprint</span>
+        <h2>CPU-Only Performance on Standard Laptops</h2>
+        <p>Benchmarked on Windows 11 x64 laptops (Core i5 &amp; Core Ultra 5) with no dedicated GPU required.</p>
       </div>
       <div class="grid-4">
-        <div class="card">
+        <div class="card card-coral">
           <div class="metric-value">0.00%</div>
           <div class="metric-label">False Acceptance Rate</div>
           <p>0 false accepts across 49 distinct impostor voice profiles.</p>
         </div>
-        <div class="card">
+        <div class="card card-mint">
           <div class="metric-value">2.22%</div>
           <div class="metric-label">False Rejection Rate</div>
           <p>Within &lt; 5% budget across 30–45 dB ambient room noise.</p>
         </div>
-        <div class="card">
+        <div class="card card-sky">
           <div class="metric-value">~280 ms</div>
           <div class="metric-label">Unlock Verification</div>
           <p>ECAPA-TDNN (&lt; 60 ms) + offline Vosk ASR (~25 ms).</p>
         </div>
-        <div class="card">
-          <div class="metric-value">1.28 s</div>
-          <div class="metric-label">Cold Boot Startup</div>
-          <p>Preloads neural weights quietly in background under 1.5 s.</p>
+        <div class="card card-amber">
+          <div class="metric-value">28.6 MB</div>
+          <div class="metric-label">Idle Service RAM</div>
+          <p>Runs quietly in the background (~335 MB active worker during unlock).</p>
         </div>
       </div>
     </section>
@@ -254,8 +339,9 @@
     <!-- 3-Step Customer Flow -->
     <section class="section" id="setup">
       <div class="section-header">
-        <h2>Three Steps to Set Up</h2>
-        <p>Non-technical Windows setup takes under 5 minutes. View the <a href="guide.html">full Getting Started &amp; Troubleshooting Guide</a> for microphone tips.</p>
+        <span class="section-kicker">Quick Start</span>
+        <h2>Three Steps to Get Running</h2>
+        <p>First-time Windows setup takes under 5 minutes. Visit the <a href="guide.html">Getting Started &amp; Troubleshooting Guide</a> for extra tips.</p>
       </div>
       <div class="setup-grid">
         <ol class="step-list">
@@ -270,21 +356,21 @@
             <span class="step-num">2</span>
             <div>
               <strong>Test Microphone &amp; Enroll 5–6 Takes</strong>
-              <p style="color:var(--muted); font-size:0.89rem;">Open <strong>Enroll Voice</strong>, run <strong>Test Mic (2s)</strong>, speak 5–6 guided variations of your passphrase, save your voiceprint, and save your Windows sign-in password in <strong>Password Vault</strong>.</p>
+              <p style="color:var(--muted); font-size:0.89rem;">Open <strong>Enroll Voice</strong>, run <strong>Test Mic (2s)</strong>, speak 5–6 variations of your passphrase, save your voiceprint, and save your Windows sign-in password in <strong>Password Vault</strong>.</p>
             </div>
           </li>
           <li class="step-item">
             <span class="step-num">3</span>
             <div>
-              <strong>Lock Screen Test (<span class="mono-tag">Win + L</span>)</strong>
-              <p style="color:var(--muted); font-size:0.89rem;">Click <strong>Sign-in options</strong>, select the monochrome <strong>Voice Authentication</strong> microphone icon, wait for the chime, and speak your passphrase.</p>
+              <strong>Unlock on Lock Screen (<span class="mono-tag">Win + L</span>)</strong>
+              <p style="color:var(--muted); font-size:0.89rem;">Click <strong>Sign-in options</strong>, choose the white <strong>Voice Authentication</strong> microphone icon, wait for the chime, and speak your passphrase.</p>
             </div>
           </li>
         </ol>
 
-        <div class="card">
-          <h3 style="margin-bottom:8px;">Prefer Source Setup via PowerShell?</h3>
-          <p style="margin-bottom:10px;">Developers running from source can install and launch via PowerShell (Admin for service registration):</p>
+        <div class="card card-indigo">
+          <h3 style="margin-bottom:8px;">Developer / Open-Source Setup (PowerShell)</h3>
+          <p style="margin-bottom:10px;">Want to build, hack, or contribute from source? Clone the repo and run:</p>
           <div class="cmd-box" style="margin-top:0; margin-bottom:10px;">
             <code id="manual-cmd">pip install -r core_engine/requirements.txt -r enrollment_app/requirements.txt; python download_models.py; python -m enrollment_app.app</code>
             <button class="copy-btn" data-copy-target="manual-cmd" type="button">Copy</button>
@@ -294,15 +380,78 @@
             <button class="copy-btn" data-copy-target="admin-cmd" type="button">Copy</button>
           </div>
           <p style="margin-top:10px; font-size:0.84rem; color:var(--muted);">
-            Cleanly disable or uninstall anytime from the in-app <strong>Repair &amp; Settings</strong> tab.
+            Disable or uninstall cleanly anytime via <strong>Repair &amp; Settings</strong> inside the app.
           </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive FAQ Accordion -->
+    <section class="section" id="faq">
+      <div class="section-header">
+        <span class="section-kicker">Understandable Answers</span>
+        <h2>Frequently Asked Questions</h2>
+        <p>Click any question to expand.</p>
+      </div>
+      <div class="faq-list">
+        <div class="accordion-item open">
+          <button class="accordion-btn" type="button">
+            <span>Does VoiceAuth send my voice or password to the internet?</span>
+            <span>+</span>
+          </button>
+          <div class="accordion-body">
+            Never. Speech transcription (Vosk), speaker verification (ECAPA-TDNN ONNX), and Windows password storage (DPAPI <span class="mono-tag">CryptProtectData</span>) all execute 100% locally on your laptop.
+          </div>
+        </div>
+        <div class="accordion-item">
+          <button class="accordion-btn" type="button">
+            <span>What happens if I lose my voice or am in a noisy room?</span>
+            <span>+</span>
+          </button>
+          <div class="accordion-body">
+            Your existing Windows PIN, Password, and Windows Hello Face stay enabled at all times. After 3 failed voice attempts, VoiceAuth cleanly locks out and lets you sign in with PIN or Password.
+          </div>
+        </div>
+        <div class="accordion-item">
+          <button class="accordion-btn" type="button">
+            <span>Does it work on standard Intel Core i5 laptops without a GPU?</span>
+            <span>+</span>
+          </button>
+          <div class="accordion-body">
+            Yes. Both models run on standard x64 CPUs in ~280 ms total, using only ~28.6 MB of RAM while waiting in the background.
+          </div>
+        </div>
+        <div class="accordion-item">
+          <button class="accordion-btn" type="button">
+            <span>How can beginners contribute to this open-source project?</span>
+            <span>+</span>
+          </button>
+          <div class="accordion-body">
+            Visit the <a href="contribute.html">Contributor Portal</a> to browse open issues, create a separate branch for your fix, run unit tests locally, and open a Pull Request against <span class="mono-tag">main</span>.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Open Source Callout Banner -->
+    <section class="section" style="border-top:none; padding-top:8px;">
+      <div class="oss-cta-banner">
+        <div>
+          <h3 style="font-size:1.22rem; margin-bottom:4px;">Built in the Open — Explore &amp; Contribute</h3>
+          <p style="font-size:0.92rem; color:var(--muted); max-width:60ch;">
+            VoiceAuth is MIT-licensed open-source software maintained by <strong>@ithyaash3090</strong> and <strong>@rohitravi24</strong>. Browse open issues, inspect C++/C#/Python modules, or grab the latest Windows 11 installer.
+          </p>
+        </div>
+        <div class="btn-row" style="margin-bottom:0;">
+          <a class="btn btn-primary" href="contribute.html">Open-Source Portal</a>
+          <a class="btn btn-secondary" href="https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v3.0.0" target="_blank" rel="noopener noreferrer">v3.0.0 Release Notes</a>
         </div>
       </div>
     </section>
   </main>
 
   <footer class="container">
-    <span>VoiceAuth for Windows 11 &middot; MIT License &middot; Maintained by @ithyaash3090 &amp; @rohitravi24</span>
+    <span>VoiceAuth for Windows 11 &middot; MIT Open-Source License &middot; Maintained by @ithyaash3090 &amp; @rohitravi24</span>
     <div class="footer-links">
       <a href="guide.html">User Guide &amp; FAQ</a>
       <a href="contribute.html">Contributor Portal</a>
