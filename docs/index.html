@@ -76,20 +76,44 @@
           <span id="release-size">Includes App, Service &amp; Lock Screen DLL</span>
           <a id="sha-link" href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/SHA256SUMS.txt" download="SHA256SUMS.txt">SHA256SUMS.txt</a>
         </div>
+
+        <div class="ghelper-live-strip" aria-label="Live Voice Engine Loop">
+          <div class="ghelper-live-left">
+            <div id="hero-eq" class="ghelper-eq-wide" aria-hidden="true">
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+            </div>
+            <div>
+              <div style="font-size:0.84rem; font-weight:700;">Live Offline Engine</div>
+              <div style="font-size:0.75rem; color:#b4bfd4;">0.60 Threshold &middot; Local CPU</div>
+            </div>
+          </div>
+          <span id="hero-live-stage" class="ghelper-status-pill">16 kHz WASAPI Active</span>
+        </div>
       </div>
 
       <!-- Interactive Windows 11 Lock Screen Preview -->
       <aside class="lock-preview" aria-label="Windows 11 Lock Screen Preview">
         <div class="window-bar">
           <span class="window-bar-title">Lock Screen Preview</span>
-          <span>Interactive</span>
+          <span id="sim-loop-badge">Live Loop</span>
         </div>
-        <div class="lock-avatar">
-          <svg width="46" height="46" viewBox="0 0 128 128" fill="none" aria-label="Windows 11 Voice Authentication Icon">
-            <rect x="46" y="18" width="36" height="60" rx="18" fill="#FFFFFF"/>
-            <path d="M35 55v6c0 16 13 29 29 29s29-13 29-29v-6" stroke="#FFFFFF" stroke-width="8.5" stroke-linecap="round"/>
-            <path d="M64 90v18M49 108h30" stroke="#FFFFFF" stroke-width="8.5" stroke-linecap="round"/>
-          </svg>
+        <div class="lock-avatar-wrap">
+          <span class="halo-ring" aria-hidden="true"></span>
+          <span class="halo-ring ring-2" aria-hidden="true"></span>
+          <div class="lock-avatar">
+            <svg width="52" height="52" viewBox="0 0 128 128" fill="none" aria-label="Windows 11 Voice Authentication Icon">
+              <rect x="44" y="14" width="40" height="68" rx="20" fill="#FFFFFF"/>
+              <path d="M31 54v8c0 18.2 14.8 33 33 33s33-14.8 33-33v-8" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/>
+              <path d="M64 95v20M47 115h34" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/>
+            </svg>
+          </div>
         </div>
         <div class="lock-user">Windows User</div>
         <div class="lock-tile-label">Voice Authentication</div>
@@ -164,9 +188,9 @@
             </a>
           </div>
           <div class="version-meta-row">
-            <a href="https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v3.0.0" target="_blank" rel="noopener noreferrer">Release Notes</a>
+            <button type="button" class="btn-link-reset" data-release-notes="v3.0.0">Release Notes</button>
             <span>&middot;</span>
-            <a data-latest-asset="sha" href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/SHA256SUMS.txt" download="SHA256SUMS.txt">SHA256SUMS.txt</a>
+            <a data-version-asset="v3.0.0:sha" data-latest-asset="sha" href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/SHA256SUMS.txt" download="SHA256SUMS.txt">SHA256SUMS.txt</a>
           </div>
         </article>
 
@@ -178,6 +202,7 @@
           <p>Windows 11 monochrome Lock Screen tile icon, official portal pages, MSYS2 Makefile clean fix, and automated release bundle packaging.</p>
           <div class="version-actions">
             <a
+              data-version-asset="v2.0.1:zip"
               class="btn btn-secondary btn-sm"
               href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/VoiceAuth-Win11-Setup.zip"
               download="VoiceAuth-Win11-Setup-v2.0.1.zip"
@@ -186,9 +211,9 @@
             </a>
           </div>
           <div class="version-meta-row">
-            <a href="https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v2.0.1" target="_blank" rel="noopener noreferrer">Release Notes</a>
+            <button type="button" class="btn-link-reset" data-release-notes="v2.0.1">Release Notes</button>
             <span>&middot;</span>
-            <a href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/SHA256SUMS.txt" download="SHA256SUMS-v2.0.1.txt">SHA256SUMS.txt</a>
+            <a data-version-asset="v2.0.1:sha" href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/SHA256SUMS.txt" download="SHA256SUMS-v2.0.1.txt">SHA256SUMS.txt</a>
           </div>
         </article>
 
@@ -200,6 +225,7 @@
           <p>Initial Windows 11 release introducing V2 Credential Provider coexistence, Session 0 LocalSystem audio service, ECAPA-TDNN, Vosk, and DPAPI vault.</p>
           <div class="version-actions">
             <a
+              data-version-asset="v2.0.0:zip"
               class="btn btn-secondary btn-sm"
               href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.0/VoiceAuth-Win11-Setup.zip"
               download="VoiceAuth-Win11-Setup-v2.0.0.zip"
@@ -208,9 +234,9 @@
             </a>
           </div>
           <div class="version-meta-row">
-            <a href="https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v2.0.0" target="_blank" rel="noopener noreferrer">Release Notes</a>
+            <button type="button" class="btn-link-reset" data-release-notes="v2.0.0">Release Notes</button>
             <span>&middot;</span>
-            <a href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.0/SHA256SUMS.txt" download="SHA256SUMS-v2.0.0.txt">SHA256SUMS.txt</a>
+            <a data-version-asset="v2.0.0:sha" href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.0/SHA256SUMS.txt" download="SHA256SUMS-v2.0.0.txt">SHA256SUMS.txt</a>
           </div>
         </article>
       </div>
@@ -262,17 +288,83 @@
         </div>
       </div>
     </section>
+
+    <!-- Interactive Architecture Pipeline -->
+    <section class="section" id="pipeline">
+      <div class="section-header">
+        <span class="section-kicker">Interactive Walkthrough</span>
+        <h2>Six-Stage Lock Screen Authentication Flow</h2>
+        <p>Click any stage below to inspect exact Win32, IPC, and local AI execution details.</p>
+      </div>
+      <div class="pipeline-steps">
+        <button class="pipe-btn active" type="button"><span>Stage 1</span><strong>LogonUI PNG Tile</strong></button>
+        <button class="pipe-btn" type="button"><span>Stage 2</span><strong>Named Pipe IPC</strong></button>
+        <button class="pipe-btn" type="button"><span>Stage 3</span><strong>Session 0 Audio</strong></button>
+        <button class="pipe-btn" type="button"><span>Stage 4</span><strong>AI Verification</strong></button>
+        <button class="pipe-btn" type="button"><span>Stage 5</span><strong>DPAPI Vault</strong></button>
+        <button class="pipe-btn" type="button"><span>Stage 6</span><strong>CredPack Unlock</strong></button>
+      </div>
+      <div class="pipe-detail">
+        <h3 id="pipe-title">1. Windows 11 LogonUI Tile</h3>
+        <div id="pipe-meta" class="pipe-detail-meta"></div>
+        <p id="pipe-desc"></p>
+      </div>
+    </section>
+
+    <!-- System Requirements & Repository Co-Owner Governance -->
+    <section class="section" id="governance">
+      <div class="section-header">
+        <span class="section-kicker">System &amp; Repository Governance</span>
+        <h2>Specifications &amp; Protected Main Branch Policy</h2>
+        <p>Verified thresholds, Lock Screen PNG rendering, and strict Co-Owner review requirements.</p>
+      </div>
+      <div class="gov-grid">
+        <div class="card card-indigo">
+          <h3>System &amp; Biometric Specifications</h3>
+          <div class="spec-row"><strong>Operating System</strong><span>Windows 11 x64</span></div>
+          <div class="spec-row"><strong>Lock Screen Icon</strong><span>128x128 RGBA PNG (Transparent)</span></div>
+          <div class="spec-row"><strong>Speaker Threshold</strong><span>Fixed 0.60 ECAPA-TDNN</span></div>
+          <div class="spec-row"><strong>Phrase Confidence</strong><span>Vosk Strict (&ge; 0.82 gate)</span></div>
+          <div class="spec-row"><strong>Enrollment Takes</strong><span>5–6 Modulations (&ge; 0.52 owner)</span></div>
+        </div>
+        <div class="card card-berry">
+          <h3>Co-Owners &amp; Branch Protection</h3>
+          <div class="spec-row"><strong>Owner &amp; Co-Owner</strong><span>@ithyaash3090 &amp; @rohitravi24</span></div>
+          <div class="spec-row"><strong>Direct Main Pushes</strong><span>Blocked (Including Admins)</span></div>
+          <div class="spec-row"><strong>Merge Requirement</strong><span>PR + Code Owner Review</span></div>
+          <div class="spec-row"><strong>Self-Approval Block</strong><span>Last-Push Approval Enforced</span></div>
+          <div class="version-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-doc-modal="CODEOWNERS">View CODEOWNERS</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-doc-modal="CONTRIBUTING.md">Contribution Rules</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-doc-modal="SECURITY.md">Security Policy</button>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="container">
-    <span>VoiceAuth &middot; MIT License &middot; @ithyaash3090 &amp; @rohitravi24</span>
+    <span>VoiceAuth &middot; MIT License &middot; Co-Owners: @ithyaash3090 &amp; @rohitravi24</span>
     <div class="footer-links">
       <a href="guide.html">Guide</a>
       <a href="contribute.html">Contribute</a>
-      <a href="https://github.com/ithyaash3090/Voice-Authentication" target="_blank" rel="noopener noreferrer">GitHub</a>
-      <a href="https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v3.0.0" target="_blank" rel="noopener noreferrer">Releases</a>
+      <button type="button" class="btn-link-reset" data-doc-modal="CODEOWNERS">Co-Owners</button>
+      <button type="button" class="btn-link-reset" data-release-notes="v3.0.0">Releases</button>
     </div>
   </footer>
+
+  <!-- Interactive Release Notes & Docs Modal -->
+  <div id="portal-modal" class="portal-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="portal-modal-title">
+    <div class="portal-modal">
+      <div class="portal-modal-head">
+        <h3 id="portal-modal-title">Release Notes</h3>
+        <button id="portal-modal-close" class="modal-close-btn" type="button">Close</button>
+      </div>
+      <div id="portal-modal-body" class="portal-modal-body"></div>
+      <div id="portal-modal-foot" class="portal-modal-foot"></div>
+    </div>
+  </div>
+  <div id="portal-toast" class="portal-toast" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>
 </body>

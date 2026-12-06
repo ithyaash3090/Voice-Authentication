@@ -75,17 +75,93 @@ function initPipelineExplorer() {
   renderStage(0);
 }
 
+const RELEASE_NOTES_DATA = {
+  "v3.0.0": {
+    title: "v3.0.0 (Latest)",
+    badge: "Latest Recommended",
+    highlights: [
+      "Standalone GUI installer (VoiceAuth-Setup.exe) and clean portable archive (VoiceAuth-Win11-Setup.zip) with SHA256SUMS.txt.",
+      "Fixed 0.60 speaker verification threshold (sensitivity mode dropdown removed) alongside strict >= 0.82 exact passphrase matching.",
+      "Windows 11 Lock Screen enlarged 128x128 RGBA PNG microphone tile icon via ICredentialProviderCredential3::GetBitmapBufferValue with transparent background.",
+      "Mandatory 2-second mic VU pre-test, one-click Auto-Detect Mic, multi-modulation 5-6 take enrollment, and in-app Repair & Settings updater.",
+      "Protected main branch governance with @ithyaash3090 and @rohitravi24 as designated Co-Owners in .github/CODEOWNERS."
+    ],
+    exeUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Setup.exe",
+    zipUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Win11-Setup.zip",
+    shaUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/SHA256SUMS.txt",
+    ghUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v3.0.0"
+  },
+  "v2.0.1": {
+    title: "v2.0.1 (Previous Stable)",
+    badge: "Previous Stable",
+    highlights: [
+      "Monochrome white microphone tile icon rendered in 32-bit BGRA for Windows 11 Sign-in options.",
+      "Official download website, customer guide, and contributor portal under docs/.",
+      "Eliminated MSYS2 nul artifact issue from credential_provider/Makefile clean target.",
+      "Automated Windows 11 CI build and release packaging workflow with SHA256SUMS.txt."
+    ],
+    zipUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/VoiceAuth-Win11-Setup.zip",
+    shaUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/SHA256SUMS.txt",
+    ghUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v2.0.1"
+  },
+  "v2.0.0": {
+    title: "v2.0.0 (Initial Win11)",
+    badge: "Initial Win11 Release",
+    highlights: [
+      "Offline dual-factor biometric engine: WebRTC VAD, Vosk speech recognizer, ECAPA-TDNN speaker verifier, and spectral liveness filter.",
+      "LocalSystem Windows background daemon (VoiceAuthService.exe) with Session 0 WASAPI capture and hardware-bound DPAPI vault.",
+      "Native C++ V2 Credential Provider (VoiceCredentialProvider.dll) coexisting with Windows Hello Face, PIN, and Password.",
+      "Desktop enrollment wizard with cross-take consistency checks."
+    ],
+    zipUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.0/VoiceAuth-Win11-Setup.zip",
+    shaUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.0/SHA256SUMS.txt",
+    ghUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v2.0.0"
+  }
+};
+
+function showToast(msg) {
+  const toast = document.getElementById("portal-toast");
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.classList.add("show");
+  clearTimeout(toast._tid);
+  toast._tid = setTimeout(() => toast.classList.remove("show"), 2600);
+}
+
+function initInfiniteHeroTelemetry() {
+  const pill = document.getElementById("hero-live-stage");
+  if (!pill) return;
+  const stages = [
+    "16 kHz WASAPI Active",
+    "Vosk Phrase >= 0.82 Gate",
+    "ECAPA-TDNN >= 0.60 Match",
+    "Spectral Liveness Validated",
+    "CredPack LSA Ready"
+  ];
+  let idx = 0;
+  setInterval(() => {
+    idx = (idx + 1) % stages.length;
+    pill.textContent = stages[idx];
+  }, 2000);
+}
+
 function initLockScreenSimulator() {
   const statusEl = document.getElementById("sim-status");
   const simBtn = document.getElementById("sim-voice-btn");
+  const loopBadge = document.getElementById("sim-loop-badge");
   const optionBtns = document.querySelectorAll(".signin-option-btn");
   if (!statusEl || !simBtn) return;
 
   let timerIds = [];
+  let autoLoopTimer = null;
 
   function clearTimers() {
     timerIds.forEach((id) => clearTimeout(id));
     timerIds = [];
+    if (autoLoopTimer) {
+      clearTimeout(autoLoopTimer);
+      autoLoopTimer = null;
+    }
   }
 
   function setStatus(text, mode) {
@@ -93,43 +169,50 @@ function initLockScreenSimulator() {
     statusEl.className = "lock-status" + (mode ? " " + mode : "");
   }
 
+  function runVoiceSequence(fromAutoLoop) {
+    clearTimers();
+    optionBtns.forEach((b) => b.classList.toggle("active", b.dataset.mode === "voice"));
+    if (loopBadge) loopBadge.textContent = fromAutoLoop ? "Live Loop" : "Interactive";
+    const eqEl = document.getElementById("hero-eq");
+    if (eqEl) eqEl.classList.add("active");
+    setStatus('MIC OPEN - Speak NOW: "hello welcome back"', "listening");
+    timerIds.push(setTimeout(() => setStatus("Vosk Phrase Matched (0.94 >= 0.82)...", "listening"), 1300));
+    timerIds.push(setTimeout(() => setStatus("ECAPA-TDNN Score 0.69 >= 0.60 Threshold", "listening"), 2600));
+    timerIds.push(
+      setTimeout(() => {
+        if (eqEl) eqEl.classList.remove("active");
+        setStatus("Voice verified! Unlocking Windows via CredPack LSA...", "verified");
+        autoLoopTimer = setTimeout(() => runVoiceSequence(true), 3000);
+      }, 3900)
+    );
+  }
+
   optionBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
       clearTimers();
       optionBtns.forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
+      if (loopBadge) loopBadge.textContent = "Interactive";
       const mode = btn.dataset.mode;
       if (mode === "voice") {
-        startVoiceDemo();
-      } else if (mode === "face") {
-        setStatus("Windows Hello Face active. Switch back to Microphone anytime.", "");
-      } else if (mode === "pin") {
-        setStatus("Windows Hello PIN ready. Voice runs as a coexisting Sign-in option.", "");
+        runVoiceSequence(false);
       } else {
-        setStatus("Password fallback ready. 3 failed voice checks fall back safely to PIN/Password.", "");
+        if (mode === "face") {
+          setStatus("Windows Hello Face active. Switch back to Microphone anytime.", "");
+        } else if (mode === "pin") {
+          setStatus("Windows Hello PIN ready. Voice runs as a coexisting Sign-in option.", "");
+        } else {
+          setStatus("Password fallback ready. 3 failed voice checks fall back safely to PIN/Password.", "");
+        }
+        autoLoopTimer = setTimeout(() => runVoiceSequence(true), 5500);
       }
     });
   });
 
-  function startVoiceDemo() {
-    clearTimers();
-    const eqEl = document.getElementById("hero-eq");
-    if (eqEl) eqEl.classList.add("active");
-    setStatus('MIC OPEN (2-tone chime) - Speak NOW: "hello welcome back"', "listening");
-    timerIds.push(setTimeout(() => setStatus("Hearing voice... Keep speaking...", "listening"), 1100));
-    timerIds.push(setTimeout(() => setStatus("Verifying exact phrase & multi-modulation voiceprint...", "listening"), 2200));
-    timerIds.push(
-      setTimeout(() => {
-        if (eqEl) eqEl.classList.remove("active");
-        setStatus("Voice verified! Unlocking Windows desktop via CredPack LSA...", "verified");
-      }, 3200)
-    );
-  }
+  simBtn.addEventListener("click", () => runVoiceSequence(false));
 
-  simBtn.addEventListener("click", () => {
-    optionBtns.forEach((b) => b.classList.toggle("active", b.dataset.mode === "voice"));
-    startVoiceDemo();
-  });
+  // Start infinite G-Helper-style live lock screen loop immediately on load
+  runVoiceSequence(true);
 }
 
 function initCopyButtons() {
@@ -230,6 +313,25 @@ async function fetchGitHubReleaseAndIssues() {
           releaseLabel: `Current Build: ${manifest.tag || "local-main"}`,
           sizeLabel,
         });
+        const resolvedUrls = manifest.versions || {};
+        document.querySelectorAll('[data-version-asset]').forEach((el) => {
+          const spec = (el.getAttribute("data-version-asset") || "").split(":");
+          const ver = spec[0];
+          const kind = spec[1];
+          const asset = resolvedUrls[ver] && resolvedUrls[ver][kind];
+          if (asset && asset.url) {
+            el.href = asset.url;
+          }
+        });
+        if (manifest.versions) {
+          Object.keys(manifest.versions).forEach((v) => {
+            if (RELEASE_NOTES_DATA[v]) {
+              if (manifest.versions[v].exe) RELEASE_NOTES_DATA[v].exeUrl = manifest.versions[v].exe.url;
+              if (manifest.versions[v].zip) RELEASE_NOTES_DATA[v].zipUrl = manifest.versions[v].zip.url;
+              if (manifest.versions[v].sha) RELEASE_NOTES_DATA[v].shaUrl = manifest.versions[v].sha.url;
+            }
+          });
+        }
       }
     } catch (_) {
       // Continue to GitHub release fallback if running simple static server without /downloads/manifest.json
@@ -328,11 +430,122 @@ function initFaqAccordion() {
   });
 }
 
+function initPortalModalsAndActions() {
+  const modal = document.getElementById("portal-modal");
+  const titleEl = document.getElementById("portal-modal-title");
+  const bodyEl = document.getElementById("portal-modal-body");
+  const footEl = document.getElementById("portal-modal-foot");
+  const closeBtn = document.getElementById("portal-modal-close");
+
+  function closeModal() {
+    if (modal) modal.classList.remove("open");
+  }
+
+  function openModal(title, bodyHtml, footHtml) {
+    if (!modal || !titleEl || !bodyEl || !footEl) return;
+    titleEl.textContent = title;
+    bodyEl.innerHTML = bodyHtml;
+    footEl.innerHTML = footHtml;
+    modal.classList.add("open");
+  }
+
+  if (closeBtn) closeBtn.addEventListener("click", closeModal);
+  if (modal) {
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeModal();
+  });
+
+  document.querySelectorAll("[data-release-notes]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ver = btn.getAttribute("data-release-notes");
+      const rel = RELEASE_NOTES_DATA[ver];
+      if (!rel) return;
+      const items = rel.highlights.map((h) => `<li>${h}</li>`).join("");
+      const primaryUrl = rel.exeUrl || rel.zipUrl;
+      const primaryLabel = rel.exeUrl ? `Download ${ver} Setup (.exe)` : `Download ${ver} (.zip)`;
+      const bodyHtml = `
+        <p style="margin-bottom:10px;"><strong>Status:</strong> ${rel.badge}</p>
+        <p style="margin-bottom:6px; font-weight:650;">What changed in ${ver}:</p>
+        <ul>${items}</ul>
+        <p style="font-size:0.84rem; color:var(--muted);">Verify downloads against <strong>SHA256SUMS.txt</strong> after downloading.</p>
+      `;
+      const footHtml = `
+        <a class="btn btn-secondary btn-sm" href="${rel.shaUrl}" download="SHA256SUMS-${ver}.txt">Download SHA256SUMS.txt</a>
+        ${rel.exeUrl && rel.zipUrl ? `<a class="btn btn-secondary btn-sm" href="${rel.zipUrl}" download="VoiceAuth-Win11-Setup-${ver}.zip">Portable ZIP</a>` : ""}
+        <a class="btn btn-primary btn-sm" href="${primaryUrl}" download>${primaryLabel}</a>
+      `;
+      openModal(`Release Notes — ${rel.title}`, bodyHtml, footHtml);
+    });
+  });
+
+  document.querySelectorAll("[data-doc-modal]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const key = btn.getAttribute("data-doc-modal");
+      if (key === "BRANCH_CONTRIBUTE") {
+        openModal(
+          "Branch-Only Contribution Policy",
+          `<p style="margin-bottom:10px;">Direct pushes to <strong>main</strong> are blocked for everyone (including admins). Create a branch, run tests, and open a Pull Request for Co-Owner approval (<strong>@ithyaash3090</strong> or <strong>@rohitravi24</strong>).</p>
+           <pre>git checkout -b feat/your-change
+python -m unittest discover -s enrollment_app -p "test_*.py"
+git commit -am "feat: describe change"
+git push -u origin feat/your-change</pre>`,
+          `<button class="btn btn-primary btn-sm" type="button" id="copy-branch-cmd-btn">Copy Branch Command</button>`
+        );
+        const cp = document.getElementById("copy-branch-cmd-btn");
+        if (cp) {
+          cp.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText("git checkout -b feat/your-change");
+              showToast("Copied branch command!");
+            } catch (_) {
+              showToast("Select and copy command manually.");
+            }
+          });
+        }
+        return;
+      }
+
+      let content = "";
+      try {
+        const res = await fetch(`/api/docs/${encodeURIComponent(key)}`);
+        if (res.ok) content = await res.text();
+      } catch (_) {}
+
+      if (!content) {
+        if (key === "CODEOWNERS") {
+          content = "# Repository Co-Owners\n* @ithyaash3090 @rohitravi24\n";
+        } else if (key === "CONTRIBUTING.md") {
+          content = "Direct pushes to main are blocked for all accounts. Create a feature branch and open a Pull Request approved by @ithyaash3090 or @rohitravi24.";
+        } else {
+          content = "100% offline processing. Credentials stored only inside hardware-bound Windows DPAPI vault (service/vault.dat).";
+        }
+      }
+      const escaped = content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      openModal(key, `<pre>${escaped}</pre>`, `<button class="btn btn-secondary btn-sm" type="button" id="modal-done-btn">Done</button>`);
+      const doneBtn = document.getElementById("modal-done-btn");
+      if (doneBtn) doneBtn.addEventListener("click", closeModal);
+    });
+  });
+
+  document.querySelectorAll('a[download]').forEach((link) => {
+    link.addEventListener("click", () => {
+      const name = link.getAttribute("download") || "package";
+      showToast(`Starting download: ${name}`);
+    });
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   initPipelineExplorer();
+  initInfiniteHeroTelemetry();
   initLockScreenSimulator();
   initCopyButtons();
   initFaqAccordion();
+  initPortalModalsAndActions();
   fetchGitHubRepoStats();
   fetchGitHubReleaseAndIssues();
 });

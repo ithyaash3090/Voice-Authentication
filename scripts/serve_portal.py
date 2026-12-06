@@ -33,6 +33,15 @@ def _read_repo_version() -> str:
     return "v3.0.0"
 
 
+ARCHIVE_DIR = os.path.join(DIST_DIR, "archive")
+DOCS_WHITELIST = {
+    "CONTRIBUTING.md": os.path.join(BASE_DIR, "CONTRIBUTING.md"),
+    "SECURITY.md": os.path.join(BASE_DIR, "SECURITY.md"),
+    "CHANGELOG.md": os.path.join(BASE_DIR, "CHANGELOG.md"),
+    "CODEOWNERS": os.path.join(BASE_DIR, ".github", "CODEOWNERS"),
+}
+
+
 def ensure_local_dist(dist_dir: str = DIST_DIR) -> dict:
     """Ensure dist/ contains up-to-date VoiceAuth-Setup.exe, VoiceAuth-Win11-Setup.zip & SHA256SUMS.txt."""
     os.makedirs(dist_dir, exist_ok=True)
@@ -43,33 +52,80 @@ def ensure_local_dist(dist_dir: str = DIST_DIR) -> dict:
         os.name == "nt" and not os.path.isfile(exe_path)
     ):
         build_bundle(dist_dir, require_binaries=False)
+    tag = _read_repo_version()
+
+    def _entry(path: str, url: str) -> dict | None:
+        if not os.path.isfile(path):
+            return None
+        return {
+            "name": os.path.basename(path),
+            "url": url,
+            "size": os.path.getsize(path),
+            "available": True,
+        }
+
+    versions = {
+        "v3.0.0": {
+            "exe": _entry(exe_path, "/downloads/v3.0.0/VoiceAuth-Setup.exe"),
+            "zip": _entry(zip_path, "/downloads/v3.0.0/VoiceAuth-Win11-Setup.zip"),
+            "sha": _entry(sums_path, "/downloads/v3.0.0/SHA256SUMS.txt"),
+        },
+        "v2.0.1": {
+            "zip": _entry(
+                os.path.join(dist_dir, "archive", "v2.0.1", "VoiceAuth-Win11-Setup.zip"),
+                "/downloads/v2.0.1/VoiceAuth-Win11-Setup.zip",
+            ),
+            "sha": _entry(
+                os.path.join(dist_dir, "archive", "v2.0.1", "SHA256SUMS.txt"),
+                "/downloads/v2.0.1/SHA256SUMS.txt",
+            ),
+        },
+        "v2.0.0": {
+            "zip": _entry(
+                os.path.join(dist_dir, "archive", "v2.0.0", "VoiceAuth-Win11-Setup.zip"),
+                "/downloads/v2.0.0/VoiceAuth-Win11-Setup.zip",
+            ),
+            "sha": _entry(
+                os.path.join(dist_dir, "archive", "v2.0.0", "SHA256SUMS.txt"),
+                "/downloads/v2.0.0/SHA256SUMS.txt",
+            ),
+        },
+    }
+
     manifest = {
         "mode": "local",
-        "tag": _read_repo_version(),
-        "exe": {
-            "name": "VoiceAuth-Setup.exe",
-            "url": "/downloads/VoiceAuth-Setup.exe",
-            "size": os.path.getsize(exe_path),
-            "available": True,
-        } if os.path.isfile(exe_path) else None,
-        "zip": {
-            "name": "VoiceAuth-Win11-Setup.zip",
-            "url": "/downloads/VoiceAuth-Win11-Setup.zip",
-            "size": os.path.getsize(zip_path),
-            "available": True,
-        } if os.path.isfile(zip_path) else None,
-        "sha": {
-            "name": "SHA256SUMS.txt",
-            "url": "/downloads/SHA256SUMS.txt",
-            "size": os.path.getsize(sums_path),
-            "available": True,
-        } if os.path.isfile(sums_path) else None,
+        "tag": tag,
+        "exe": _entry(exe_path, "/downloads/VoiceAuth-Setup.exe"),
+        "zip": _entry(zip_path, "/downloads/VoiceAuth-Win11-Setup.zip"),
+        "sha": _entry(sums_path, "/downloads/SHA256SUMS.txt"),
+        "versions": versions,
     }
     return manifest
 
 
 class PortalRequestHandler(http.server.SimpleHTTPRequestHandler):
-    """Serve docs/ and expose dist/ installers safely under /downloads/*."""
+    """Serve docs/ and expose dist/ installers & docs safely under /downloads/* and /api/docs/*."""
+
+    def _send_file_download(self, target: str, filename: str) -> None:
+        ctype = (
+            "application/zip"
+            if filename.endswith(".zip")
+            else "application/vnd.microsoft.portable-executable"
+            if filename.endswith(".exe")
+            else "text/plain; charset=utf-8"
+        )
+        size = os.path.getsize(target)
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(size))
+        self.end_headers()
+        with open(target, "rb") as fh:
+            while True:
+                chunk = fh.read(65536)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path).path
@@ -87,33 +143,37 @@ class PortalRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
 
+        if parsed.startswith("/api/docs/"):
+            doc_name = os.path.basename(parsed)
+            doc_path = DOCS_WHITELIST.get(doc_name)
+            if doc_path and os.path.isfile(doc_path):
+                with open(doc_path, "rb") as fh:
+                    body = fh.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_error(404, f"Doc not available: {doc_name}")
+            return
+
         if parsed.startswith("/downloads/"):
-            filename = os.path.basename(parsed)
-            if filename in ("VoiceAuth-Setup.exe", "VoiceAuth-Win11-Setup.zip", "SHA256SUMS.txt"):
+            rel_parts = [p for p in parsed[len("/downloads/"):].split("/") if p]
+            allowed_files = ("VoiceAuth-Setup.exe", "VoiceAuth-Win11-Setup.zip", "SHA256SUMS.txt")
+            if len(rel_parts) == 1 and rel_parts[0] in allowed_files:
                 ensure_local_dist()
-                target = os.path.join(DIST_DIR, filename)
+                target = os.path.join(DIST_DIR, rel_parts[0])
                 if os.path.isfile(target):
-                    ctype = (
-                        "application/zip"
-                        if filename.endswith(".zip")
-                        else "application/vnd.microsoft.portable-executable"
-                        if filename.endswith(".exe")
-                        else "text/plain; charset=utf-8"
-                    )
-                    size = os.path.getsize(target)
-                    self.send_response(200)
-                    self.send_header("Content-Type", ctype)
-                    self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
-                    self.send_header("Content-Length", str(size))
-                    self.end_headers()
-                    with open(target, "rb") as fh:
-                        while True:
-                            chunk = fh.read(65536)
-                            if not chunk:
-                                break
-                            self.wfile.write(chunk)
-                    return
-            self.send_error(404, f"Artifact not built locally: {filename}")
+                    return self._send_file_download(target, rel_parts[0])
+            elif len(rel_parts) == 2 and rel_parts[0] in ("v3.0.0", "v2.0.1", "v2.0.0") and rel_parts[1] in allowed_files:
+                ver, fname = rel_parts
+                ensure_local_dist()
+                target = os.path.join(DIST_DIR, fname) if ver == "v3.0.0" else os.path.join(ARCHIVE_DIR, ver, fname)
+                if os.path.isfile(target):
+                    return self._send_file_download(target, fname)
+            self.send_error(404, f"Artifact not available locally: {parsed}")
             return
 
         return super().do_GET()
