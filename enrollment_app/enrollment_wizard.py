@@ -366,7 +366,7 @@ class EnrollmentEngine:
         username: str,
         passphrase: str,
         output_path: str = "user_voiceprint.dat",
-        threshold: float = 0.78,
+        threshold: float = 0.60,
     ) -> dict:
         """Serialize voiceprint data to disk matching the contract in COLLABORATOR.md."""
         if len(self.takes) < self.target_takes:
@@ -497,7 +497,7 @@ def verify_live_audio_against_profile(
         profile = json.load(f)
 
     expected_phrase = profile.get("passphrase", "")
-    threshold = float(profile.get("threshold", 0.65))
+    threshold = float(profile.get("threshold", 0.60))
 
     if len(audio_float) < int(sample_rate * 0.4):
         return {"ok": False, "reason": "TOO_SHORT", "detail": "No speech detected. Speak clearly."}
@@ -547,7 +547,7 @@ def verify_live_audio_against_profile(
         }
 
     profile_obj = VoiceprintProfile.from_dict(profile)
-    effective_threshold = min(threshold, 0.65)
+    effective_threshold = min(threshold, 0.60)
     matched, sim = sv.verify_speaker(processed_audio, profile_obj, threshold=effective_threshold)
     return {
         "ok": bool(matched),
@@ -718,7 +718,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
         if self.device_index is None and self.device_indices:
             self.device_index = self.device_indices[0]
 
-        self.selected_threshold = 0.70
+        self.selected_threshold = 0.60
         self.mic_tested = False
         self.engine = EnrollmentEngine(target_takes=5, consistency_threshold=0.55)
         self.is_recording = False
@@ -771,14 +771,6 @@ class EnrollmentWizardView(ctk.CTkFrame):
             if self.on_device_changed:
                 self.on_device_changed(self.device_index)
 
-    def _on_profile_selected(self, choice: str):
-        if "0.65" in choice:
-            self.selected_threshold = 0.65
-        elif "0.78" in choice:
-            self.selected_threshold = 0.78
-        else:
-            self.selected_threshold = 0.70
-
     def on_close(self):
         """Immediately silence voice feedback."""
         stop_voice_prompt()
@@ -815,20 +807,11 @@ class EnrollmentWizardView(ctk.CTkFrame):
             width=260,
             command=self._on_mic_selected,
         )
-        self.mic_dropdown.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.mic_dropdown.pack(side="left", fill="x", expand=True)
         if self.device_index in self.device_indices:
             self.mic_dropdown.set(self.device_names[self.device_indices.index(self.device_index)])
         else:
             self.mic_dropdown.set(mic_values[0])
-
-        self.profile_dropdown = ctk.CTkOptionMenu(
-            mic_row,
-            values=["Relaxed (0.65)", "Balanced (0.70)", "Strict (0.78)"],
-            width=140,
-            command=self._on_profile_selected,
-        )
-        self.profile_dropdown.set("Balanced (0.70)")
-        self.profile_dropdown.pack(side="right")
 
         mic_action_row = ctk.CTkFrame(device_card, fg_color="transparent")
         mic_action_row.pack(fill="x", padx=16, pady=(0, 10))

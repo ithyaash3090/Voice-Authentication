@@ -48,7 +48,7 @@ def run_verification(profile_path: str = "user_voiceprint.dat", device_index: in
     profile_obj = VoiceprintProfile.from_dict(profile)
     target_user = profile_obj.username
     expected_phrase = profile_obj.passphrase
-    threshold = min(float(profile_obj.threshold), 0.65)
+    threshold = min(float(profile_obj.threshold), 0.60)
 
     print("=" * 60)
     print("VOICE AUTHENTICATION VERIFIER")

@@ -304,6 +304,51 @@ class TestEnrollmentWizard(unittest.TestCase):
         self.assertIn("Device unavailable", view.instruction_label.props.get("text", ""))
         self.assertEqual(view.record_button.props.get("text"), "Record Take 1")
 
+    def test_fixed_060_threshold_and_legacy_profile_cap(self):
+        """Verify fixed 0.60 verification threshold and removal of sensitivity mode dropdown."""
+        from enrollment_app.enrollment_wizard import (
+            EnrollmentWizardView,
+            verify_live_audio_against_profile,
+        )
+
+        self.assertFalse(hasattr(EnrollmentWizardView, "_on_profile_selected"))
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = os.path.join(tmp, "user_voiceprint.dat")
+            engine = EnrollmentEngine(target_takes=3, consistency_threshold=0.55)
+            for _ in range(3):
+                engine.add_take(self.synthetic_phrase_a, sample_rate=16000)
+            exported = engine.export_voiceprint(
+                username="rohit",
+                passphrase="hello hello",
+                output_path=out_path,
+            )
+            self.assertAlmostEqual(exported["threshold"], 0.60, places=4)
+
+            # Overwrite with legacy 0.70 threshold and ensure live check still enforces 0.60
+            exported["threshold"] = 0.70
+            with open(out_path, "w", encoding="utf-8") as f:
+                json.dump(exported, f)
+
+            class _FakeRec:
+                def recognize(self, _audio, target_phrase=None):
+                    from types import SimpleNamespace
+                    return SimpleNamespace(matched=True, transcribed_text=target_phrase)
+
+            class _LiveOK:
+                def verify_liveness(self, *_args, **_kwargs):
+                    from types import SimpleNamespace
+                    return SimpleNamespace(is_live=True, liveness_score=1.0)
+
+            res = verify_live_audio_against_profile(
+                self.synthetic_phrase_a,
+                profile_path=out_path,
+                sample_rate=16000,
+                recognizer=_FakeRec(),
+                liveness_filter=_LiveOK(),
+            )
+            self.assertTrue(res["ok"], res)
+            self.assertAlmostEqual(res["threshold"], 0.60, places=4)
+
 
 if __name__ == "__main__":
     unittest.main()

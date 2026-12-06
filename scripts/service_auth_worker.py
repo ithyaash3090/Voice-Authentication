@@ -55,7 +55,7 @@ class HeadlessAuthWorker:
         self.passphrase = ""
         self.target_embedding = None
         self.target_profile = None
-        self.threshold = 0.78
+        self.threshold = 0.60
         self.last_telemetry: dict = {}
 
         self.capture_engine = AudioCaptureEngine(AudioConfig(sample_rate=16000))
@@ -150,7 +150,7 @@ class HeadlessAuthWorker:
                 return _record_and_return("FAIL:PHRASE_MISMATCH", tpl_count)
 
             # 3. ECAPA-TDNN multi-template speaker verification (matches any enrolled modulation of owner)
-            effective_threshold = min(self.threshold, 0.65)
+            effective_threshold = min(self.threshold, 0.60)
             t0 = time.perf_counter()
             is_verified, sim_score = self.verifier.verify_speaker(
                 result, self.target_profile, threshold=effective_threshold
