@@ -884,37 +884,35 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
     if (dwFieldID == VPFI_TILEIMAGE)
     {
         const int size = 128;
-        BITMAPV5HEADER biv5 = { 0 };
-        biv5.bV5Size = sizeof(BITMAPV5HEADER);
-        biv5.bV5Width = size;
-        biv5.bV5Height = -size; // Top-down DIB
-        biv5.bV5Planes = 1;
-        biv5.bV5BitCount = 32;
-        biv5.bV5Compression = BI_BITFIELDS;
-        biv5.bV5RedMask = 0x00FF0000;
-        biv5.bV5GreenMask = 0x0000FF00;
-        biv5.bV5BlueMask = 0x000000FF;
-        biv5.bV5AlphaMask = 0xFF000000;
-        biv5.bV5CSType = LCS_sRGB;
-        biv5.bV5Intent = LCS_GM_IMAGES;
+        BITMAPINFO bmi = { 0 };
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = size;
+        bmi.bmiHeader.biHeight = -size; // Top-down DIB (origin top-left)
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB; // Required by LogonUI WIC 32bpp PARGB loader
 
         DWORD* pPixels = nullptr;
+        HDC hdcScreen = GetDC(nullptr);
         HBITMAP hbmp = CreateDIBSection(
-            nullptr,
-            reinterpret_cast<const BITMAPINFO*>(&biv5),
+            hdcScreen,
+            &bmi,
             DIB_RGB_COLORS,
             reinterpret_cast<void**>(&pPixels),
             nullptr,
             0
         );
+        if (hdcScreen)
+        {
+            ReleaseDC(nullptr, hdcScreen);
+        }
         if (!hbmp || !pPixels)
         {
             if (hbmp) DeleteObject(hbmp);
             return E_OUTOFMEMORY;
         }
 
-        // Render Windows 11 solid white microphone glyph matching reference icon
-        // on a transparent 32-bit premultiplied BGRA canvas.
+        // Render crisp white microphone outline on fully transparent (alpha=0) 32-bit premultiplied BGRA canvas
         const float stroke = 3.25f;
 
         for (int y = 0; y < size; ++y)
@@ -964,6 +962,7 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
             }
         }
 
+        GdiFlush();
         *phbmp = hbmp;
         return S_OK;
     }

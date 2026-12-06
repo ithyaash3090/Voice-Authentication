@@ -140,8 +140,10 @@ int main()
     HBITMAP hbmp = nullptr;
     hr = pCredential->GetBitmapValue(0, &hbmp); // VPFI_TILEIMAGE
     assert(SUCCEEDED(hr) && hbmp != nullptr);
-    BITMAP bm = { 0 };
-    assert(GetObjectW(hbmp, sizeof(bm), &bm) == sizeof(bm));
+    DIBSECTION ds = { 0 };
+    assert(GetObjectW(hbmp, sizeof(ds), &ds) == sizeof(ds));
+    assert(ds.dsBmih.biCompression == BI_RGB && ds.dsBmih.biBitCount == 32);
+    BITMAP bm = ds.dsBm;
     assert(bm.bmWidth == 128 && bm.bmHeight == 128 && bm.bmBitsPixel == 32);
     DWORD* pBits = static_cast<DWORD*>(bm.bmBits);
     assert(pBits != nullptr && pBits[0] == 0x00000000);
