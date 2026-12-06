@@ -12,7 +12,7 @@ enum SensitivityProfile
     PROFILE_STRICT = 2     // Match Threshold: 0.85 (high security, strictly rejects variations)
 };
 
-class VoiceCredential : public ICredentialProviderCredential2, public INamedPipeCallback
+class VoiceCredential : public ICredentialProviderCredential3, public INamedPipeCallback
 {
 public:
     // IUnknown
@@ -41,6 +41,9 @@ public:
 
     // ICredentialProviderCredential2
     IFACEMETHODIMP GetUserSid(PWSTR* ppszSid);
+
+    // ICredentialProviderCredential3 (Windows 10/11 RGBA PNG tile icon with native transparency)
+    IFACEMETHODIMP GetBitmapBufferValue(DWORD dwFieldID, DWORD* pImageBufferSize, BYTE** ppImageBuffer);
 
     // INamedPipeCallback (invoked from background IPC thread; marshaled safely to STA UI thread)
     virtual void OnStatusChanged(PCWSTR pszStatus) override;

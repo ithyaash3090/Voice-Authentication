@@ -1,0 +1,25 @@
+# Structured GitHub Release Notes Configuration
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot
+  categories:
+    - title: Features
+      labels:
+        - enhancement
+        - feature
+    - title: Bug Fixes
+      labels:
+        - bug
+        - fix
+    - title: Security & Lock Screen
+      labels:
+        - security
+    - title: Documentation & Packaging
+      labels:
+        - documentation
+    - title: Other Changes
+      labels:
+        - "*"

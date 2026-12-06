@@ -23,6 +23,16 @@ DOCS_DIR = os.path.join(BASE_DIR, "docs")
 DIST_DIR = os.path.join(BASE_DIR, "dist")
 
 
+def _read_repo_version() -> str:
+    version_file = os.path.join(BASE_DIR, "VERSION")
+    if os.path.isfile(version_file):
+        with open(version_file, "r", encoding="utf-8") as fh:
+            raw = fh.read().strip().lstrip("vV")
+            if raw:
+                return f"v{raw}"
+    return "v3.0.0"
+
+
 def ensure_local_dist(dist_dir: str = DIST_DIR) -> dict:
     """Ensure dist/ contains up-to-date VoiceAuth-Setup.exe, VoiceAuth-Win11-Setup.zip & SHA256SUMS.txt."""
     os.makedirs(dist_dir, exist_ok=True)
@@ -35,7 +45,7 @@ def ensure_local_dist(dist_dir: str = DIST_DIR) -> dict:
         build_bundle(dist_dir, require_binaries=False)
     manifest = {
         "mode": "local",
-        "tag": "local-main (v2.0.1+)",
+        "tag": _read_repo_version(),
         "exe": {
             "name": "VoiceAuth-Setup.exe",
             "url": "/downloads/VoiceAuth-Setup.exe",

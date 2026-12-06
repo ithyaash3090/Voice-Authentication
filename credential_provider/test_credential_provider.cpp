@@ -156,6 +156,20 @@ int main()
     std::cout << "       Bitmap icon: Fluent monochrome outline " << bm.bmWidth << "x" << bm.bmHeight << " 32bpp DIB (" << visiblePixels << " glyph px)" << std::endl;
     DeleteObject(hbmp);
 
+    // Test ICredentialProviderCredential3::GetBitmapBufferValue RGBA PNG transparency
+    ICredentialProviderCredential3* pCred3 = nullptr;
+    hr = pCredential->QueryInterface(IID_VoiceCredential3, reinterpret_cast<void**>(&pCred3));
+    assert(SUCCEEDED(hr) && pCred3 != nullptr);
+    DWORD pngSize = 0;
+    BYTE* pngBuf = nullptr;
+    hr = pCred3->GetBitmapBufferValue(0, &pngSize, &pngBuf); // VPFI_TILEIMAGE
+    assert(SUCCEEDED(hr) && pngBuf != nullptr && pngSize > 65000);
+    assert(pngBuf[0] == 0x89 && pngBuf[1] == 'P' && pngBuf[2] == 'N' && pngBuf[3] == 'G');
+    assert(pngBuf[25] == 6); // IHDR color type 6 = RGBA
+    std::cout << "       Bitmap buffer PNG: 128x128 RGBA PNG (" << pngSize << " bytes)" << std::endl;
+    CoTaskMemFree(pngBuf);
+    pCred3->Release();
+
     // -------------------------------------------------------------
     // Issue 11: LSA MSV1_0 Logon Serialization Tests
     // -------------------------------------------------------------

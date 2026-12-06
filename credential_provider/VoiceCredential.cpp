@@ -685,6 +685,12 @@ HRESULT VoiceCredential::QueryInterface(REFIID riid, void** ppv)
         AddRef();
         return S_OK;
     }
+    if (riid == IID_VoiceCredential3)
+    {
+        *ppv = static_cast<ICredentialProviderCredential3*>(this);
+        AddRef();
+        return S_OK;
+    }
     *ppv = nullptr;
     return E_NOINTERFACE;
 }
@@ -873,6 +879,72 @@ static float SdfSegment(float px, float py, float ax, float ay, float bx, float 
     return sqrtf(dx * dx + dy * dy);
 }
 
+static float ComputeMicrophoneGlyphAlpha(float px, float py)
+{
+    const float stroke = 3.25f;
+
+    // 1. Solid white rounded microphone capsule
+    float dCapsule = SdfSegment(px, py, 0.0f, -29.0f, 0.0f, -4.0f) - 14.5f;
+
+    // 2. Bold U-cradle arc around capsule base with vertical rounded tips
+    float dU = 100.0f;
+    if (py >= -3.0f)
+    {
+        float rU = sqrtf(px * px + (py + 3.0f) * (py + 3.0f));
+        dU = fabsf(rU - 24.5f) - stroke;
+    }
+    else
+    {
+        dU = SdfSegment(fabsf(px), py, 24.5f, -7.0f, 24.5f, -3.0f) - stroke;
+    }
+
+    // 3. Bold stand stem and rounded horizontal base
+    float dStem = SdfSegment(px, py, 0.0f, 21.5f, 0.0f, 36.5f) - stroke;
+    float dBase = SdfSegment(px, py, -11.5f, 36.5f, 11.5f, 36.5f) - stroke;
+
+    float dGlyph = dCapsule;
+    if (dU < dGlyph) dGlyph = dU;
+    if (dStem < dGlyph) dGlyph = dStem;
+    if (dBase < dGlyph) dGlyph = dBase;
+
+    return Clamp01(0.75f - dGlyph);
+}
+
+static void WriteBigEndianU32(BYTE* dst, DWORD val)
+{
+    dst[0] = static_cast<BYTE>((val >> 24) & 0xFF);
+    dst[1] = static_cast<BYTE>((val >> 16) & 0xFF);
+    dst[2] = static_cast<BYTE>((val >> 8) & 0xFF);
+    dst[3] = static_cast<BYTE>(val & 0xFF);
+}
+
+static DWORD ComputeCrc32(const BYTE* data, size_t len)
+{
+    DWORD crc = 0xFFFFFFFFu;
+    for (size_t i = 0; i < len; ++i)
+    {
+        crc ^= data[i];
+        for (int b = 0; b < 8; ++b)
+        {
+            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
+        }
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+static size_t AppendPngChunk(BYTE* out, const char tag[4], const BYTE* payload, DWORD payloadLen)
+{
+    WriteBigEndianU32(out, payloadLen);
+    memcpy(out + 4, tag, 4);
+    if (payloadLen > 0 && payload)
+    {
+        memcpy(out + 8, payload, payloadLen);
+    }
+    DWORD crc = ComputeCrc32(out + 4, 4 + payloadLen);
+    WriteBigEndianU32(out + 8 + payloadLen, crc);
+    return 12 + payloadLen;
+}
+
 HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
 {
     if (!phbmp)
@@ -890,7 +962,7 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
         bmi.bmiHeader.biHeight = -size; // Top-down DIB (origin top-left)
         bmi.bmiHeader.biPlanes = 1;
         bmi.bmiHeader.biBitCount = 32;
-        bmi.bmiHeader.biCompression = BI_RGB; // Required by LogonUI WIC 32bpp PARGB loader
+        bmi.bmiHeader.biCompression = BI_RGB;
 
         DWORD* pPixels = nullptr;
         HDC hdcScreen = GetDC(nullptr);
@@ -912,48 +984,18 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
             return E_OUTOFMEMORY;
         }
 
-        // Render crisp white microphone outline on fully transparent (alpha=0) 32-bit premultiplied BGRA canvas
-        const float stroke = 3.25f;
-
         for (int y = 0; y < size; ++y)
         {
             float py = (y + 0.5f) - (size * 0.5f);
             for (int x = 0; x < size; ++x)
             {
                 float px = (x + 0.5f) - (size * 0.5f);
-
-                // 1. Solid white rounded microphone capsule
-                float dCapsule = SdfSegment(px, py, 0.0f, -29.0f, 0.0f, -4.0f) - 14.5f;
-
-                // 2. Bold U-cradle arc around capsule base with vertical rounded tips
-                float dU = 100.0f;
-                if (py >= -3.0f)
-                {
-                    float rU = sqrtf(px * px + (py + 3.0f) * (py + 3.0f));
-                    dU = fabsf(rU - 24.5f) - stroke;
-                }
-                else
-                {
-                    dU = SdfSegment(fabsf(px), py, 24.5f, -7.0f, 24.5f, -3.0f) - stroke;
-                }
-
-                // 3. Bold stand stem and rounded horizontal base
-                float dStem = SdfSegment(px, py, 0.0f, 21.5f, 0.0f, 36.5f) - stroke;
-                float dBase = SdfSegment(px, py, -11.5f, 36.5f, 11.5f, 36.5f) - stroke;
-
-                float dGlyph = dCapsule;
-                if (dU < dGlyph) dGlyph = dU;
-                if (dStem < dGlyph) dGlyph = dStem;
-                if (dBase < dGlyph) dGlyph = dBase;
-
-                float alpha = Clamp01(0.75f - dGlyph);
-
+                float alpha = ComputeMicrophoneGlyphAlpha(px, py);
                 if (alpha <= 0.0f)
                 {
                     pPixels[y * size + x] = 0x00000000;
                     continue;
                 }
-
                 BYTE v = static_cast<BYTE>(alpha * 255.0f + 0.5f);
                 pPixels[y * size + x] = (static_cast<DWORD>(v) << 24) |
                                         (static_cast<DWORD>(v) << 16) |
@@ -968,6 +1010,104 @@ HRESULT VoiceCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp)
     }
 
     return E_INVALIDARG;
+}
+
+HRESULT VoiceCredential::GetBitmapBufferValue(DWORD dwFieldID, DWORD* pImageBufferSize, BYTE** ppImageBuffer)
+{
+    if (!pImageBufferSize || !ppImageBuffer)
+    {
+        return E_POINTER;
+    }
+    *pImageBufferSize = 0;
+    *ppImageBuffer = nullptr;
+
+    if (dwFieldID != VPFI_TILEIMAGE)
+    {
+        return E_INVALIDARG;
+    }
+
+    // Encode 128x128 32-bit RGBA PNG directly so Windows 11 CredProvHost passes true per-pixel alpha
+    // straight to Windows.UI.Cred BitmapImage instead of GDI/BMP stripping the alpha channel to black.
+    const DWORD size = 128;
+    const DWORD scanlineBytes = 1 + size * 4;            // Filter byte + RGBA
+    const DWORD halfRawLen = (size / 2) * scanlineBytes; // 32,832 bytes per deflate block (< 65535)
+    const DWORD idatPayloadLen = 2 + (5 + halfRawLen) * 2 + 4; // zlib hdr + 2 stored blocks + Adler32
+    const DWORD totalPngLen = 8 + (12 + 13) + (12 + idatPayloadLen) + 12;
+
+    BYTE* pIdatPayload = static_cast<BYTE*>(HeapAlloc(GetProcessHeap(), 0, idatPayloadLen));
+    BYTE* pPng = static_cast<BYTE*>(CoTaskMemAlloc(totalPngLen));
+    if (!pIdatPayload || !pPng)
+    {
+        if (pIdatPayload) HeapFree(GetProcessHeap(), 0, pIdatPayload);
+        if (pPng) CoTaskMemFree(pPng);
+        return E_OUTOFMEMORY;
+    }
+
+    // Zlib stream header (CMF=0x78, FLG=0x01) + two stored DEFLATE blocks
+    pIdatPayload[0] = 0x78;
+    pIdatPayload[1] = 0x01;
+    DWORD adlerS1 = 1u;
+    DWORD adlerS2 = 0u;
+    DWORD idatPos = 2;
+
+    for (DWORD blk = 0; blk < 2; ++blk)
+    {
+        BYTE bfinal = (blk == 1) ? 0x01 : 0x00;
+        WORD blkLen = static_cast<WORD>(halfRawLen);
+        WORD blkNlen = static_cast<WORD>(~blkLen);
+        pIdatPayload[idatPos++] = bfinal;
+        pIdatPayload[idatPos++] = static_cast<BYTE>(blkLen & 0xFF);
+        pIdatPayload[idatPos++] = static_cast<BYTE>((blkLen >> 8) & 0xFF);
+        pIdatPayload[idatPos++] = static_cast<BYTE>(blkNlen & 0xFF);
+        pIdatPayload[idatPos++] = static_cast<BYTE>((blkNlen >> 8) & 0xFF);
+
+        DWORD yStart = blk * (size / 2);
+        DWORD yEnd = yStart + (size / 2);
+        for (DWORD y = yStart; y < yEnd; ++y)
+        {
+            float py = (static_cast<float>(y) + 0.5f) - (size * 0.5f);
+            pIdatPayload[idatPos++] = 0x00; // Filter type 0 (None)
+            adlerS1 = (adlerS1 + 0u) % 65521u;
+            adlerS2 = (adlerS2 + adlerS1) % 65521u;
+
+            for (DWORD x = 0; x < size; ++x)
+            {
+                float px = (static_cast<float>(x) + 0.5f) - (size * 0.5f);
+                float alpha = ComputeMicrophoneGlyphAlpha(px, py);
+                BYTE a = (alpha <= 0.0f) ? 0 : static_cast<BYTE>(alpha * 255.0f + 0.5f);
+                BYTE rgb = (a == 0) ? 0 : 255; // Straight white RGB with anti-aliased alpha edge
+                BYTE pxBytes[4] = { rgb, rgb, rgb, a };
+                for (int c = 0; c < 4; ++c)
+                {
+                    pIdatPayload[idatPos++] = pxBytes[c];
+                    adlerS1 = (adlerS1 + pxBytes[c]) % 65521u;
+                    adlerS2 = (adlerS2 + adlerS1) % 65521u;
+                }
+            }
+        }
+    }
+
+    WriteBigEndianU32(pIdatPayload + idatPos, (adlerS2 << 16) | adlerS1);
+
+    // Assemble PNG signature, IHDR, IDAT, IEND
+    static const BYTE kPngSig[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
+    memcpy(pPng, kPngSig, 8);
+    size_t pos = 8;
+
+    BYTE ihdr[13] = { 0 };
+    WriteBigEndianU32(ihdr + 0, size);
+    WriteBigEndianU32(ihdr + 4, size);
+    ihdr[8] = 8; // Bit depth 8
+    ihdr[9] = 6; // Color type 6: Truecolor with alpha (RGBA)
+    pos += AppendPngChunk(pPng + pos, "IHDR", ihdr, sizeof(ihdr));
+    pos += AppendPngChunk(pPng + pos, "IDAT", pIdatPayload, idatPayloadLen);
+    pos += AppendPngChunk(pPng + pos, "IEND", nullptr, 0);
+
+    HeapFree(GetProcessHeap(), 0, pIdatPayload);
+
+    *pImageBufferSize = static_cast<DWORD>(pos);
+    *ppImageBuffer = pPng;
+    return S_OK;
 }
 
 HRESULT VoiceCredential::GetCheckboxValue(DWORD dwFieldID, BOOL* pbChecked, PWSTR* ppszLabel)

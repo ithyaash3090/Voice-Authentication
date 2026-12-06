@@ -26,6 +26,22 @@ static const GUID CPFG_VOICE_PROVIDER_LOGO =
 static const GUID CPFG_VOICE_PROVIDER_LABEL =
 { 0x286bbff3, 0xbad4, 0x438f, { 0xb0, 0x07, 0x79, 0xb7, 0x26, 0x7c, 0x3d, 0x48 } };
 
+// IID_ICredentialProviderCredential3: {64A5010E-4363-41F8-9738-19045C20DABC}
+static const GUID IID_VoiceCredential3 =
+{ 0x64a5010e, 0x4363, 0x41f8, { 0x97, 0x38, 0x19, 0x04, 0x5c, 0x20, 0xda, 0xbc } };
+
+#ifndef __ICredentialProviderCredential3_INTERFACE_DEFINED__
+#define __ICredentialProviderCredential3_INTERFACE_DEFINED__
+struct ICredentialProviderCredential3 : public ICredentialProviderCredential2
+{
+public:
+    virtual HRESULT STDMETHODCALLTYPE GetBitmapBufferValue(
+        DWORD dwFieldID,
+        DWORD* pImageBufferSize,
+        BYTE** ppImageBuffer) = 0;
+};
+#endif
+
 // Field indices displayed on the logon tile and Sign-in options list
 enum VOICE_PROVIDER_FIELD_ID
 {

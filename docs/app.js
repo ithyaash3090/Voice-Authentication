@@ -177,7 +177,7 @@ function applyAssetTargets({ exeUrl, exeName, zipUrl, zipName, shaUrl, releaseLa
   const primaryUrl = exeUrl || zipUrl;
   const primaryName = exeUrl ? (exeName || "VoiceAuth-Setup.exe") : (zipName || "VoiceAuth-Win11-Setup.zip");
 
-  document.querySelectorAll('#download-exe-btn, a[href*="VoiceAuth-Setup.exe"]').forEach((btn) => {
+  document.querySelectorAll('#download-exe-btn, [data-latest-asset="exe"]').forEach((btn) => {
     if (!primaryUrl) return;
     btn.href = primaryUrl;
     btn.setAttribute("download", primaryName);
@@ -186,17 +186,17 @@ function applyAssetTargets({ exeUrl, exeName, zipUrl, zipName, shaUrl, releaseLa
     }
   });
 
-  document.querySelectorAll('#download-win11-btn, a[href*="VoiceAuth-Win11-Setup.zip"]').forEach((btn) => {
+  document.querySelectorAll('#download-win11-btn, [data-latest-asset="zip"]').forEach((btn) => {
     if (!zipUrl) return;
     btn.href = zipUrl;
     btn.setAttribute("download", zipName || "VoiceAuth-Win11-Setup.zip");
   });
 
-  const shaLink = document.getElementById("sha-link");
-  if (shaLink && shaUrl) {
+  document.querySelectorAll('#sha-link, [data-latest-asset="sha"]').forEach((shaLink) => {
+    if (!shaUrl) return;
     shaLink.href = shaUrl;
     shaLink.setAttribute("download", "SHA256SUMS.txt");
-  }
+  });
 
   if (releaseTagEl && releaseLabel) {
     releaseTagEl.textContent = releaseLabel;
