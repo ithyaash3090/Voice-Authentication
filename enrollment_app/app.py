@@ -85,16 +85,94 @@ def list_all_input_devices(
     return [label for _, _, label in entries], [idx for _, idx, _ in entries]
 
 
-filter_clean_input_devices = list_all_input_devices
+_IGNORED_INPUT_PATTERNS = (
+    "microsoft sound mapper",
+    "primary sound capture",
+    "stereo mix",
+    "what u hear",
+    "pc speaker",
+    "loopback",
+    "wave out",
+)
+
+
+def _is_supported_mic_name(name: str) -> bool:
+    lower = (name or "").strip().lower()
+    if not lower or lower.endswith("()"):
+        return False
+    return not any(pat in lower for pat in _IGNORED_INPUT_PATTERNS)
+
+
+def filter_clean_input_devices(
+    devices: List[dict],
+    hostapis: Optional[List[dict]] = None,
+    default_idx: Optional[int] = None,
+) -> Tuple[List[str], List[Optional[int]]]:
+    """Return only real, supported laptop microphones (WASAPI preferred, deduplicated)."""
+    api_names = {i: (api.get("name") or "") for i, api in enumerate(hostapis or [])}
+    candidates = []
+    for idx, dev in enumerate(devices):
+        if dev.get("max_input_channels", 0) <= 0:
+            continue
+        name = (dev.get("name") or f"Microphone {idx}").strip()
+        if not _is_supported_mic_name(name):
+            continue
+        api_name = api_names.get(dev.get("hostapi"), "")
+        sr = float(dev.get("default_samplerate") or 0.0)
+        candidates.append((idx, name, api_name, sr))
+
+    if not candidates:
+        return [], []
+
+    wasapi = [c for c in candidates if "WASAPI" in c[2].upper()]
+    mme = [c for c in candidates if "MME" in c[2].upper()]
+    preferred = wasapi if wasapi else (mme if mme else candidates)
+
+    seen_prefixes = set()
+    names: List[str] = []
+    indices: List[Optional[int]] = []
+    for idx, name, api_name, sr in preferred:
+        key = name.lower()[:24]
+        if key in seen_prefixes:
+            continue
+        seen_prefixes.add(key)
+        api_tag = _short_api_tag(api_name)
+        rate_str = f"{sr / 1000.0:.1f}kHz".replace(".0kHz", "kHz") if sr > 0 else ""
+        meta_parts = [p for p in (api_tag, rate_str) if p]
+        meta = f" ({' | '.join(meta_parts)})" if meta_parts else ""
+        default_tag = " [Default]" if idx == default_idx else ""
+        names.append(f"[{idx}] {name}{meta}{default_tag}")
+        indices.append(idx)
+
+    return names, indices
+
+
+def _is_device_stream_supported(device_idx: Optional[int], dev_info: dict) -> bool:
+    """Verify PortAudio/WASAPI actually supports opening this input device."""
+    native_rate = int(round(float(dev_info.get("default_samplerate") or 48000)))
+    for rate in (16000, native_rate):
+        try:
+            sd.check_input_settings(device=device_idx, channels=1, samplerate=rate, dtype="float32")
+            return True
+        except Exception:
+            continue
+    return False
 
 
 def query_input_devices() -> Tuple[List[str], List[Optional[int]]]:
-    """Enumerate all available microphone input devices tagged with Host API via sounddevice."""
+    """Enumerate supported microphone input devices on the user's laptop via sounddevice."""
     try:
         devices = sd.query_devices()
         hostapis = sd.query_hostapis()
         default_in = sd.default.device[0] if isinstance(sd.default.device, (list, tuple)) else sd.default.device
-        return list_all_input_devices(devices, hostapis=hostapis, default_idx=default_in)
+        names, indices = filter_clean_input_devices(devices, hostapis=hostapis, default_idx=default_in)
+        verified_names: List[str] = []
+        verified_indices: List[Optional[int]] = []
+        for label, idx in zip(names, indices):
+            if idx is not None and 0 <= idx < len(devices) and _is_device_stream_supported(idx, devices[idx]):
+                verified_names.append(label)
+                verified_indices.append(idx)
+        return (verified_names, verified_indices) if verified_indices else (names, indices)
     except Exception:
         return [], []
 

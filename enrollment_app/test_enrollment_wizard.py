@@ -223,10 +223,9 @@ class TestEnrollmentWizard(unittest.TestCase):
             {"name": "USB Headset Mic", "max_input_channels": 2, "hostapi": 1, "default_samplerate": 44100},
         ]
         names, indices = filter_clean_input_devices(devices, hostapis=hostapis, default_idx=0)
-        self.assertEqual(indices, [0, 1])
+        self.assertEqual(indices, [0])
         self.assertIn("WASAPI", names[0])
         self.assertIn("[Default]", names[0])
-        self.assertIn("MME", names[1])
 
         with patch("enrollment_app.enrollment_wizard.sd.InputStream", return_value=MagicMock()), \
              patch("enrollment_app.enrollment_wizard.find_mme_fallback_device", return_value=None):
