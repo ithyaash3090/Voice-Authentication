@@ -482,7 +482,7 @@ class PlaceholderView(ctk.CTkFrame):
 class EnrollmentApp(ctk.CTk):
     """Unified Windows 11 Fluent Desktop Application for Voice Authentication."""
 
-    def __init__(self):
+    def __init__(self, start_minimized: bool = False, enable_tray: bool = True):
         super().__init__()
         self.title("Voice Authentication for Windows 11")
         self.geometry("960x660")
@@ -496,9 +496,96 @@ class EnrollmentApp(ctk.CTk):
         self._nav_buttons: Dict[str, ctk.CTkButton] = {}
         self._views: Dict[str, ctk.CTkFrame] = {}
         self._active_key: Optional[str] = None
+        self._tray_notified = False
+        self._exiting = False
+        self.tray_controller = None
 
         self._build_shell()
         self.show_view("overview")
+        self._init_tray(enable_tray=enable_tray)
+
+        if start_minimized and self.tray_controller is not None:
+            self.withdraw()
+
+    def _marshal_to_ui(self, fn):
+        if self._exiting:
+            return
+        try:
+            self.after(0, fn)
+        except Exception:
+            pass
+
+    def _init_tray(self, enable_tray: bool = True):
+        if not enable_tray:
+            self.protocol("WM_DELETE_WINDOW", self.quit_application)
+            return
+        try:
+            from enrollment_app.tray_icon import VoiceAuthTrayIcon
+
+            tray = VoiceAuthTrayIcon(
+                tooltip="VoiceAuth for Windows 11",
+                on_open=lambda: self._marshal_to_ui(self.restore_from_tray),
+                on_enroll=lambda: self._marshal_to_ui(lambda: self._open_tray_tab("enroll")),
+                on_settings=lambda: self._marshal_to_ui(lambda: self._open_tray_tab("settings")),
+                on_hide=lambda: self._marshal_to_ui(self.hide_to_tray),
+                on_exit=lambda: self._marshal_to_ui(self.quit_application),
+            )
+            if tray.start():
+                self.tray_controller = tray
+                if tray.icon_registered:
+                    self.protocol("WM_DELETE_WINDOW", self.hide_to_tray)
+                else:
+                    self.protocol("WM_DELETE_WINDOW", self.quit_application)
+                return
+        except Exception:
+            pass
+        self.protocol("WM_DELETE_WINDOW", self.quit_application)
+
+    def _open_tray_tab(self, tab_key: str):
+        self.restore_from_tray()
+        if tab_key in dict(NAV_ITEMS):
+            self.show_view(tab_key)
+
+    def hide_to_tray(self):
+        """Minimize the desktop window into the Windows System Tray."""
+        if self.tray_controller is None:
+            self.quit_application()
+            return
+        self.withdraw()
+        if not self._tray_notified:
+            self._tray_notified = True
+            self.tray_controller.show_notification(
+                "VoiceAuth in System Tray",
+                "VoiceAuth stays active in the tray. Click its icon to open or right-click to exit.",
+            )
+
+    def restore_from_tray(self):
+        """Restore the desktop window cleanly from the Windows System Tray."""
+        if self._exiting:
+            return
+        try:
+            self.deiconify()
+            self.lift()
+            self.focus_force()
+            self.attributes("-topmost", True)
+            self.after(120, lambda: self.attributes("-topmost", False))
+        except Exception:
+            pass
+
+    def quit_application(self):
+        """Shut down the tray icon and close the application completely."""
+        self._exiting = True
+        if self.tray_controller is not None:
+            try:
+                self.tray_controller.stop()
+            except Exception:
+                pass
+            self.tray_controller = None
+        super().destroy()
+
+    def destroy(self):
+        """Ensure tray resources are released whenever the window is destroyed."""
+        self.quit_application()
 
     def get_input_devices(self) -> Tuple[List[str], List[Optional[int]]]:
         return query_input_devices()
@@ -657,9 +744,10 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Voice Authentication Desktop App")
     parser.add_argument("--tab", default="overview", help="Initial navigation tab")
+    parser.add_argument("--minimized", "--tray", action="store_true", dest="minimized", help="Start minimized to Windows System Tray")
     args, _ = parser.parse_known_args()
 
-    app = EnrollmentApp()
+    app = EnrollmentApp(start_minimized=args.minimized)
     if args.tab in dict(NAV_ITEMS):
         app.show_view(args.tab)
     app.mainloop()
