@@ -84,7 +84,7 @@ const RELEASE_NOTES_DATA = {
       "Fixed 0.60 speaker verification threshold (sensitivity mode dropdown removed) alongside strict >= 0.82 exact passphrase matching.",
       "Windows 11 Lock Screen enlarged 128x128 RGBA PNG microphone tile icon via ICredentialProviderCredential3::GetBitmapBufferValue with transparent background.",
       "Mandatory 2-second mic VU pre-test, one-click Auto-Detect Mic, multi-modulation 5-6 take enrollment, and in-app Repair & Settings updater.",
-      "Protected main branch governance with @ithyaash3090 and @rohitravi24 as designated Co-Owners in .github/CODEOWNERS."
+      "Protected main branch governance with @ithyaash3090 and @rohitravi24 as equal Owners in .github/CODEOWNERS."
     ],
     exeUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Setup.exe",
     zipUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Win11-Setup.zip",
@@ -568,7 +568,7 @@ function initPortalModalsAndActions() {
       if (key === "BRANCH_CONTRIBUTE") {
         openModal(
           "Branch-Only Contribution Policy",
-          `<p style="margin-bottom:10px;">Direct pushes to <strong>main</strong> are blocked for everyone (including admins). Create a branch, run tests, and open a Pull Request for Co-Owner approval (<strong>@ithyaash3090</strong> or <strong>@rohitravi24</strong>).</p>
+          `<p style="margin-bottom:10px;">Direct pushes to <strong>main</strong> are blocked for everyone (including owners/admins). Create a branch, run tests, and open a Pull Request for Owner approval (<strong>@ithyaash3090</strong> or <strong>@rohitravi24</strong>).</p>
            <pre>git checkout -b feat/your-change
 python -m unittest discover -s enrollment_app -p "test_*.py"
 git commit -am "feat: describe change"
@@ -597,7 +597,7 @@ git push -u origin feat/your-change</pre>`,
 
       if (!content) {
         if (key === "CODEOWNERS") {
-          content = "# Repository Co-Owners\n* @ithyaash3090 @rohitravi24\n";
+          content = "# Repository Owners\n* @ithyaash3090 @rohitravi24\n";
         } else if (key === "CONTRIBUTING.md") {
           content = "Direct pushes to main are blocked for all accounts. Create a feature branch and open a Pull Request approved by @ithyaash3090 or @rohitravi24.";
         } else {
