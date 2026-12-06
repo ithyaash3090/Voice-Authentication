@@ -145,20 +145,8 @@ function initVoiceAuraBackground() {
   let width = 0;
   let height = 0;
   let dpr = 1;
-  let tick = 0;
-
-  // Deterministic 192-dim speaker embedding constellation particles across the full website
-  const nodes = Array.from({ length: 42 }, (_, idx) => {
-    const seed = (idx + 1) * 1.6180339;
-    return {
-      x: ((seed * 37.3) % 1),
-      y: ((seed * 73.7) % 1),
-      vx: ((idx % 2 === 0 ? 1 : -1) * (0.00018 + (idx % 5) * 0.00004)),
-      vy: ((idx % 3 === 0 ? -1 : 1) * (0.00014 + (idx % 4) * 0.00003)),
-      radius: 1.5 + (idx % 3) * 0.85,
-      hue: idx % 3 === 0 ? "94, 230, 156" : idx % 3 === 1 ? "76, 194, 255" : "129, 140, 248"
-    };
-  });
+  let phase = 0;
+  let lightMix = document.documentElement.dataset.theme === "light" ? 1 : 0;
 
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -172,66 +160,45 @@ function initVoiceAuraBackground() {
   resize();
   window.addEventListener("resize", resize);
 
+  const tracks = [
+    { yFrac: 0.76, amp: 24, freq: 2.1, speed: 0.7, alpha: 0.14 },
+    { yFrac: 0.79, amp: 17, freq: 3.1, speed: -0.55, alpha: 0.10 },
+    { yFrac: 0.82, amp: 28, freq: 1.6, speed: 0.45, alpha: 0.12 },
+    { yFrac: 0.85, amp: 14, freq: 3.8, speed: -0.75, alpha: 0.08 },
+    { yFrac: 0.88, amp: 20, freq: 2.5, speed: 0.6, alpha: 0.09 }
+  ];
+
   function draw() {
     ctx.clearRect(0, 0, width, height);
-    tick += 0.012;
-    const isLight = document.documentElement.dataset.theme === "light";
+    phase += 0.011;
+    const targetMix = document.documentElement.dataset.theme === "light" ? 1 : 0;
+    lightMix += (targetMix - lightMix) * 0.07;
 
-    // 1. Concentric Voiceprint Harmonic Orbits pulsing subtly behind the viewport
-    const focusX = width * 0.68;
-    const focusY = Math.min(height * 0.36, 320);
-    for (let ring = 0; ring < 5; ring++) {
-      const baseR = 90 + ring * 78 + ((tick * 24 + ring * 38) % 78);
-      const fade = Math.max(0.03, (isLight ? 0.16 : 0.14) - (baseR / 560) * 0.11);
+    // Smooth color lerp between clean neutral graphite steel-blue and daylight slate
+    const r = Math.round(118 + (45 - 118) * lightMix);
+    const g = Math.round(162 + (88 - 162) * lightMix);
+    const b = Math.round(218 + (152 - 218) * lightMix);
+
+    for (let t = 0; t < tracks.length; t++) {
+      const tr = tracks[t];
+      const cy = height * tr.yFrac;
       ctx.beginPath();
-      for (let a = 0; a <= Math.PI * 2 + 0.12; a += 0.1) {
-        const mod = Math.sin(a * (4 + (ring % 3)) + tick * (1.2 + ring * 0.25)) * (8 + ring * 2.5);
-        const rx = focusX + Math.cos(a) * (baseR + mod) * 1.15;
-        const ry = focusY + Math.sin(a) * (baseR + mod) * 0.72;
-        if (a === 0) ctx.moveTo(rx, ry);
-        else ctx.lineTo(rx, ry);
+      const step = Math.max(10, Math.floor(width / 90));
+      for (let x = 0; x <= width; x += step) {
+        const nx = x / Math.max(width, 1);
+        const env = Math.sin(nx * Math.PI);
+        const envelope = env * env;
+        const y =
+          cy +
+          envelope *
+            (Math.sin(nx * Math.PI * tr.freq + phase * tr.speed + t * 0.9) * tr.amp +
+              Math.cos(nx * Math.PI * (tr.freq * 1.45) - phase * tr.speed * 0.65) * (tr.amp * 0.42));
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       }
-      if (isLight) {
-        ctx.strokeStyle = ring % 2 === 0 ? `rgba(11, 110, 138, ${fade.toFixed(3)})` : `rgba(201, 120, 28, ${fade.toFixed(3)})`;
-      } else {
-        ctx.strokeStyle = ring % 2 === 0 ? `rgba(76, 194, 255, ${fade.toFixed(3)})` : `rgba(94, 230, 156, ${fade.toFixed(3)})`;
-      }
-      ctx.lineWidth = 1.15;
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${tr.alpha})`;
+      ctx.lineWidth = 1.2;
       ctx.stroke();
-    }
-
-    // 2. Gentle full-viewport biometric constellation links + nodes
-    for (let i = 0; i < nodes.length; i++) {
-      const n = nodes[i];
-      n.x = (n.x + n.vx + 1) % 1;
-      n.y = (n.y + n.vy + 1) % 1;
-    }
-
-    const maxDist = 175;
-    for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i];
-      const ax = a.x * width;
-      const ay = a.y * height;
-      for (let j = i + 1; j < nodes.length; j++) {
-        const b = nodes[j];
-        const bx = b.x * width;
-        const by = b.y * height;
-        const dist = Math.hypot(ax - bx, ay - by);
-        if (dist < maxDist) {
-          const alpha = (1 - dist / maxDist) * (isLight ? 0.14 : 0.16);
-          ctx.beginPath();
-          ctx.moveTo(ax, ay);
-          ctx.lineTo(bx, by);
-          ctx.strokeStyle = isLight ? `rgba(11, 110, 138, ${alpha.toFixed(3)})` : `rgba(108, 224, 255, ${alpha.toFixed(3)})`;
-          ctx.lineWidth = 0.85;
-          ctx.stroke();
-        }
-      }
-      ctx.beginPath();
-      ctx.arc(ax, ay, a.radius, 0, Math.PI * 2);
-      const lightHue = i % 3 === 0 ? "22, 156, 101" : i % 3 === 1 ? "11, 110, 138" : "201, 120, 28";
-      ctx.fillStyle = isLight ? `rgba(${lightHue}, 0.45)` : `rgba(${a.hue}, 0.52)`;
-      ctx.fill();
     }
 
     requestAnimationFrame(draw);
@@ -778,10 +745,21 @@ function initLanternThemeToggle() {
       btn.classList.remove("pulling");
       void btn.offsetWidth;
       btn.classList.add("pulling");
+
+      const rect = btn.getBoundingClientRect();
+      document.documentElement.style.setProperty("--lantern-x", `${Math.round(rect.left + rect.width / 2)}px`);
+      document.documentElement.style.setProperty("--lantern-y", `${Math.round(rect.top + 48)}px`);
+
       const cur = document.documentElement.dataset.theme === "light" ? "light" : "dark";
       const next = cur === "light" ? "dark" : "light";
-      applyTheme(next);
-      showToast(next === "light" ? "Lantern pulled: Light Mode active" : "Lantern pulled: Dark Mode active");
+      const msg = next === "light" ? "Switched to Light Mode" : "Switched to Dark Mode";
+
+      if (typeof document.startViewTransition === "function") {
+        document.startViewTransition(() => applyTheme(next));
+      } else {
+        applyTheme(next);
+      }
+      showToast(msg);
     }
   }
 
