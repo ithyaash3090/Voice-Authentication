@@ -75,17 +75,172 @@ function initPipelineExplorer() {
   renderStage(0);
 }
 
+const RELEASE_NOTES_DATA = {
+  "v3.0.0": {
+    title: "v3.0.0 (Latest)",
+    badge: "Latest Recommended",
+    highlights: [
+      "Standalone GUI installer (VoiceAuth-Setup.exe) and clean portable archive (VoiceAuth-Win11-Setup.zip) with SHA256SUMS.txt.",
+      "Fixed 0.60 speaker verification threshold (sensitivity mode dropdown removed) alongside strict >= 0.82 exact passphrase matching.",
+      "Windows 11 Lock Screen enlarged 128x128 RGBA PNG microphone tile icon via ICredentialProviderCredential3::GetBitmapBufferValue with transparent background.",
+      "Mandatory 2-second mic VU pre-test, one-click Auto-Detect Mic, multi-modulation 5-6 take enrollment, and in-app Repair & Settings updater.",
+      "Protected main branch governance with @ithyaash3090 as Owner in .github/CODEOWNERS."
+    ],
+    exeUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Setup.exe",
+    zipUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Win11-Setup.zip",
+    shaUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/SHA256SUMS.txt",
+    ghUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v3.0.0"
+  },
+  "v2.0.1": {
+    title: "v2.0.1 (Previous Stable)",
+    badge: "Previous Stable",
+    highlights: [
+      "Standalone VoiceAuth-Setup.exe installer and portable VoiceAuth-Win11-Setup.zip with updated SHA256SUMS.txt.",
+      "Monochrome white microphone tile icon rendered in 32-bit BGRA for Windows 11 Sign-in options.",
+      "Official download website, customer guide, and contributor portal under docs/.",
+      "Eliminated MSYS2 nul artifact issue from credential_provider/Makefile clean target.",
+      "Automated Windows 11 CI build and release packaging workflow with SHA256SUMS.txt."
+    ],
+    exeUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/VoiceAuth-Setup.exe",
+    zipUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/VoiceAuth-Win11-Setup.zip",
+    shaUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/SHA256SUMS.txt",
+    ghUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v2.0.1"
+  },
+  "v2.0.0": {
+    title: "v2.0.0 (Initial Win11)",
+    badge: "Initial Win11 Release",
+    highlights: [
+      "Offline dual-factor biometric engine: WebRTC VAD, Vosk speech recognizer, ECAPA-TDNN speaker verifier, and spectral liveness filter.",
+      "LocalSystem Windows background daemon (VoiceAuthService.exe) with Session 0 WASAPI capture and hardware-bound DPAPI vault.",
+      "Native C++ V2 Credential Provider (VoiceCredentialProvider.dll) coexisting with Windows Hello Face, PIN, and Password.",
+      "Desktop enrollment wizard with cross-take consistency checks."
+    ],
+    zipUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.0/VoiceAuth-Win11-Setup.zip",
+    shaUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.0/SHA256SUMS.txt",
+    ghUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v2.0.0"
+  }
+};
+
+function showToast(msg) {
+  const toast = document.getElementById("portal-toast");
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.classList.add("show");
+  clearTimeout(toast._tid);
+  toast._tid = setTimeout(() => toast.classList.remove("show"), 2600);
+}
+
+function initVoiceAuraBackground() {
+  let canvas = document.getElementById("voice-aura-canvas");
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+    canvas.id = "voice-aura-canvas";
+    canvas.className = "site-aura-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.prepend(canvas);
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  let phase = 0;
+  let lightMix = document.documentElement.dataset.theme === "light" ? 1 : 0;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  resize();
+  window.addEventListener("resize", resize);
+
+  const tracks = [
+    { yFrac: 0.76, amp: 24, freq: 2.1, speed: 0.7, alpha: 0.14 },
+    { yFrac: 0.79, amp: 17, freq: 3.1, speed: -0.55, alpha: 0.10 },
+    { yFrac: 0.82, amp: 28, freq: 1.6, speed: 0.45, alpha: 0.12 },
+    { yFrac: 0.85, amp: 14, freq: 3.8, speed: -0.75, alpha: 0.08 },
+    { yFrac: 0.88, amp: 20, freq: 2.5, speed: 0.6, alpha: 0.09 }
+  ];
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+    phase += 0.011;
+    const targetMix = document.documentElement.dataset.theme === "light" ? 1 : 0;
+    lightMix += (targetMix - lightMix) * 0.07;
+
+    // Smooth color lerp between clean neutral graphite steel-blue and daylight slate
+    const r = Math.round(118 + (45 - 118) * lightMix);
+    const g = Math.round(162 + (88 - 162) * lightMix);
+    const b = Math.round(218 + (152 - 218) * lightMix);
+
+    for (let t = 0; t < tracks.length; t++) {
+      const tr = tracks[t];
+      const cy = height * tr.yFrac;
+      ctx.beginPath();
+      const step = Math.max(10, Math.floor(width / 90));
+      for (let x = 0; x <= width; x += step) {
+        const nx = x / Math.max(width, 1);
+        const env = Math.sin(nx * Math.PI);
+        const envelope = env * env;
+        const y =
+          cy +
+          envelope *
+            (Math.sin(nx * Math.PI * tr.freq + phase * tr.speed + t * 0.9) * tr.amp +
+              Math.cos(nx * Math.PI * (tr.freq * 1.45) - phase * tr.speed * 0.65) * (tr.amp * 0.42));
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${tr.alpha})`;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    requestAnimationFrame(draw);
+  }
+
+  requestAnimationFrame(draw);
+}
+
+function initInfiniteHeroTelemetry() {
+  const pill = document.getElementById("hero-live-stage");
+  if (!pill) return;
+  const stages = [
+    "16 kHz WASAPI Active",
+    "Vosk Phrase >= 0.82 Gate",
+    "ECAPA-TDNN >= 0.60 Match",
+    "Spectral Liveness Validated",
+    "CredPack LSA Ready"
+  ];
+  let idx = 0;
+  setInterval(() => {
+    idx = (idx + 1) % stages.length;
+    pill.textContent = stages[idx];
+  }, 2000);
+}
+
 function initLockScreenSimulator() {
   const statusEl = document.getElementById("sim-status");
   const simBtn = document.getElementById("sim-voice-btn");
+  const loopBadge = document.getElementById("sim-loop-badge");
   const optionBtns = document.querySelectorAll(".signin-option-btn");
   if (!statusEl || !simBtn) return;
 
   let timerIds = [];
+  let autoLoopTimer = null;
 
   function clearTimers() {
     timerIds.forEach((id) => clearTimeout(id));
     timerIds = [];
+    if (autoLoopTimer) {
+      clearTimeout(autoLoopTimer);
+      autoLoopTimer = null;
+    }
   }
 
   function setStatus(text, mode) {
@@ -93,43 +248,50 @@ function initLockScreenSimulator() {
     statusEl.className = "lock-status" + (mode ? " " + mode : "");
   }
 
+  function runVoiceSequence(fromAutoLoop) {
+    clearTimers();
+    optionBtns.forEach((b) => b.classList.toggle("active", b.dataset.mode === "voice"));
+    if (loopBadge) loopBadge.textContent = fromAutoLoop ? "Live Loop" : "Interactive";
+    const eqEl = document.getElementById("hero-eq");
+    if (eqEl) eqEl.classList.add("active");
+    setStatus('MIC OPEN - Speak NOW: "hello welcome back"', "listening");
+    timerIds.push(setTimeout(() => setStatus("Vosk Phrase Matched (0.94 >= 0.82)...", "listening"), 1300));
+    timerIds.push(setTimeout(() => setStatus("ECAPA-TDNN Score 0.69 >= 0.60 Threshold", "listening"), 2600));
+    timerIds.push(
+      setTimeout(() => {
+        if (eqEl) eqEl.classList.remove("active");
+        setStatus("Voice verified! Unlocking Windows via CredPack LSA...", "verified");
+        autoLoopTimer = setTimeout(() => runVoiceSequence(true), 3000);
+      }, 3900)
+    );
+  }
+
   optionBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
       clearTimers();
       optionBtns.forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
+      if (loopBadge) loopBadge.textContent = "Interactive";
       const mode = btn.dataset.mode;
       if (mode === "voice") {
-        startVoiceDemo();
-      } else if (mode === "face") {
-        setStatus("Windows Hello Face active. Switch back to Microphone anytime.", "");
-      } else if (mode === "pin") {
-        setStatus("Windows Hello PIN ready. Voice runs as a coexisting Sign-in option.", "");
+        runVoiceSequence(false);
       } else {
-        setStatus("Password fallback ready. 3 failed voice checks fall back safely to PIN/Password.", "");
+        if (mode === "face") {
+          setStatus("Windows Hello Face active. Switch back to Microphone anytime.", "");
+        } else if (mode === "pin") {
+          setStatus("Windows Hello PIN ready. Voice runs as a coexisting Sign-in option.", "");
+        } else {
+          setStatus("Password fallback ready. 3 failed voice checks fall back safely to PIN/Password.", "");
+        }
+        autoLoopTimer = setTimeout(() => runVoiceSequence(true), 5500);
       }
     });
   });
 
-  function startVoiceDemo() {
-    clearTimers();
-    const eqEl = document.getElementById("hero-eq");
-    if (eqEl) eqEl.classList.add("active");
-    setStatus('MIC OPEN (2-tone chime) - Speak NOW: "hello welcome back"', "listening");
-    timerIds.push(setTimeout(() => setStatus("Hearing voice... Keep speaking...", "listening"), 1100));
-    timerIds.push(setTimeout(() => setStatus("Verifying exact phrase & multi-modulation voiceprint...", "listening"), 2200));
-    timerIds.push(
-      setTimeout(() => {
-        if (eqEl) eqEl.classList.remove("active");
-        setStatus("Voice verified! Unlocking Windows desktop via CredPack LSA...", "verified");
-      }, 3200)
-    );
-  }
+  simBtn.addEventListener("click", () => runVoiceSequence(false));
 
-  simBtn.addEventListener("click", () => {
-    optionBtns.forEach((b) => b.classList.toggle("active", b.dataset.mode === "voice"));
-    startVoiceDemo();
-  });
+  // Start infinite G-Helper-style live lock screen loop immediately on load
+  runVoiceSequence(true);
 }
 
 function initCopyButtons() {
@@ -217,10 +379,7 @@ async function fetchGitHubReleaseAndIssues() {
         const exeUrl = manifest.exe ? manifest.exe.url : null;
         const zipUrl = manifest.zip ? manifest.zip.url : null;
         const shaUrl = manifest.sha ? manifest.sha.url : null;
-        const activeAsset = manifest.exe || manifest.zip;
-        const sizeLabel = activeAsset
-          ? `${activeAsset.name} (${(activeAsset.size / (1024 * 1024)).toFixed(2)} MB) | Ready for Local Download`
-          : "Local Package Ready";
+        const sizeLabel = "Windows 11 x64";
         applyAssetTargets({
           exeUrl,
           exeName: manifest.exe ? manifest.exe.name : null,
@@ -230,6 +389,25 @@ async function fetchGitHubReleaseAndIssues() {
           releaseLabel: `Current Build: ${manifest.tag || "local-main"}`,
           sizeLabel,
         });
+        const resolvedUrls = manifest.versions || {};
+        document.querySelectorAll('[data-version-asset]').forEach((el) => {
+          const spec = (el.getAttribute("data-version-asset") || "").split(":");
+          const ver = spec[0];
+          const kind = spec[1];
+          const asset = resolvedUrls[ver] && resolvedUrls[ver][kind];
+          if (asset && asset.url) {
+            el.href = asset.url;
+          }
+        });
+        if (manifest.versions) {
+          Object.keys(manifest.versions).forEach((v) => {
+            if (RELEASE_NOTES_DATA[v]) {
+              if (manifest.versions[v].exe) RELEASE_NOTES_DATA[v].exeUrl = manifest.versions[v].exe.url;
+              if (manifest.versions[v].zip) RELEASE_NOTES_DATA[v].zipUrl = manifest.versions[v].zip.url;
+              if (manifest.versions[v].sha) RELEASE_NOTES_DATA[v].shaUrl = manifest.versions[v].sha.url;
+            }
+          });
+        }
       }
     } catch (_) {
       // Continue to GitHub release fallback if running simple static server without /downloads/manifest.json
@@ -256,9 +434,7 @@ async function fetchGitHubReleaseAndIssues() {
           zipName: zipAsset ? zipAsset.name : null,
           shaUrl: shaAsset ? shaAsset.browser_download_url : null,
           releaseLabel: data.tag_name ? `Current Release: ${data.tag_name}` : null,
-          sizeLabel: primaryAsset
-            ? `${primaryAsset.name} (${(primaryAsset.size / (1024 * 1024)).toFixed(2)} MB) | Windows 11 x64`
-            : null,
+          sizeLabel: "Windows 11 x64",
         });
       }
     } catch (_) {
@@ -328,11 +504,303 @@ function initFaqAccordion() {
   });
 }
 
+function initPortalModalsAndActions() {
+  const modal = document.getElementById("portal-modal");
+  const titleEl = document.getElementById("portal-modal-title");
+  const bodyEl = document.getElementById("portal-modal-body");
+  const footEl = document.getElementById("portal-modal-foot");
+  const closeBtn = document.getElementById("portal-modal-close");
+
+  function closeModal() {
+    if (modal) modal.classList.remove("open");
+  }
+
+  function openModal(title, bodyHtml, footHtml) {
+    if (!modal || !titleEl || !bodyEl || !footEl) return;
+    titleEl.textContent = title;
+    bodyEl.innerHTML = bodyHtml;
+    footEl.innerHTML = footHtml;
+    modal.classList.add("open");
+  }
+
+  if (closeBtn) closeBtn.addEventListener("click", closeModal);
+  if (modal) {
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeModal();
+  });
+
+  document.querySelectorAll("[data-release-notes]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ver = btn.getAttribute("data-release-notes");
+      const rel = RELEASE_NOTES_DATA[ver];
+      if (!rel) return;
+      const items = rel.highlights.map((h) => `<li>${h}</li>`).join("");
+      const primaryUrl = rel.exeUrl || rel.zipUrl;
+      const primaryLabel = rel.exeUrl ? `Download ${ver} Setup (.exe)` : `Download ${ver} (.zip)`;
+      const primaryDownload = rel.exeUrl ? `VoiceAuth-Setup-${ver}.exe` : `VoiceAuth-Win11-Setup-${ver}.zip`;
+      const bodyHtml = `
+        <p style="margin-bottom:10px;"><strong>Status:</strong> ${rel.badge}</p>
+        <p style="margin-bottom:6px; font-weight:650;">What changed in ${ver}:</p>
+        <ul>${items}</ul>
+        <p style="font-size:0.84rem; color:var(--muted);">Verify downloads against <strong>SHA256SUMS.txt</strong> after downloading.</p>
+      `;
+      const footHtml = `
+        <a class="btn btn-secondary btn-sm" href="${rel.shaUrl}" download="SHA256SUMS-${ver}.txt">Download SHA256SUMS.txt</a>
+        ${rel.exeUrl && rel.zipUrl ? `<a class="btn btn-secondary btn-sm" href="${rel.zipUrl}" download="VoiceAuth-Win11-Setup-${ver}.zip">Portable ZIP</a>` : ""}
+        <a class="btn btn-primary btn-sm" href="${primaryUrl}" download="${primaryDownload}">${primaryLabel}</a>
+      `;
+      openModal(`Release Notes — ${rel.title}`, bodyHtml, footHtml);
+    });
+  });
+
+  document.querySelectorAll("[data-doc-modal]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const key = btn.getAttribute("data-doc-modal");
+      if (key === "BRANCH_CONTRIBUTE") {
+        openModal(
+          "Branch-Only Contribution Policy",
+          `<p style="margin-bottom:10px;">Direct pushes to <strong>main</strong> are blocked. Create a branch, run tests, and open a Pull Request for Owner approval (<strong>@ithyaash3090</strong>).</p>
+           <pre>git checkout -b feat/your-change
+python -m unittest discover -s enrollment_app -p "test_*.py"
+git commit -am "feat: describe change"
+git push -u origin feat/your-change</pre>`,
+          `<button class="btn btn-primary btn-sm" type="button" id="copy-branch-cmd-btn">Copy Branch Command</button>`
+        );
+        const cp = document.getElementById("copy-branch-cmd-btn");
+        if (cp) {
+          cp.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText("git checkout -b feat/your-change");
+              showToast("Copied branch command!");
+            } catch (_) {
+              showToast("Select and copy command manually.");
+            }
+          });
+        }
+        return;
+      }
+
+      let content = "";
+      try {
+        const res = await fetch(`/api/docs/${encodeURIComponent(key)}`);
+        if (res.ok) content = await res.text();
+      } catch (_) {}
+
+      if (!content) {
+        if (key === "CODEOWNERS") {
+          content = "# Repository Owner\n* @ithyaash3090\n";
+        } else if (key === "CONTRIBUTING.md") {
+          content = "Direct pushes to main are blocked for all accounts. Create a feature branch and open a Pull Request approved by @ithyaash3090 or @rohitravi24.";
+        } else {
+          content = "100% offline processing. Credentials stored only inside hardware-bound Windows DPAPI vault (service/vault.dat).";
+        }
+      }
+      const escaped = content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      openModal(key, `<pre>${escaped}</pre>`, `<button class="btn btn-secondary btn-sm" type="button" id="modal-done-btn">Done</button>`);
+      const doneBtn = document.getElementById("modal-done-btn");
+      if (doneBtn) doneBtn.addEventListener("click", closeModal);
+    });
+  });
+
+  document.querySelectorAll('a[download]').forEach((link) => {
+    link.addEventListener("click", () => {
+      const name = link.getAttribute("download") || "package";
+      showToast(`Starting download: ${name}`);
+    });
+  });
+}
+
+function applyTheme(theme) {
+  const mode = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = mode;
+  try {
+    localStorage.setItem("voiceauth-theme", mode);
+  } catch (_) {}
+
+  const btn = document.getElementById("lantern-theme-btn");
+  if (!btn) return;
+  const isLight = mode === "light";
+  btn.setAttribute("aria-pressed", String(isLight));
+  btn.title = isLight ? "Pull lamp for Dark Mode" : "Pull lamp for Light Mode";
+  const tag = btn.querySelector(".lantern-tag");
+  if (tag) tag.textContent = isLight ? "Light Mode" : "Dark Mode";
+  const shade = btn.querySelector(".lantern-shade");
+  if (shade) {
+    shade.setAttribute("fill", isLight ? "#f59e0b" : "#21262d");
+    shade.setAttribute("stroke", isLight ? "#b45309" : "#6e7681");
+  }
+  const core = btn.querySelector(".lantern-glow-core");
+  if (core) {
+    core.setAttribute("fill", isLight ? "#fde047" : "#58a6ff");
+  }
+  const rim = btn.querySelector(".lantern-rim-glow");
+  if (rim) {
+    rim.setAttribute("stroke", isLight ? "rgba(253, 224, 71, 0.85)" : "rgba(88, 166, 255, 0.55)");
+  }
+}
+
+function initLanternThemeToggle() {
+  let saved = "dark";
+  try {
+    saved = localStorage.getItem("voiceauth-theme") || "dark";
+  } catch (_) {}
+
+  if (!document.getElementById("lantern-theme-btn")) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "lantern-theme-btn";
+    btn.className = "lantern-pull-btn";
+    btn.setAttribute("aria-label", "Pull hanging pendant lamp to switch Light or Dark mode");
+    btn.innerHTML = `
+      <svg class="lantern-cord" width="80" height="235" viewBox="0 0 80 235" fill="none" aria-hidden="true">
+        <circle cx="40" cy="2" r="3.5" fill="#475569"/>
+        <path id="lantern-wire-path" class="lantern-hit" d="M 40 2 Q 40 82 40 162" stroke="#8b949e" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <g id="lantern-pendant-head" class="lantern-glass lantern-hit" transform="translate(40, 162) rotate(0)">
+          <rect x="-4" y="-3" width="8" height="6" rx="2" fill="#475569"/>
+          <path class="lantern-shade" d="M -6 3 C -8 10, -16 15, -17 24 L -13 28 Q 0 33 13 28 L 17 24 C 16 15, 8 10, 6 3 Z" fill="#21262d" stroke="#6e7681" stroke-width="1.6" stroke-linejoin="round"/>
+          <path class="lantern-glow-core" d="M -7 27 Q 0 38 7 27 Q 0 30 -7 27 Z" fill="#58a6ff"/>
+          <path class="lantern-rim-glow" d="M -13 27 Q 0 32 13 27" stroke="rgba(88, 166, 255, 0.55)" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M -3 11 Q 0 8 3 11" stroke="rgba(255,255,255,0.28)" stroke-width="1.1" stroke-linecap="round"/>
+        </g>
+      </svg>
+      <span class="lantern-tag">Dark Mode</span>
+    `;
+    document.body.appendChild(btn);
+
+    const wirePath = btn.querySelector("#lantern-wire-path");
+    const pendantHead = btn.querySelector("#lantern-pendant-head");
+
+    // True 2D Spring-Pendulum Kinetics
+    const restLen = 162;
+    let angle = 0;
+    let angVel = 0;
+    let stretch = 0;
+    let stretchVel = 0;
+    let midLagX = 0;
+    let isDragging = false;
+    let startX = 0;
+    let startY = 0;
+    let dragged = false;
+    let timeAcc = 0;
+
+    function renderPhysics() {
+      timeAcc += 0.016;
+      if (!isDragging) {
+        const breeze = Math.sin(timeAcc * 1.15) * 0.00055 + Math.cos(timeAcc * 2.4) * 0.00022;
+        const angAcc = -0.052 * angle - 0.03 * angVel + breeze;
+        angVel = (angVel + angAcc) * 0.985;
+        angle += angVel;
+
+        const stretchAcc = -0.17 * stretch - 0.14 * stretchVel;
+        stretchVel = (stretchVel + stretchAcc) * 0.9;
+        stretch += stretchVel;
+      }
+
+      const len = restLen + stretch;
+      const tipX = 40 + Math.sin(angle) * len;
+      const tipY = 2 + Math.cos(angle) * len;
+
+      // Flexible wire inertial bend lags smoothly behind tip velocity
+      const targetMidX = 40 + Math.sin(angle * 0.55) * (len * 0.52) - angVel * 48;
+      midLagX += (targetMidX - midLagX) * 0.35;
+      const ctrlY = 2 + (tipY - 2) * 0.54;
+
+      if (wirePath) {
+        wirePath.setAttribute("d", `M 40 2 Q ${midLagX.toFixed(2)} ${ctrlY.toFixed(2)} ${tipX.toFixed(2)} ${tipY.toFixed(2)}`);
+      }
+      if (pendantHead) {
+        const deg = (-angle * 180) / Math.PI * 1.05;
+        pendantHead.setAttribute("transform", `translate(${tipX.toFixed(2)}, ${tipY.toFixed(2)}) rotate(${deg.toFixed(2)})`);
+      }
+
+      requestAnimationFrame(renderPhysics);
+    }
+
+    requestAnimationFrame(renderPhysics);
+
+    btn.addEventListener("pointerdown", (e) => {
+      if (!e.target.closest(".lantern-hit")) return;
+      isDragging = true;
+      dragged = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      btn.setPointerCapture(e.pointerId);
+    });
+
+    btn.addEventListener("pointermove", (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragged = true;
+      const clampedAngle = Math.max(-0.52, Math.min(0.52, dx / 180));
+      const clampedStretch = Math.max(-10, Math.min(54, dy));
+      angVel = (clampedAngle - angle) * 0.45;
+      angle = clampedAngle;
+      stretchVel = (clampedStretch - stretch) * 0.35;
+      stretch = clampedStretch;
+    });
+
+    function releasePull(e) {
+      if (!isDragging) return;
+      const pullDist = e.clientY - startY;
+      isDragging = false;
+      if (!dragged) {
+        stretchVel = 9.5;
+        angVel += (Math.random() > 0.5 ? 1 : -1) * 0.085;
+        triggerToggle();
+      } else if (pullDist >= 14) {
+        stretchVel = -4.2;
+        triggerToggle();
+      }
+    }
+
+    btn.addEventListener("pointerup", releasePull);
+    btn.addEventListener("pointercancel", () => {
+      isDragging = false;
+    });
+    btn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        stretchVel = 9.5;
+        angVel += 0.08;
+        triggerToggle();
+      }
+    });
+
+    function triggerToggle() {
+      const rect = pendantHead ? pendantHead.getBoundingClientRect() : btn.getBoundingClientRect();
+      document.documentElement.style.setProperty("--lantern-x", `${Math.round(rect.left + rect.width / 2)}px`);
+      document.documentElement.style.setProperty("--lantern-y", `${Math.round(rect.top + rect.height / 2)}px`);
+
+      const cur = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+      const next = cur === "light" ? "dark" : "light";
+      const msg = next === "light" ? "Switched to Light Mode" : "Switched to Dark Mode";
+
+      if (typeof document.startViewTransition === "function") {
+        document.startViewTransition(() => applyTheme(next));
+      } else {
+        applyTheme(next);
+      }
+      showToast(msg);
+    }
+  }
+
+  applyTheme(saved);
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  initLanternThemeToggle();
+  initVoiceAuraBackground();
   initPipelineExplorer();
+  initInfiniteHeroTelemetry();
   initLockScreenSimulator();
   initCopyButtons();
   initFaqAccordion();
+  initPortalModalsAndActions();
   fetchGitHubRepoStats();
   fetchGitHubReleaseAndIssues();
 });

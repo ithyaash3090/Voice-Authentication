@@ -1,8 +1,8 @@
-# Repository Co-Owners (both required authority for main branch PR reviews)
-* @ithyaash3090 @rohitravi24
-/.github/ @ithyaash3090 @rohitravi24
-/credential_provider/ @ithyaash3090 @rohitravi24
-/service/ @ithyaash3090 @rohitravi24
-/core_engine/ @ithyaash3090 @rohitravi24
-/enrollment_app/ @ithyaash3090 @rohitravi24
-/docs/ @ithyaash3090 @rohitravi24
+# Repository Owner (required authority for main branch PR reviews)
+* @ithyaash3090
+/.github/ @ithyaash3090
+/credential_provider/ @ithyaash3090
+/service/ @ithyaash3090
+/core_engine/ @ithyaash3090
+/enrollment_app/ @ithyaash3090
+/docs/ @ithyaash3090

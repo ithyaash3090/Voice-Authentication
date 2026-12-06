@@ -21,8 +21,8 @@
         <span>Voice Authentication for Windows 11</span>
       </a>
       <div class="nav-links">
-        <a href="index.html#pipeline">Architecture</a>
-        <a href="index.html#benchmarks">Benchmarks</a>
+        <a href="index.html#model">Model</a>
+        <a href="index.html#releases">Versions</a>
         <a href="guide.html">Getting Started Guide</a>
         <a href="contribute.html" class="active-link">Contribute</a>
         <a class="nav-cta" href="index.html#download">Download Win 11</a>
@@ -60,18 +60,18 @@
       </div>
 
       <div class="btn-row">
-        <a class="btn btn-primary" href="https://github.com/ithyaash3090/Voice-Authentication/issues/new/choose" target="_blank" rel="noopener noreferrer">
-          Open a Feature or Bug Issue
-        </a>
-        <a class="btn btn-secondary" href="https://github.com/ithyaash3090/Voice-Authentication/fork" target="_blank" rel="noopener noreferrer">
-          Fork Repository
-        </a>
-        <a class="btn btn-secondary" href="https://github.com/ithyaash3090/Voice-Authentication/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">
+        <button type="button" class="btn btn-primary" data-doc-modal="BRANCH_CONTRIBUTE">
+          How to Contribute (Branch + PR)
+        </button>
+        <button type="button" class="btn btn-secondary" data-doc-modal="CODEOWNERS">
+          Owner (CODEOWNERS)
+        </button>
+        <button type="button" class="btn btn-secondary" data-doc-modal="CONTRIBUTING.md">
           CONTRIBUTING.md
-        </a>
-        <a class="btn btn-secondary" href="https://github.com/ithyaash3090/Voice-Authentication/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">
+        </button>
+        <button type="button" class="btn btn-secondary" data-doc-modal="SECURITY.md">
           SECURITY.md
-        </a>
+        </button>
       </div>
     </section>
 
@@ -134,8 +134,20 @@
 
   <footer class="container">
     <span>Windows 11 Offline Voice Authentication | MIT License</span>
-    <span>Core Maintainers: @ithyaash3090 &amp; @rohitravi24</span>
+    <span>Owner: @ithyaash3090 (Protected main)</span>
   </footer>
+
+  <div id="portal-modal" class="portal-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="portal-modal-title">
+    <div class="portal-modal">
+      <div class="portal-modal-head">
+        <h3 id="portal-modal-title">Document Viewer</h3>
+        <button id="portal-modal-close" class="modal-close-btn" type="button">Close</button>
+      </div>
+      <div id="portal-modal-body" class="portal-modal-body"></div>
+      <div id="portal-modal-foot" class="portal-modal-foot"></div>
+    </div>
+  </div>
+  <div id="portal-toast" class="portal-toast" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>
 </body>

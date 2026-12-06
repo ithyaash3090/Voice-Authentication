@@ -42,6 +42,7 @@
 
       <div class="btn-row">
         <a
+          id="download-exe-btn"
           class="btn btn-primary"
           href="https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Setup.exe"
           download="VoiceAuth-Setup.exe"
@@ -49,6 +50,7 @@
           Download VoiceAuth-Setup.exe
         </a>
         <a
+          id="download-win11-btn"
           class="btn btn-secondary"
           href="https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip"
           download="VoiceAuth-Win11-Setup.zip"
@@ -56,6 +58,9 @@
           Download Portable ZIP
         </a>
         <a class="btn btn-secondary" href="index.html">Back to Product Overview</a>
+      </div>
+      <div class="release-meta">
+        <span class="arch-highlight">Windows 11 x64</span>
       </div>
     </section>
 
@@ -72,7 +77,7 @@
           <div>
             <strong>Install and Launch VoiceAuth</strong>
             <p style="color:var(--muted); font-size:0.9rem;">
-              Run <strong>VoiceAuth-Setup.exe</strong> (or unzip <strong>VoiceAuth-Win11-Setup.zip</strong> and launch the app). Open <strong>One-Click Setup</strong> inside the app and click setup to prepare offline AI weights and register the background service cleanly.
+              Run <strong>VoiceAuth-Setup.exe</strong> (or unzip <strong>VoiceAuth-Win11-Setup.zip</strong> if Chrome flags raw <code>.exe</code> downloads). Because open-source builds are currently unsigned, Windows SmartScreen may show <em>Windows protected your PC</em> &mdash; verify the file hash against <strong>SHA256SUMS.txt</strong> and click <strong>More info &rarr; Run anyway</strong>. Inside the app, open <strong>One-Click Setup</strong> to prepare offline AI weights and register the background service cleanly.
             </p>
           </div>
         </li>

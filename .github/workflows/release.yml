@@ -65,11 +65,37 @@ jobs:
             copy /Y dist\VoiceAuth.exe dist\VoiceAuth-Setup.exe
           )
 
-      - name: Package Windows 11 Release Bundle & Checksums
-        shell: cmd
+      - name: Sign Binaries & Package Windows 11 Release Bundle
+        shell: pwsh
+        env:
+          CODESIGN_CERT_BASE64: ${{ secrets.CODESIGN_CERT_BASE64 }}
+          CODESIGN_CERT_PASSWORD: ${{ secrets.CODESIGN_CERT_PASSWORD }}
         run: |
-          python scripts\build_release_bundle.py --require-binaries
-          python -c "import hashlib, pathlib; dist=pathlib.Path('dist'); existing=[l for l in ((dist / 'SHA256SUMS.txt').read_text(encoding='utf-8').splitlines() if (dist / 'SHA256SUMS.txt').exists() else []) if l.strip()]; seen={l.split()[-1] for l in existing}; extra=[f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}' for p in sorted(dist.iterdir()) if p.is_file() and p.name in {'VoiceAuth.exe', 'VoiceAuth-Setup.exe'} and p.name not in seen]; (dist / 'SHA256SUMS.txt').write_text('\n'.join(existing + extra) + '\n', encoding='utf-8')"
+          $pfxPath = ""
+          if ($env:CODESIGN_CERT_BASE64) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:CODESIGN_CERT_BASE64))
+            $env:CODESIGN_PFX_PATH = $pfxPath
+          }
+          try {
+            if ($pfxPath) {
+              $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+              if ($signtool) {
+                foreach ($bin in @("credential_provider\VoiceCredentialProvider.dll", "service\VoiceAuthService.exe", "dist\VoiceAuth.exe")) {
+                  if (Test-Path $bin) {
+                    & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfxPath /p $env:CODESIGN_CERT_PASSWORD $bin
+                  }
+                }
+              }
+            }
+            python scripts\build_release_bundle.py --require-binaries
+            python -c "import hashlib, pathlib; dist=pathlib.Path('dist'); existing=[l for l in ((dist / 'SHA256SUMS.txt').read_text(encoding='utf-8').splitlines() if (dist / 'SHA256SUMS.txt').exists() else []) if l.strip()]; seen={l.split()[-1] for l in existing}; extra=[f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}' for p in sorted(dist.iterdir()) if p.is_file() and p.name in {'VoiceAuth.exe', 'VoiceAuth-Setup.exe'} and p.name not in seen]; (dist / 'SHA256SUMS.txt').write_text('\n'.join(existing + extra) + '\n', encoding='utf-8')"
+          }
+          finally {
+            if ($pfxPath -and (Test-Path $pfxPath)) {
+              Remove-Item $pfxPath -Force
+            }
+          }
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
