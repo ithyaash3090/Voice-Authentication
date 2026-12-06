@@ -918,7 +918,7 @@ h1 {
   border: 1px solid var(--border);
   padding: 1px 6px;
   border-radius: 5px;
-  color: #cce3ff;
+  color: var(--text);
 }
 
 /* Troubleshooting, FAQ & Accordion */
