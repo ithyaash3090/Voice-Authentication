@@ -685,52 +685,87 @@ function initLanternThemeToggle() {
     btn.className = "lantern-pull-btn";
     btn.setAttribute("aria-label", "Pull hanging lantern to switch Light or Dark mode");
     btn.innerHTML = `
-      <svg class="lantern-cord" width="44" height="68" viewBox="0 0 44 68" fill="none" aria-hidden="true">
-        <line x1="22" y1="0" x2="22" y2="20" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
-        <rect x="15" y="19" width="14" height="4" rx="2" fill="#64748b"/>
-        <circle class="lantern-bulb-halo" cx="22" cy="36" r="14" fill="rgba(56, 189, 248, 0.28)"/>
+      <svg class="lantern-cord" width="48" height="128" viewBox="0 0 48 128" fill="none" aria-hidden="true">
+        <line x1="24" y1="0" x2="24" y2="33" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+        <rect x="17" y="32" width="14" height="4" rx="2" fill="#64748b"/>
+        <circle class="lantern-bulb-halo" cx="24" cy="47" r="15" fill="rgba(56, 189, 248, 0.28)"/>
         <g class="lantern-glass">
-          <path d="M14 25h16l3 10-3 12H14l-3-12 3-10z" fill="#1e293b" stroke="#94a3b8" stroke-width="1.8"/>
-          <path class="lantern-glow-core" d="M16 27h12l2 8-2 9H16l-2-9 2-8z" fill="#38bdf8"/>
-          <line x1="22" y1="25" x2="22" y2="47" stroke="rgba(15,23,42,0.45)" stroke-width="1.4"/>
+          <path d="M16 36h16l3 10-3 12H16l-3-12 3-10z" fill="#1e293b" stroke="#94a3b8" stroke-width="1.8"/>
+          <path class="lantern-glow-core" d="M18 38h12l2 8-2 9H18l-2-9 2-8z" fill="#38bdf8"/>
+          <line x1="24" y1="36" x2="24" y2="58" stroke="rgba(15,23,42,0.45)" stroke-width="1.4"/>
         </g>
-        <line x1="22" y1="47" x2="22" y2="57" stroke="#94a3b8" stroke-width="1.8"/>
-        <circle cx="22" cy="60" r="4" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4"/>
+        <g class="lantern-thread-group">
+          <path id="lantern-thread-path" d="M 24 58 Q 22 85 24 112" stroke="#94a3b8" stroke-width="1.9" stroke-linecap="round" fill="none"/>
+          <circle id="lantern-thread-bead" cx="24" cy="114" r="4.2" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4"/>
+          <path id="lantern-thread-tassel" d="M 24 118 L 21.5 125 M 24 118 L 24 126 M 24 118 L 26.5 125" stroke="#94a3b8" stroke-width="1.3" stroke-linecap="round"/>
+        </g>
       </svg>
       <span class="lantern-tag">Dark</span>
     `;
     document.body.appendChild(btn);
 
+    const threadPath = btn.querySelector("#lantern-thread-path");
+    const threadBead = btn.querySelector("#lantern-thread-bead");
+    const threadTassel = btn.querySelector("#lantern-thread-tassel");
+    let startX = null;
     let startY = null;
     let dragged = false;
 
+    function resetThreadGeometry() {
+      if (threadPath) threadPath.setAttribute("d", "M 24 58 Q 22 85 24 112");
+      if (threadBead) {
+        threadBead.setAttribute("cx", "24");
+        threadBead.setAttribute("cy", "114");
+      }
+      if (threadTassel) threadTassel.setAttribute("d", "M 24 118 L 21.5 125 M 24 118 L 24 126 M 24 118 L 26.5 125");
+    }
+
     btn.addEventListener("pointerdown", (e) => {
+      startX = e.clientX;
       startY = e.clientY;
       dragged = false;
       btn.setPointerCapture(e.pointerId);
     });
 
     btn.addEventListener("pointermove", (e) => {
-      if (startY === null) return;
-      const dy = Math.max(0, Math.min(26, e.clientY - startY));
-      if (dy > 5) dragged = true;
-      btn.style.transform = `translateY(${dy}px) rotate(${(-dy * 0.22).toFixed(2)}deg)`;
+      if (startY === null || startX === null) return;
+      const dy = Math.max(0, Math.min(40, e.clientY - startY));
+      const dx = Math.max(-16, Math.min(16, e.clientX - startX));
+      if (dy > 5 || Math.abs(dx) > 5) dragged = true;
+      btn.style.transform = `translateY(${(dy * 0.45).toFixed(1)}px) rotate(${(-dx * 0.45).toFixed(2)}deg)`;
+      const endX = 24 + dx * 0.4;
+      const endY = 112 + dy * 0.55;
+      const ctrlX = 24 - dx * 0.6;
+      const ctrlY = 58 + (endY - 58) * 0.52;
+      if (threadPath) threadPath.setAttribute("d", `M 24 58 Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${endX.toFixed(1)} ${endY.toFixed(1)}`);
+      if (threadBead) {
+        threadBead.setAttribute("cx", endX.toFixed(1));
+        threadBead.setAttribute("cy", (endY + 2).toFixed(1));
+      }
+      if (threadTassel) {
+        const ty = endY + 6;
+        threadTassel.setAttribute("d", `M ${endX.toFixed(1)} ${ty.toFixed(1)} L ${(endX - 2.5).toFixed(1)} ${(ty + 7).toFixed(1)} M ${endX.toFixed(1)} ${ty.toFixed(1)} L ${endX.toFixed(1)} ${(ty + 8).toFixed(1)} M ${endX.toFixed(1)} ${ty.toFixed(1)} L ${(endX + 2.5).toFixed(1)} ${(ty + 7).toFixed(1)}`);
+      }
     });
 
     function releasePull(e) {
       if (startY === null) return;
       const dy = Math.max(0, e.clientY - startY);
+      startX = null;
       startY = null;
       btn.style.transform = "";
-      if (!dragged || dy >= 12) {
+      resetThreadGeometry();
+      if (!dragged || dy >= 10) {
         triggerToggle();
       }
     }
 
     btn.addEventListener("pointerup", releasePull);
     btn.addEventListener("pointercancel", () => {
+      startX = null;
       startY = null;
       btn.style.transform = "";
+      resetThreadGeometry();
     });
     btn.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
