@@ -95,11 +95,13 @@ const RELEASE_NOTES_DATA = {
     title: "v2.0.1 (Previous Stable)",
     badge: "Previous Stable",
     highlights: [
+      "Standalone VoiceAuth-Setup.exe installer and portable VoiceAuth-Win11-Setup.zip with updated SHA256SUMS.txt.",
       "Monochrome white microphone tile icon rendered in 32-bit BGRA for Windows 11 Sign-in options.",
       "Official download website, customer guide, and contributor portal under docs/.",
       "Eliminated MSYS2 nul artifact issue from credential_provider/Makefile clean target.",
       "Automated Windows 11 CI build and release packaging workflow with SHA256SUMS.txt."
     ],
+    exeUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/VoiceAuth-Setup.exe",
     zipUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/VoiceAuth-Win11-Setup.zip",
     shaUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/SHA256SUMS.txt",
     ghUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v2.0.1"
@@ -126,6 +128,68 @@ function showToast(msg) {
   toast.classList.add("show");
   clearTimeout(toast._tid);
   toast._tid = setTimeout(() => toast.classList.remove("show"), 2600);
+}
+
+function initGHelperWaveBackground() {
+  const canvas = document.getElementById("ghelper-wave-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  let phase = 0;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = canvas.clientWidth || window.innerWidth;
+    height = canvas.clientHeight || 480;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  resize();
+  window.addEventListener("resize", resize);
+
+  const strandCount = 26;
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+    phase += 0.016;
+
+    const grad = ctx.createLinearGradient(0, 0, width, 0);
+    grad.addColorStop(0.0, "rgba(216, 155, 255, 0.34)");
+    grad.addColorStop(0.5, "rgba(182, 224, 255, 0.24)");
+    grad.addColorStop(1.0, "rgba(104, 224, 255, 0.38)");
+
+    ctx.lineWidth = 1.05;
+    for (let i = 0; i < strandCount; i++) {
+      const ratio = i / (strandCount - 1);
+      const baseY = height * (0.28 + ratio * 0.44);
+      const waveAmp = 48 + Math.sin(phase * 0.6 + ratio * 2.8) * 26;
+      const offset = ratio * 1.9;
+      ctx.beginPath();
+      ctx.strokeStyle = grad;
+      const step = Math.max(12, Math.floor(width / 80));
+      for (let x = -20; x <= width + 20; x += step) {
+        const nx = x / Math.max(width, 1);
+        const y =
+          baseY +
+          Math.sin(nx * 5.2 + phase + offset) * waveAmp * 0.65 +
+          Math.cos(nx * 2.9 - phase * 0.72 + offset * 1.3) * waveAmp * 0.45;
+        if (x <= -20) {
+          ctx.moveTo(x, y);
+        } else {
+          ctx.lineTo(x, y);
+        }
+      }
+      ctx.stroke();
+    }
+    requestAnimationFrame(draw);
+  }
+
+  requestAnimationFrame(draw);
 }
 
 function initInfiniteHeroTelemetry() {
@@ -467,6 +531,7 @@ function initPortalModalsAndActions() {
       const items = rel.highlights.map((h) => `<li>${h}</li>`).join("");
       const primaryUrl = rel.exeUrl || rel.zipUrl;
       const primaryLabel = rel.exeUrl ? `Download ${ver} Setup (.exe)` : `Download ${ver} (.zip)`;
+      const primaryDownload = rel.exeUrl ? `VoiceAuth-Setup-${ver}.exe` : `VoiceAuth-Win11-Setup-${ver}.zip`;
       const bodyHtml = `
         <p style="margin-bottom:10px;"><strong>Status:</strong> ${rel.badge}</p>
         <p style="margin-bottom:6px; font-weight:650;">What changed in ${ver}:</p>
@@ -476,7 +541,7 @@ function initPortalModalsAndActions() {
       const footHtml = `
         <a class="btn btn-secondary btn-sm" href="${rel.shaUrl}" download="SHA256SUMS-${ver}.txt">Download SHA256SUMS.txt</a>
         ${rel.exeUrl && rel.zipUrl ? `<a class="btn btn-secondary btn-sm" href="${rel.zipUrl}" download="VoiceAuth-Win11-Setup-${ver}.zip">Portable ZIP</a>` : ""}
-        <a class="btn btn-primary btn-sm" href="${primaryUrl}" download>${primaryLabel}</a>
+        <a class="btn btn-primary btn-sm" href="${primaryUrl}" download="${primaryDownload}">${primaryLabel}</a>
       `;
       openModal(`Release Notes — ${rel.title}`, bodyHtml, footHtml);
     });
@@ -540,6 +605,7 @@ git push -u origin feat/your-change</pre>`,
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  initGHelperWaveBackground();
   initPipelineExplorer();
   initInfiniteHeroTelemetry();
   initLockScreenSimulator();

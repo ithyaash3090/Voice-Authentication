@@ -71,6 +71,10 @@ def ensure_local_dist(dist_dir: str = DIST_DIR) -> dict:
             "sha": _entry(sums_path, "/downloads/v3.0.0/SHA256SUMS.txt"),
         },
         "v2.0.1": {
+            "exe": _entry(
+                os.path.join(dist_dir, "archive", "v2.0.1", "VoiceAuth-Setup.exe"),
+                "/downloads/v2.0.1/VoiceAuth-Setup.exe",
+            ),
             "zip": _entry(
                 os.path.join(dist_dir, "archive", "v2.0.1", "VoiceAuth-Win11-Setup.zip"),
                 "/downloads/v2.0.1/VoiceAuth-Win11-Setup.zip",

@@ -36,15 +36,16 @@
     </nav>
   </header>
 
-  <main id="top" class="container">
-    <!-- Hero & Direct Download -->
-    <section class="hero" id="download">
+  <!-- Full-Bleed G-Helper-Inspired Cosmic Wave Hero -->
+  <section class="hero-banner" id="download">
+    <canvas id="ghelper-wave-canvas" class="hero-wave-canvas" aria-hidden="true"></canvas>
+    <div id="top" class="container hero">
       <div>
-        <div class="pill">
+        <div class="pill hero-pill-dark">
           <span class="pill-dot" aria-hidden="true"></span>
           <span>Windows 11 x64 &middot; Offline &middot; Open Source</span>
         </div>
-        <h1>Unlock Windows 11 with <span class="gradient-text">your voice</span>.</h1>
+        <h1>Unlock Windows 11 with <span class="hero-accent">your voice</span>.</h1>
         <p class="hero-lead">
           On-device speaker verification and exact-passphrase recognition integrated directly into the Windows 11 lock screen alongside PIN, Password, and Hello Face.
         </p>
@@ -52,7 +53,7 @@
         <div class="btn-row">
           <a
             id="download-exe-btn"
-            class="btn btn-primary"
+            class="btn btn-cyan"
             href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Setup.exe"
             download="VoiceAuth-Setup.exe"
           >
@@ -63,7 +64,7 @@
           </a>
           <a
             id="download-win11-btn"
-            class="btn btn-secondary"
+            class="btn btn-glass"
             href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Win11-Setup.zip"
             download="VoiceAuth-Win11-Setup.zip"
           >
@@ -148,11 +149,36 @@
           </button>
         </div>
 
-        <button id="sim-voice-btn" class="btn btn-primary" style="width:100%; justify-content:center;" type="button">
+        <button id="sim-voice-btn" class="btn btn-cyan" style="width:100%; justify-content:center;" type="button">
           Simulate Voice Unlock
         </button>
       </aside>
-    </section>
+    </div>
+  </section>
+
+  <!-- G-Helper Style Dark Stats Band -->
+  <div class="hero-stats-band">
+    <div class="container hero-stats-grid">
+      <div class="hero-stat-item">
+        <strong>0.00%</strong>
+        <span>FALSE ACCEPTANCE RATE</span>
+      </div>
+      <div class="hero-stat-item">
+        <strong>0.60</strong>
+        <span>FIXED VOICEPRINT THRESHOLD</span>
+      </div>
+      <div class="hero-stat-item">
+        <strong>~280 ms</strong>
+        <span>OFFLINE CPU UNLOCK SPEED</span>
+      </div>
+      <div class="hero-stat-item">
+        <strong>v3.0.0</strong>
+        <span>3 WINDOWS 11 RELEASES</span>
+      </div>
+    </div>
+  </div>
+
+  <main class="container">
 
     <!-- All Published Releases -->
     <section class="section" id="releases">
@@ -202,12 +228,20 @@
           <p>Windows 11 monochrome Lock Screen tile icon, official portal pages, MSYS2 Makefile clean fix, and automated release bundle packaging.</p>
           <div class="version-actions">
             <a
+              data-version-asset="v2.0.1:exe"
+              class="btn btn-primary btn-sm"
+              href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/VoiceAuth-Setup.exe"
+              download="VoiceAuth-Setup-v2.0.1.exe"
+            >
+              Setup (.exe)
+            </a>
+            <a
               data-version-asset="v2.0.1:zip"
               class="btn btn-secondary btn-sm"
               href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v2.0.1/VoiceAuth-Win11-Setup.zip"
               download="VoiceAuth-Win11-Setup-v2.0.1.zip"
             >
-              Download v2.0.1 (.zip)
+              Portable (.zip)
             </a>
           </div>
           <div class="version-meta-row">
