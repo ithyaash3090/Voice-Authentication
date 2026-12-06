@@ -630,13 +630,22 @@ function applyTheme(theme) {
   if (!btn) return;
   const isLight = mode === "light";
   btn.setAttribute("aria-pressed", String(isLight));
-  btn.title = isLight ? "Pull lantern for Dark Mode" : "Pull lantern for Light Mode";
+  btn.title = isLight ? "Pull lamp for Dark Mode" : "Pull lamp for Light Mode";
   const tag = btn.querySelector(".lantern-tag");
-  if (tag) tag.textContent = isLight ? "Light" : "Dark";
-  const glass = btn.querySelector(".lantern-glow-core");
-  if (glass) glass.setAttribute("fill", isLight ? "#fbbf24" : "#38bdf8");
-  const bulb = btn.querySelector(".lantern-bulb-halo");
-  if (bulb) bulb.setAttribute("fill", isLight ? "rgba(251, 191, 36, 0.42)" : "rgba(56, 189, 248, 0.28)");
+  if (tag) tag.textContent = isLight ? "Light Mode" : "Dark Mode";
+  const shade = btn.querySelector(".lantern-shade");
+  if (shade) {
+    shade.setAttribute("fill", isLight ? "#f59e0b" : "#21262d");
+    shade.setAttribute("stroke", isLight ? "#b45309" : "#6e7681");
+  }
+  const core = btn.querySelector(".lantern-glow-core");
+  if (core) {
+    core.setAttribute("fill", isLight ? "#fde047" : "#58a6ff");
+  }
+  const rim = btn.querySelector(".lantern-rim-glow");
+  if (rim) {
+    rim.setAttribute("stroke", isLight ? "rgba(253, 224, 71, 0.85)" : "rgba(88, 166, 255, 0.55)");
+  }
 }
 
 function initLanternThemeToggle() {
@@ -650,105 +659,127 @@ function initLanternThemeToggle() {
     btn.type = "button";
     btn.id = "lantern-theme-btn";
     btn.className = "lantern-pull-btn";
-    btn.setAttribute("aria-label", "Pull hanging lantern to switch Light or Dark mode");
+    btn.setAttribute("aria-label", "Pull hanging pendant lamp to switch Light or Dark mode");
     btn.innerHTML = `
-      <svg class="lantern-cord" width="48" height="128" viewBox="0 0 48 128" fill="none" aria-hidden="true">
-        <line x1="24" y1="0" x2="24" y2="33" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
-        <rect x="17" y="32" width="14" height="4" rx="2" fill="#64748b"/>
-        <circle class="lantern-bulb-halo" cx="24" cy="47" r="15" fill="rgba(56, 189, 248, 0.28)"/>
-        <g class="lantern-glass">
-          <path d="M16 36h16l3 10-3 12H16l-3-12 3-10z" fill="#1e293b" stroke="#94a3b8" stroke-width="1.8"/>
-          <path class="lantern-glow-core" d="M18 38h12l2 8-2 9H18l-2-9 2-8z" fill="#38bdf8"/>
-          <line x1="24" y1="36" x2="24" y2="58" stroke="rgba(15,23,42,0.45)" stroke-width="1.4"/>
-        </g>
-        <g class="lantern-thread-group">
-          <path id="lantern-thread-path" d="M 24 58 Q 22 85 24 112" stroke="#94a3b8" stroke-width="1.9" stroke-linecap="round" fill="none"/>
-          <circle id="lantern-thread-bead" cx="24" cy="114" r="4.2" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4"/>
-          <path id="lantern-thread-tassel" d="M 24 118 L 21.5 125 M 24 118 L 24 126 M 24 118 L 26.5 125" stroke="#94a3b8" stroke-width="1.3" stroke-linecap="round"/>
+      <svg class="lantern-cord" width="80" height="235" viewBox="0 0 80 235" fill="none" aria-hidden="true">
+        <circle cx="40" cy="2" r="3.5" fill="#475569"/>
+        <path id="lantern-wire-path" class="lantern-hit" d="M 40 2 Q 40 82 40 162" stroke="#8b949e" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <g id="lantern-pendant-head" class="lantern-glass lantern-hit" transform="translate(40, 162) rotate(0)">
+          <rect x="-4" y="-3" width="8" height="6" rx="2" fill="#475569"/>
+          <path class="lantern-shade" d="M -6 3 C -8 10, -16 15, -17 24 L -13 28 Q 0 33 13 28 L 17 24 C 16 15, 8 10, 6 3 Z" fill="#21262d" stroke="#6e7681" stroke-width="1.6" stroke-linejoin="round"/>
+          <path class="lantern-glow-core" d="M -7 27 Q 0 38 7 27 Q 0 30 -7 27 Z" fill="#58a6ff"/>
+          <path class="lantern-rim-glow" d="M -13 27 Q 0 32 13 27" stroke="rgba(88, 166, 255, 0.55)" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M -3 11 Q 0 8 3 11" stroke="rgba(255,255,255,0.28)" stroke-width="1.1" stroke-linecap="round"/>
         </g>
       </svg>
-      <span class="lantern-tag">Dark</span>
+      <span class="lantern-tag">Dark Mode</span>
     `;
     document.body.appendChild(btn);
 
-    const threadPath = btn.querySelector("#lantern-thread-path");
-    const threadBead = btn.querySelector("#lantern-thread-bead");
-    const threadTassel = btn.querySelector("#lantern-thread-tassel");
-    let startX = null;
-    let startY = null;
-    let dragged = false;
+    const wirePath = btn.querySelector("#lantern-wire-path");
+    const pendantHead = btn.querySelector("#lantern-pendant-head");
 
-    function resetThreadGeometry() {
-      if (threadPath) threadPath.setAttribute("d", "M 24 58 Q 22 85 24 112");
-      if (threadBead) {
-        threadBead.setAttribute("cx", "24");
-        threadBead.setAttribute("cy", "114");
+    // True 2D Spring-Pendulum Kinetics
+    const restLen = 162;
+    let angle = 0;
+    let angVel = 0;
+    let stretch = 0;
+    let stretchVel = 0;
+    let midLagX = 0;
+    let isDragging = false;
+    let startX = 0;
+    let startY = 0;
+    let dragged = false;
+    let timeAcc = 0;
+
+    function renderPhysics() {
+      timeAcc += 0.016;
+      if (!isDragging) {
+        const breeze = Math.sin(timeAcc * 1.15) * 0.00055 + Math.cos(timeAcc * 2.4) * 0.00022;
+        const angAcc = -0.052 * angle - 0.03 * angVel + breeze;
+        angVel = (angVel + angAcc) * 0.985;
+        angle += angVel;
+
+        const stretchAcc = -0.17 * stretch - 0.14 * stretchVel;
+        stretchVel = (stretchVel + stretchAcc) * 0.9;
+        stretch += stretchVel;
       }
-      if (threadTassel) threadTassel.setAttribute("d", "M 24 118 L 21.5 125 M 24 118 L 24 126 M 24 118 L 26.5 125");
+
+      const len = restLen + stretch;
+      const tipX = 40 + Math.sin(angle) * len;
+      const tipY = 2 + Math.cos(angle) * len;
+
+      // Flexible wire inertial bend lags smoothly behind tip velocity
+      const targetMidX = 40 + Math.sin(angle * 0.55) * (len * 0.52) - angVel * 48;
+      midLagX += (targetMidX - midLagX) * 0.35;
+      const ctrlY = 2 + (tipY - 2) * 0.54;
+
+      if (wirePath) {
+        wirePath.setAttribute("d", `M 40 2 Q ${midLagX.toFixed(2)} ${ctrlY.toFixed(2)} ${tipX.toFixed(2)} ${tipY.toFixed(2)}`);
+      }
+      if (pendantHead) {
+        const deg = (-angle * 180) / Math.PI * 1.05;
+        pendantHead.setAttribute("transform", `translate(${tipX.toFixed(2)}, ${tipY.toFixed(2)}) rotate(${deg.toFixed(2)})`);
+      }
+
+      requestAnimationFrame(renderPhysics);
     }
 
+    requestAnimationFrame(renderPhysics);
+
     btn.addEventListener("pointerdown", (e) => {
+      if (!e.target.closest(".lantern-hit")) return;
+      isDragging = true;
+      dragged = false;
       startX = e.clientX;
       startY = e.clientY;
-      dragged = false;
       btn.setPointerCapture(e.pointerId);
     });
 
     btn.addEventListener("pointermove", (e) => {
-      if (startY === null || startX === null) return;
-      const dy = Math.max(0, Math.min(40, e.clientY - startY));
-      const dx = Math.max(-16, Math.min(16, e.clientX - startX));
-      if (dy > 5 || Math.abs(dx) > 5) dragged = true;
-      btn.style.transform = `translateY(${(dy * 0.45).toFixed(1)}px) rotate(${(-dx * 0.45).toFixed(2)}deg)`;
-      const endX = 24 + dx * 0.4;
-      const endY = 112 + dy * 0.55;
-      const ctrlX = 24 - dx * 0.6;
-      const ctrlY = 58 + (endY - 58) * 0.52;
-      if (threadPath) threadPath.setAttribute("d", `M 24 58 Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${endX.toFixed(1)} ${endY.toFixed(1)}`);
-      if (threadBead) {
-        threadBead.setAttribute("cx", endX.toFixed(1));
-        threadBead.setAttribute("cy", (endY + 2).toFixed(1));
-      }
-      if (threadTassel) {
-        const ty = endY + 6;
-        threadTassel.setAttribute("d", `M ${endX.toFixed(1)} ${ty.toFixed(1)} L ${(endX - 2.5).toFixed(1)} ${(ty + 7).toFixed(1)} M ${endX.toFixed(1)} ${ty.toFixed(1)} L ${endX.toFixed(1)} ${(ty + 8).toFixed(1)} M ${endX.toFixed(1)} ${ty.toFixed(1)} L ${(endX + 2.5).toFixed(1)} ${(ty + 7).toFixed(1)}`);
-      }
+      if (!isDragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragged = true;
+      const clampedAngle = Math.max(-0.52, Math.min(0.52, dx / 180));
+      const clampedStretch = Math.max(-10, Math.min(54, dy));
+      angVel = (clampedAngle - angle) * 0.45;
+      angle = clampedAngle;
+      stretchVel = (clampedStretch - stretch) * 0.35;
+      stretch = clampedStretch;
     });
 
     function releasePull(e) {
-      if (startY === null) return;
-      const dy = Math.max(0, e.clientY - startY);
-      startX = null;
-      startY = null;
-      btn.style.transform = "";
-      resetThreadGeometry();
-      if (!dragged || dy >= 10) {
+      if (!isDragging) return;
+      const pullDist = e.clientY - startY;
+      isDragging = false;
+      if (!dragged) {
+        stretchVel = 9.5;
+        angVel += (Math.random() > 0.5 ? 1 : -1) * 0.085;
+        triggerToggle();
+      } else if (pullDist >= 14) {
+        stretchVel = -4.2;
         triggerToggle();
       }
     }
 
     btn.addEventListener("pointerup", releasePull);
     btn.addEventListener("pointercancel", () => {
-      startX = null;
-      startY = null;
-      btn.style.transform = "";
-      resetThreadGeometry();
+      isDragging = false;
     });
     btn.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
+        stretchVel = 9.5;
+        angVel += 0.08;
         triggerToggle();
       }
     });
 
     function triggerToggle() {
-      btn.classList.remove("pulling");
-      void btn.offsetWidth;
-      btn.classList.add("pulling");
-
-      const rect = btn.getBoundingClientRect();
+      const rect = pendantHead ? pendantHead.getBoundingClientRect() : btn.getBoundingClientRect();
       document.documentElement.style.setProperty("--lantern-x", `${Math.round(rect.left + rect.width / 2)}px`);
-      document.documentElement.style.setProperty("--lantern-y", `${Math.round(rect.top + 48)}px`);
+      document.documentElement.style.setProperty("--lantern-y", `${Math.round(rect.top + rect.height / 2)}px`);
 
       const cur = document.documentElement.dataset.theme === "light" ? "light" : "dark";
       const next = cur === "light" ? "dark" : "light";
