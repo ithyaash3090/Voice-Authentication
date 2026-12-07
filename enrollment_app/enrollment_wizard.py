@@ -1078,6 +1078,13 @@ class EnrollmentWizardView(ctk.CTkFrame):
         else:
             self.start_take_recording()
 
+    def _sync_passphrase_entry_state(self):
+        """Disable passphrase editing mid-enrollment (takes in progress) and enable before/after."""
+        if not hasattr(self, "passphrase_entry"):
+            return
+        in_middle = self.is_recording or (0 < len(self.engine.takes) < self.engine.target_takes)
+        self.passphrase_entry.configure(state="disabled" if in_middle else "normal")
+
     def reset_enrollment_takes(self):
         """Clear all recorded takes and reset Take 1-5 modulation badges and button state."""
         from enrollment_app.theme import MODULATION_PROMPTS, PALETTE
@@ -1085,6 +1092,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
         self.engine.reset()
         self.is_recording = False
         self.audio_buffer.clear()
+        self._sync_passphrase_entry_state()
         for idx, lbl in enumerate(self.take_labels):
             guide = MODULATION_GUIDES[idx] if idx < len(MODULATION_GUIDES) else f"Style {idx + 1}"
             lbl.configure(text=f"Take {idx + 1}\n{guide}", fg_color="#262B35")
@@ -1112,6 +1120,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
         from enrollment_app.theme import PALETTE
 
         self.is_recording = False
+        self._sync_passphrase_entry_state()
         if hasattr(self, "vad_pill"):
             self.vad_pill.configure(text="MIC IDLE", fg_color=PALETTE["card"], text_color=PALETTE["text_muted"])
         self.instruction_label.configure(
@@ -1139,6 +1148,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             self.banner_phrase.configure(text=f'"{self.passphrase}"')
 
         self.is_recording = True
+        self._sync_passphrase_entry_state()
         current_take_num = len(self.engine.takes) + 1
         guide_label = MODULATION_GUIDES[current_take_num - 1] if current_take_num - 1 < len(MODULATION_GUIDES) else "Natural"
         from enrollment_app.theme import MODULATION_PROMPTS, PALETTE
@@ -1216,17 +1226,19 @@ class EnrollmentWizardView(ctk.CTkFrame):
     def finish_take_recording(self):
         """Analyze recorded audio: checks single voice, exact phrase, and speaker consistency."""
         self.is_recording = False
+        self._sync_passphrase_entry_state()
         if hasattr(self, "vad_pill"):
             self.vad_pill.configure(text="MIC IDLE", fg_color="#262B35", text_color="#A1A9B8")
         current_take = len(self.engine.takes) + 1
 
         if not self.audio_buffer:
+            self._sync_passphrase_entry_state()
             self.instruction_label.configure(
                 text="No audio detected. Please speak clearly into the microphone.",
                 text_color="firebrick",
             )
             self.record_button.configure(
-                text=f"Record Take {current_take}", fg_color=["#3B8ED0", "#1F6AA5"]
+                text=f"Re-record Take {current_take}", fg_color=["#3B8ED0", "#1F6AA5"]
             )
             return
 
@@ -1236,13 +1248,14 @@ class EnrollmentWizardView(ctk.CTkFrame):
 
         # Check for sufficient volume
         if np.max(np.abs(audio_data)) < 0.025:
+            self._sync_passphrase_entry_state()
             self.instruction_label.configure(
                 text="Audio too quiet. Please speak louder into the microphone.",
                 text_color="firebrick",
             )
             speak_voice_prompt("Audio too quiet. Please speak louder.")
             self.record_button.configure(
-                text=f"Record Take {current_take}", fg_color=["#3B8ED0", "#1F6AA5"]
+                text=f"Re-record Take {current_take}", fg_color=["#3B8ED0", "#1F6AA5"]
             )
             return
 
@@ -1333,6 +1346,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
         # -------------------------------------------------------------
         take = self.engine.add_take(audio_data, sample_rate=16000)
         take_idx = take.take_index
+        self._sync_passphrase_entry_state()
 
         if take_idx <= len(self.take_labels):
             self.take_labels[take_idx - 1].configure(
@@ -1396,6 +1410,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
                 text=f"Voiceprint saved for '{self.username}'. Click 'Test Voice Match' to verify!",
                 text_color="#2ECC71",
             )
+            self._sync_passphrase_entry_state()
             if self.on_complete_callback:
                 self.on_complete_callback(profile)
         except PermissionError as pe:
