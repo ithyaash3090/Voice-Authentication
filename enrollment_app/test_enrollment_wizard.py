@@ -349,6 +349,50 @@ class TestEnrollmentWizard(unittest.TestCase):
             self.assertTrue(res["ok"], res)
             self.assertAlmostEqual(res["threshold"], 0.60, places=4)
 
+    def test_passphrase_disabled_mid_enrollment_and_failed_take_retakes_only_current(self):
+        """Passphrase is locked mid-enrollment and a failed Take 3 retakes only Take 3 (never resets to Take 1)."""
+        from enrollment_app.enrollment_wizard import EnrollmentWizardView
+
+        class _DummyWidget:
+            def __init__(self):
+                self.props = {}
+
+            def configure(self, **kwargs):
+                self.props.update(kwargs)
+
+        view = object.__new__(EnrollmentWizardView)
+        view.engine = EnrollmentEngine(target_takes=5)
+        view.is_recording = False
+        view.passphrase_entry = _DummyWidget()
+        view.instruction_label = _DummyWidget()
+        view.record_button = _DummyWidget()
+        view.audio_buffer = []
+        view._recorded_sample_rate = 16000
+
+        # Before enrollment: enabled
+        view._sync_passphrase_entry_state()
+        self.assertEqual(view.passphrase_entry.props.get("state"), "normal")
+
+        # During Take 1 recording: disabled
+        view.is_recording = True
+        view._sync_passphrase_entry_state()
+        self.assertEqual(view.passphrase_entry.props.get("state"), "disabled")
+
+        # After 2 takes saved, Take 3 fails (empty audio): stays on Take 3 and passphrase stays disabled
+        view.is_recording = False
+        view.engine.add_take(self.synthetic_phrase_a, sample_rate=16000)
+        view.engine.add_take(self.synthetic_phrase_a, sample_rate=16000)
+        view.finish_take_recording()
+        self.assertEqual(len(view.engine.takes), 2)
+        self.assertEqual(view.record_button.props.get("text"), "Re-record Take 3")
+        self.assertEqual(view.passphrase_entry.props.get("state"), "disabled")
+
+        # After all 5 takes complete: passphrase is enabled again
+        for _ in range(3):
+            view.engine.add_take(self.synthetic_phrase_a, sample_rate=16000)
+        view._sync_passphrase_entry_state()
+        self.assertEqual(view.passphrase_entry.props.get("state"), "normal")
+
 
 if __name__ == "__main__":
     unittest.main()
