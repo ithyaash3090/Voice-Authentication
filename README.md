@@ -1,9 +1,9 @@
 # Windows 11 Offline Voice Authentication System
 
-[![Release](https://img.shields.io/github/v/release/ithyaash3090/Voice-Authentication?label=Windows%2011%20Release)](https://github.com/ithyaash3090/Voice-Authentication/releases/latest)
+[![Release](https://img.shields.io/badge/Windows%2011%20Release-v3.0.0-0284c7)](https://github.com/ithyaash3090/Voice-Authentication/releases/latest)
 [![Website](https://img.shields.io/badge/Website-Live%20Portal-0284c7)](https://ithyaash3090.github.io/Voice-Authentication/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4)](https://github.com/ithyaash3090/Voice-Authentication/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/ithyaash3090/Voice-Authentication/ci.yml?label=CI%20Build%20%26%20Tests)](https://github.com/ithyaash3090/Voice-Authentication/actions/workflows/ci.yml)
+[![CI Build & Tests](https://github.com/ithyaash3090/Voice-Authentication/actions/workflows/ci.yml/badge.svg)](https://github.com/ithyaash3090/Voice-Authentication/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 An offline, local-first biometric voice authentication system built for **Windows 11 (x64)** lock screen logon (`Win + L`). It verifies both **what you say** (offline Vosk passphrase spotting) and **who you are** (ECAPA-TDNN ONNX speaker embedding + spectral liveness anti-spoofing) entirely on your CPU with no cloud calls or GPU required.
@@ -105,7 +105,7 @@ Voice Authentication/
 
 - **100% Offline and Private**: All ASR decoding, voiceprint extraction, and speaker matching run locally on Windows 11 x64 CPU hardware (`< 150 MB` active delta, `~28.6 MB` idle background RAM).
 - **Fixed Biometric Security Threshold**: Enforces a fixed **0.60** ECAPA-TDNN cosine similarity threshold alongside an **>= 0.82** offline Vosk exact-passphrase gate and spectral liveness anti-spoofing.
-- **5–6 Vocal Modulation Enrollment**: Guided takes (`Normal`, `Soft / Morning`, `Firm / Clear`, `Fast Cadence`, `Varied Pitch`, plus optional **Add Sample (+1)** takes) paired with mandatory **Test Mic (2s)** and **Auto-Detect Mic** across `WASAPI`, `MME`, `DirectSound`, and `WDM-KS` devices.
+- **5–6 Vocal Modulation Enrollment**: Guided takes (`Normal`, `Soft / Morning`, `Firm / Clear`, `Fast Cadence`, `Varied Pitch`, plus optional **Add Sample (+1)** takes) with passphrase locking mid-enrollment, retry-on-current-take handling, mandatory **Test Mic (2s)**, and **Auto-Detect Mic** across `WASAPI`, `MME`, `DirectSound`, and `WDM-KS` devices.
 - **System Tray Background App**: Zero-dependency Win32 system tray icon ([enrollment_app/tray_icon.py](enrollment_app/tray_icon.py)) with minimize-to-tray behavior and quick open/exit controls.
 - **Hardware-Bound DPAPI Vault**: Stores Windows logon credentials encrypted via `CryptProtectData` bound to local machine entropy.
 - **Native Windows 11 Lock Screen Tile**: C++ V2 Credential Provider (`ICredentialProviderSetUserArray`, monochrome Fluent outline microphone glyph, `CREDENTIAL_PROVIDER_NO_DEFAULT` coexistence beside Windows Hello Face, PIN, and Password, plus `CredPackAuthenticationBufferW` LSA logon submission).
