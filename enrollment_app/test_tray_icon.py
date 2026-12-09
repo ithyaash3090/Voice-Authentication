@@ -91,8 +91,14 @@ class TestTrayIcon(unittest.TestCase):
             try:
                 self.assertIsNotNone(app.tray_controller)
                 self.assertTrue(app.tray_controller.icon_registered)
+                # G-Helper style: starts hidden in the tray, not cluttering the desktop
+                self.assertEqual(app.state(), "withdrawn")
 
-                app.hide_to_tray()
+                app.toggle_tray_window()
+                app.update_idletasks()
+                self.assertNotEqual(app.state(), "withdrawn")
+
+                app.toggle_tray_window()
                 app.update_idletasks()
                 self.assertEqual(app.state(), "withdrawn")
 
@@ -105,6 +111,23 @@ class TestTrayIcon(unittest.TestCase):
                 if tray_ref is not None:
                     self.assertFalse(tray_ref.icon_registered)
                     self.assertIn(NIM_DELETE, tray_msgs)
+
+    def test_ensure_admin_elevation_relaunches_when_not_admin(self):
+        from enrollment_app import app as app_mod
+
+        with patch.object(app_mod, "is_user_admin", return_value=False):
+            with patch.object(ctypes.windll.shell32, "ShellExecuteW", return_value=42) as mock_exec:
+                with patch.dict("os.environ", {}, clear=False):
+                    relaunched = app_mod.ensure_admin_elevation(["--tab", "setup"])
+                    self.assertTrue(relaunched)
+                    mock_exec.assert_called_once()
+                    args = mock_exec.call_args[0]
+                    self.assertEqual(args[1], "runas")
+
+        with patch.object(app_mod, "is_user_admin", return_value=True):
+            with patch.object(ctypes.windll.shell32, "ShellExecuteW") as mock_exec:
+                self.assertFalse(app_mod.ensure_admin_elevation([]))
+                mock_exec.assert_not_called()
 
 
 if __name__ == "__main__":

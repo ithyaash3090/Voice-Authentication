@@ -6,7 +6,9 @@ with live pre-flight diagnostics and zero terminal chrome for end users.
 
 from __future__ import annotations
 
+import ctypes
 import os
+import subprocess
 import sys
 import threading
 from typing import Dict, List, Optional, Tuple
@@ -479,15 +481,80 @@ class PlaceholderView(ctk.CTkFrame):
         ctk.CTkLabel(card, text=subtitle, font=font(13), text_color=PALETTE["text_secondary"], wraplength=480).pack(pady=(0, 20))
 
 
-class EnrollmentApp(ctk.CTk):
-    """Unified Windows 11 Fluent Desktop Application for Voice Authentication."""
+def is_user_admin() -> bool:
+    """Return True when the current Windows process holds Administrator privileges."""
+    if os.name != "nt":
+        return True
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
 
-    def __init__(self, start_minimized: bool = False, enable_tray: bool = True):
+
+def ensure_admin_elevation(argv: Optional[List[str]] = None) -> bool:
+    """Relaunch VoiceAuth elevated via Windows UAC when launched without Administrator privileges.
+
+    Returns True if an elevated relaunch was triggered (caller should exit), or False if
+    already elevated, running in non-Windows / headless test mode, or elevation was skipped.
+    """
+    if os.name != "nt" or os.environ.get("VOICEAUTH_NO_ELEVATE") == "1":
+        return False
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if "--no-elevate" in args_list or is_user_admin():
+        return False
+
+    if getattr(sys, "frozen", False):
+        exe_path = sys.executable
+        cli_args = args_list
+    else:
+        pyw_candidate = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        exe_path = pyw_candidate if os.path.isfile(pyw_candidate) else sys.executable
+        cli_args = ["-m", "enrollment_app.app", *args_list]
+
+    param_str = subprocess.list2cmdline(cli_args) if cli_args else ""
+    try:
+        rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe_path, param_str, BASE_DIR, 1)
+        return int(rc) > 32
+    except Exception:
+        return False
+
+
+def _signal_existing_tray_instance() -> Optional[Tuple[int, int]]:
+    """Acquire a single-instance mutex or signal the active VoiceAuth tray window to open."""
+    if os.name != "nt":
+        return None
+    try:
+        kernel32 = ctypes.windll.kernel32
+        mutex = kernel32.CreateMutexW(None, False, "Local\\VoiceAuthTraySingleInstance")
+        already_exists = kernel32.GetLastError() == 183  # ERROR_ALREADY_EXISTS
+        event = kernel32.CreateEventW(None, False, False, "Local\\VoiceAuthTrayShowEvent")
+        if already_exists:
+            if event:
+                kernel32.SetEvent(event)
+                kernel32.CloseHandle(event)
+            if mutex:
+                kernel32.CloseHandle(mutex)
+            return None
+        return (mutex, event)
+    except Exception:
+        return None
+
+
+class EnrollmentApp(ctk.CTk):
+    """Unified Windows 11 Fluent Tray Application for Voice Authentication."""
+
+    def __init__(self, start_minimized: bool = True, enable_tray: bool = True, single_instance_handles=None):
         super().__init__()
         self.title("Voice Authentication for Windows 11")
-        self.geometry("960x660")
-        self.minsize(880, 600)
+        self.geometry("940x640")
+        self.minsize(860, 580)
         self.configure(fg_color=PALETTE["bg_window"])
+        if os.name == "nt":
+            try:
+                # Keep VoiceAuth in the Windows System Tray (no desktop taskbar button, like G-Helper)
+                self.attributes("-toolwindow", True)
+            except Exception:
+                pass
 
         from enrollment_app.mic_config import resolve_preferred_device_index
         self.device_names, self.device_indices = self.get_input_devices()
@@ -498,14 +565,68 @@ class EnrollmentApp(ctk.CTk):
         self._active_key: Optional[str] = None
         self._tray_notified = False
         self._exiting = False
+        self._single_instance_handles = single_instance_handles
         self.tray_controller = None
 
         self._build_shell()
         self.show_view("overview")
         self._init_tray(enable_tray=enable_tray)
+        self._start_instance_listener()
 
         if start_minimized and self.tray_controller is not None:
             self.withdraw()
+            if self.tray_controller.icon_registered:
+                self._tray_notified = True
+                self.tray_controller.show_notification(
+                    "VoiceAuth Active in Tray (Administrator)" if is_user_admin() else "VoiceAuth Active in Tray",
+                    "Running near the Wi-Fi / Clock tray area. Click the VoiceAuth icon to open.",
+                )
+        else:
+            self._position_near_tray()
+
+    def _start_instance_listener(self):
+        if os.name != "nt" or not self._single_instance_handles:
+            return
+        _mutex, event_handle = self._single_instance_handles
+        if not event_handle:
+            return
+
+        def _wait_loop():
+            kernel32 = ctypes.windll.kernel32
+            while not self._exiting:
+                res = kernel32.WaitForSingleObject(event_handle, 500)
+                if res == 0 and not self._exiting:
+                    self._marshal_to_ui(self.restore_from_tray)
+
+        threading.Thread(target=_wait_loop, daemon=True).start()
+
+    def _position_near_tray(self):
+        """Anchor window cleanly at bottom-right above the taskbar near the Wi-Fi/Clock tray."""
+        try:
+            self.update_idletasks()
+            win_w = max(self.winfo_width(), 940)
+            win_h = max(self.winfo_height(), 640)
+            if os.name == "nt":
+                class _RECT(ctypes.Structure):
+                    _fields_ = [
+                        ("left", ctypes.c_long),
+                        ("top", ctypes.c_long),
+                        ("right", ctypes.c_long),
+                        ("bottom", ctypes.c_long),
+                    ]
+                rect = _RECT()
+                if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
+                    x = max(rect.left + 8, rect.right - win_w - 14)
+                    y = max(rect.top + 8, rect.bottom - win_h - 14)
+                    self.geometry(f"{win_w}x{win_h}+{x}+{y}")
+                    return
+            sw = self.winfo_screenwidth()
+            sh = self.winfo_screenheight()
+            x = max(8, sw - win_w - 18)
+            y = max(8, sh - win_h - 56)
+            self.geometry(f"{win_w}x{win_h}+{x}+{y}")
+        except Exception:
+            pass
 
     def _marshal_to_ui(self, fn):
         if self._exiting:
@@ -523,8 +644,9 @@ class EnrollmentApp(ctk.CTk):
             from enrollment_app.tray_icon import VoiceAuthTrayIcon
 
             tray = VoiceAuthTrayIcon(
-                tooltip="VoiceAuth for Windows 11",
+                tooltip="VoiceAuth (Administrator)" if is_user_admin() else "VoiceAuth for Windows 11",
                 on_open=lambda: self._marshal_to_ui(self.restore_from_tray),
+                on_toggle=lambda: self._marshal_to_ui(self.toggle_tray_window),
                 on_enroll=lambda: self._marshal_to_ui(lambda: self._open_tray_tab("enroll")),
                 on_settings=lambda: self._marshal_to_ui(lambda: self._open_tray_tab("settings")),
                 on_hide=lambda: self._marshal_to_ui(self.hide_to_tray),
@@ -540,6 +662,18 @@ class EnrollmentApp(ctk.CTk):
         except Exception:
             pass
         self.protocol("WM_DELETE_WINDOW", self.quit_application)
+
+    def toggle_tray_window(self):
+        """Toggle visibility cleanly when clicking the tray icon (G-Helper style)."""
+        if self._exiting:
+            return
+        try:
+            if self.state() == "withdrawn":
+                self.restore_from_tray()
+            else:
+                self.hide_to_tray()
+        except Exception:
+            self.restore_from_tray()
 
     def _open_tray_tab(self, tab_key: str):
         self.restore_from_tray()
@@ -560,10 +694,11 @@ class EnrollmentApp(ctk.CTk):
             )
 
     def restore_from_tray(self):
-        """Restore the desktop window cleanly from the Windows System Tray."""
+        """Restore the tray popup window anchored cleanly near the Windows System Tray."""
         if self._exiting:
             return
         try:
+            self._position_near_tray()
             self.deiconify()
             self.lift()
             self.focus_force()
@@ -581,6 +716,14 @@ class EnrollmentApp(ctk.CTk):
             except Exception:
                 pass
             self.tray_controller = None
+        if os.name == "nt" and self._single_instance_handles:
+            for handle in self._single_instance_handles:
+                if handle:
+                    try:
+                        ctypes.windll.kernel32.CloseHandle(handle)
+                    except Exception:
+                        pass
+            self._single_instance_handles = None
         super().destroy()
 
     def destroy(self):
@@ -742,12 +885,23 @@ class EnrollmentApp(ctk.CTk):
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Voice Authentication Desktop App")
+    parser = argparse.ArgumentParser(description="Voice Authentication System Tray App")
     parser.add_argument("--tab", default="overview", help="Initial navigation tab")
-    parser.add_argument("--minimized", "--tray", action="store_true", dest="minimized", help="Start minimized to Windows System Tray")
-    args, _ = parser.parse_known_args()
+    parser.add_argument("--show", action="store_true", help="Open window immediately instead of starting hidden in tray")
+    parser.add_argument("--minimized", "--tray", action="store_true", dest="minimized", help="Start hidden in Windows System Tray (default)")
+    parser.add_argument("--no-elevate", action="store_true", help="Skip automatic Administrator UAC elevation")
+    args, remaining = parser.parse_known_args()
 
-    app = EnrollmentApp(start_minimized=args.minimized)
+    if not args.no_elevate and ensure_admin_elevation():
+        sys.exit(0)
+
+    handles = _signal_existing_tray_instance()
+    if os.name == "nt" and handles is None:
+        # Existing tray instance was signaled to restore
+        sys.exit(0)
+
+    start_hidden = True if (args.minimized or not args.show) else False
+    app = EnrollmentApp(start_minimized=start_hidden, single_instance_handles=handles)
     if args.tab in dict(NAV_ITEMS):
         app.show_view(args.tab)
     app.mainloop()

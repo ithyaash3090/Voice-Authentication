@@ -198,6 +198,7 @@ class VoiceAuthTrayIcon:
         self,
         tooltip: str = "VoiceAuth for Windows 11",
         on_open: Optional[Callable[[], None]] = None,
+        on_toggle: Optional[Callable[[], None]] = None,
         on_enroll: Optional[Callable[[], None]] = None,
         on_settings: Optional[Callable[[], None]] = None,
         on_hide: Optional[Callable[[], None]] = None,
@@ -205,6 +206,7 @@ class VoiceAuthTrayIcon:
     ):
         self.tooltip = tooltip[:127]
         self.on_open = on_open
+        self.on_toggle = on_toggle or on_open
         self.on_enroll = on_enroll
         self.on_settings = on_settings
         self.on_hide = on_hide
@@ -400,7 +402,14 @@ class VoiceAuthTrayIcon:
         def wndproc(hwnd, msg, wparam, lparam):
             if msg == WM_TRAY_CALLBACK:
                 event = lparam & 0xFFFF
-                if event in (WM_LBUTTONUP, WM_LBUTTONDBLCLK):
+                if event == WM_LBUTTONUP:
+                    if self.on_toggle:
+                        try:
+                            self.on_toggle()
+                        except Exception:
+                            pass
+                    return 0
+                if event == WM_LBUTTONDBLCLK:
                     self._dispatch_action(IDM_OPEN)
                     return 0
                 if event in (WM_RBUTTONUP, WM_CONTEXTMENU):

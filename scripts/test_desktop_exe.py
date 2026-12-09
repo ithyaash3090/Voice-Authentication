@@ -23,6 +23,7 @@ class TestDesktopExeBundler(unittest.TestCase):
             cmd = build_pyinstaller_command(output_dir=tmp)
             self.assertIn("--windowed", cmd)
             self.assertIn("--noconsole", cmd)
+            self.assertIn("--uac-admin", cmd)
             self.assertIn("VoiceAuth", cmd)
             self.assertTrue(cmd[-1].endswith(os.path.join("enrollment_app", "app.py")))
 

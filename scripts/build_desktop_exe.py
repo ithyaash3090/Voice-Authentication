@@ -66,6 +66,7 @@ def build_pyinstaller_command(
         "--clean",
         "--windowed",
         "--noconsole",
+        "--uac-admin",
         "--name",
         "VoiceAuth",
         "--distpath",
