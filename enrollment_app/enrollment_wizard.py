@@ -893,9 +893,13 @@ class EnrollmentWizardView(ctk.CTkFrame):
             self.indicators_frame.grid_columnconfigure(i, weight=1)
             self.take_labels.append(lbl)
 
+        # Pack action buttons FIRST anchored at bottom so Record Take / Save are never clipped
+        self.btn_row = ctk.CTkFrame(self, fg_color="transparent")
+        self.btn_row.pack(side="bottom", pady=(6, 0), fill="x")
+
         # Status & Waveform Level Box
         self.status_box = ctk.CTkFrame(self, fg_color="#20242C", corner_radius=10, border_width=1, border_color="#2F3542")
-        self.status_box.pack(pady=12, fill="both", expand=True)
+        self.status_box.pack(pady=8, fill="both", expand=True)
 
         self.instruction_label = ctk.CTkLabel(
             self.status_box,
@@ -904,7 +908,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             wraplength=540,
             justify="center",
         )
-        self.instruction_label.pack(pady=(14, 4))
+        self.instruction_label.pack(pady=(10, 2))
 
         from enrollment_app.theme import MODULATION_PROMPTS, PALETTE
         first_title, first_hint = MODULATION_PROMPTS[0]
@@ -914,29 +918,29 @@ class EnrollmentWizardView(ctk.CTkFrame):
             font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
             text_color="#4CC2FF",
         )
-        self.modulation_prompt_label.pack(pady=(0, 8))
+        self.modulation_prompt_label.pack(pady=(0, 6))
 
         self.vad_pill = ctk.CTkLabel(
             self.status_box,
             text="MIC IDLE",
             width=150,
-            height=24,
-            corner_radius=12,
+            height=22,
+            corner_radius=11,
             fg_color=PALETTE["bg_card_alt"],
             text_color=PALETTE["text_secondary"],
             font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
         )
-        self.vad_pill.pack(pady=(0, 8))
+        self.vad_pill.pack(pady=(0, 6))
 
         ctk.CTkLabel(self.status_box, text="Acoustic Input Level", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack()
         self.level_bar = ctk.CTkProgressBar(self.status_box, width=480, height=10, progress_color="#4CC2FF")
         self.level_bar.set(0.0)
-        self.level_bar.pack(pady=(2, 10))
+        self.level_bar.pack(pady=(2, 6))
 
         ctk.CTkLabel(self.status_box, text="Take Progress", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack()
-        self.rec_progress = ctk.CTkProgressBar(self.status_box, width=480, height=12, progress_color="#0078D4")
+        self.rec_progress = ctk.CTkProgressBar(self.status_box, width=480, height=11, progress_color="#0078D4")
         self.rec_progress.set(0.0)
-        self.rec_progress.pack(pady=(2, 12))
+        self.rec_progress.pack(pady=(2, 8))
 
         self.metrics_label = ctk.CTkLabel(
             self.status_box,
@@ -944,11 +948,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             font=ctk.CTkFont(family="Segoe UI", size=12),
             text_color="#A1A9B8",
         )
-        self.metrics_label.pack(pady=(0, 14))
-
-        # Controls Row
-        self.btn_row = ctk.CTkFrame(self, fg_color="transparent")
-        self.btn_row.pack(pady=(4, 4), fill="x")
+        self.metrics_label.pack(pady=(0, 8))
 
         self.record_button = ctk.CTkButton(
             self.btn_row,
