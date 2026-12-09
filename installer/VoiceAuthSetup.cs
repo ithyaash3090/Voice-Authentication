@@ -3,12 +3,14 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("VoiceAuth for Windows 11 Setup")]
 [assembly: AssemblyDescription("Offline voice biometric authentication installer for Windows 11 x64.")]
@@ -143,35 +145,184 @@ namespace VoiceAuth.Installer
             worker.Start();
         }
 
-        private static string FindPythonExe(bool windowed)
+        private static string FindPythonExe(bool windowed, string preferredMinor = null)
         {
             string preferred = windowed ? "pythonw.exe" : "python.exe";
+            string[] versions = string.IsNullOrEmpty(preferredMinor)
+                ? new[] { "3.14", "3.13", "3.12", "3.11", "3.10" }
+                : new[] { preferredMinor };
+
+            // 1. Check Windows Registry (all-users HKLM and current-user HKCU)
+            RegistryHive[] hives = new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser };
+            foreach (string ver in versions)
+            {
+                foreach (RegistryHive hive in hives)
+                {
+                    try
+                    {
+                        using (RegistryKey baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
+                        using (RegistryKey installKey = baseKey.OpenSubKey(string.Format(@"SOFTWARE\Python\PythonCore\{0}\InstallPath", ver)))
+                        {
+                            if (installKey != null)
+                            {
+                                object exePathObj = windowed ? installKey.GetValue("WindowedExecutablePath") : installKey.GetValue("ExecutablePath");
+                                if (exePathObj != null && File.Exists(exePathObj.ToString()))
+                                {
+                                    return exePathObj.ToString();
+                                }
+                                object dirObj = installKey.GetValue(null);
+                                if (dirObj != null)
+                                {
+                                    string candidate = Path.Combine(dirObj.ToString().Trim(), preferred);
+                                    if (File.Exists(candidate))
+                                    {
+                                        return candidate;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            // 2. Check standard Windows Python installation directories
+            string[] folderNames = string.IsNullOrEmpty(preferredMinor)
+                ? new[] { "Python314", "Python313", "Python312", "Python311", "Python310" }
+                : new[] { "Python" + preferredMinor.Replace(".", "") };
+            string[] roots = new[]
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + @"\Programs\Python",
+            };
+            foreach (string root in roots)
+            {
+                if (string.IsNullOrEmpty(root)) continue;
+                foreach (string folder in folderNames)
+                {
+                    string candidate = Path.Combine(root, folder, preferred);
+                    if (File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+
+            // 3. Fallback to PATH lookup (ignoring WindowsApps Store alias)
+            if (string.IsNullOrEmpty(preferredMinor))
+            {
+                try
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo
+                    {
+                        FileName = "where.exe",
+                        Arguments = preferred,
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        CreateNoWindow = true,
+                    };
+                    using (Process p = Process.Start(psi))
+                    {
+                        string output = p.StandardOutput.ReadToEnd();
+                        p.WaitForExit(3000);
+                        foreach (string line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            string trimmed = line.Trim();
+                            if (File.Exists(trimmed) && !trimmed.Contains("WindowsApps"))
+                            {
+                                return trimmed;
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            return null;
+        }
+
+        private void EnsurePython314Installed()
+        {
+            string existingPy = FindPythonExe(false);
+            if (!string.IsNullOrEmpty(existingPy) && File.Exists(existingPy))
+            {
+                return;
+            }
+
+            SetState(52, "Installing Python 3.14 (x64) for VoiceAuth...");
             try
             {
-                ProcessStartInfo psi = new ProcessStartInfo
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                string tempPyInstaller = Path.Combine(Path.GetTempPath(), "python-3.14.0-amd64.exe");
+                using (WebClient wc = new WebClient())
                 {
-                    FileName = "where.exe",
-                    Arguments = preferred,
+                    wc.DownloadFile("https://www.python.org/ftp/python/3.14.0/python-3.14.0-amd64.exe", tempPyInstaller);
+                }
+                if (File.Exists(tempPyInstaller) && new FileInfo(tempPyInstaller).Length > 1000000)
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo
+                    {
+                        FileName = tempPyInstaller,
+                        Arguments = "/quiet InstallAllUsers=1 PrependPath=1 Include_test=0 Include_launcher=1",
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                    };
+                    using (Process p = Process.Start(psi))
+                    {
+                        p.WaitForExit(300000);
+                    }
+                }
+                try { File.Delete(tempPyInstaller); } catch { }
+            }
+            catch { }
+
+            string py314 = FindPythonExe(false, "3.14");
+            if (!string.IsNullOrEmpty(py314) && File.Exists(py314))
+            {
+                return;
+            }
+
+            // Secondary attempt via winget if python.org download was blocked
+            try
+            {
+                ProcessStartInfo wPsi = new ProcessStartInfo
+                {
+                    FileName = "winget",
+                    Arguments = "install -e --id Python.Python.3.14 --scope machine --silent --accept-package-agreements --accept-source-agreements",
                     UseShellExecute = false,
-                    RedirectStandardOutput = true,
                     CreateNoWindow = true,
                 };
-                using (Process p = Process.Start(psi))
+                using (Process wp = Process.Start(wPsi))
                 {
-                    string output = p.StandardOutput.ReadToEnd();
-                    p.WaitForExit(3000);
-                    foreach (string line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    wp.WaitForExit(300000);
+                }
+            }
+            catch { }
+        }
+
+        private static void PersistPythonPathForService(string installDir, string pyExe)
+        {
+            if (string.IsNullOrEmpty(pyExe) || !File.Exists(pyExe)) return;
+            try
+            {
+                string serviceDir = Path.Combine(installDir, "service");
+                Directory.CreateDirectory(serviceDir);
+                File.WriteAllText(Path.Combine(serviceDir, "python_path.txt"), pyExe, Encoding.UTF8);
+            }
+            catch { }
+
+            try
+            {
+                using (RegistryKey rk = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (RegistryKey sub = rk.CreateSubKey(@"SOFTWARE\VoiceAuthentication"))
+                {
+                    if (sub != null)
                     {
-                        string trimmed = line.Trim();
-                        if (File.Exists(trimmed) && !trimmed.Contains("WindowsApps"))
-                        {
-                            return trimmed;
-                        }
+                        sub.SetValue("PythonExe", pyExe, RegistryValueKind.String);
                     }
                 }
             }
             catch { }
-            return preferred;
         }
 
         private static void CreateShortcut(string shortcutPath, string targetPath, string arguments, string workingDir, string iconPath)
@@ -285,9 +436,18 @@ namespace VoiceAuth.Installer
                 }
                 try { File.Delete(tempZip); } catch { }
 
-                SetState(55, "Checking Python runtime dependencies...");
-                string pyExe = FindPythonExe(false);
-                string pywExe = FindPythonExe(true);
+                SetState(50, "Checking Python 3.14 runtime...");
+                EnsurePython314Installed();
+
+                SetState(58, "Checking Python runtime dependencies...");
+                string pyExe = FindPythonExe(false) ?? "python.exe";
+                string pywExe = FindPythonExe(true) ?? pyExe;
+                if (!File.Exists(pyExe))
+                {
+                    FinishWithError("Python 3.14+ was not found and could not be installed automatically. Connect to the internet and re-run setup.");
+                    return;
+                }
+                PersistPythonPathForService(_installDir, pyExe);
                 bool depsReady = false;
                 try
                 {
@@ -311,22 +471,43 @@ namespace VoiceAuth.Installer
                 string reqApp = Path.Combine(_installDir, "enrollment_app", "requirements.txt");
                 if (!depsReady && File.Exists(reqCore) && File.Exists(reqApp))
                 {
-                    SetState(60, "Installing Python runtime dependencies...");
+                    SetState(65, "Installing Python runtime dependencies...");
                     ProcessStartInfo pipPsi = new ProcessStartInfo
                     {
                         FileName = pyExe,
-                        Arguments = string.Format("-m pip install --quiet -r \"{0}\" -r \"{1}\"", reqCore, reqApp),
+                        Arguments = string.Format("-m pip install --quiet --upgrade -r \"{0}\" -r \"{1}\"", reqCore, reqApp),
                         WorkingDirectory = _installDir,
                         UseShellExecute = false,
                         CreateNoWindow = true,
                     };
                     using (Process pipProc = Process.Start(pipPsi))
                     {
-                        pipProc.WaitForExit(180000);
+                        pipProc.WaitForExit(240000);
                     }
                 }
 
-                SetState(75, "Securing user folder permissions & configuring tray startup...");
+                if (!_silent)
+                {
+                    SetState(78, "Installing VoiceAuthService & Lock Screen Provider...");
+                    try
+                    {
+                        ProcessStartInfo setupPsi = new ProcessStartInfo
+                        {
+                            FileName = pyExe,
+                            Arguments = "-m scripts.silent_setup",
+                            WorkingDirectory = _installDir,
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                        };
+                        using (Process setupProc = Process.Start(setupPsi))
+                        {
+                            setupProc.WaitForExit(120000);
+                        }
+                    }
+                    catch { }
+                }
+
+                SetState(88, "Securing user folder permissions & configuring tray startup...");
                 GrantUserInstallAccess(_installDir, _ownerAccount);
                 string iconPath = Path.Combine(_installDir, "voiceauth.ico");
 
