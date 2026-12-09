@@ -20,6 +20,33 @@ class TestFluentShell(unittest.TestCase):
         names, indices = query_input_devices()
         self.assertEqual(len(names), len(indices))
 
+    def test_step_views_expose_next_navigation_callbacks(self):
+        import ctypes
+        from unittest.mock import patch
+        from enrollment_app.app import EnrollmentApp
+
+        with patch.object(ctypes.windll.shell32, "Shell_NotifyIconW", return_value=True):
+            app = EnrollmentApp(start_minimized=True, enable_tray=False)
+            app.update_idletasks()
+            try:
+                app.show_view("setup")
+                setup_view = app._views["setup"]
+                self.assertEqual(setup_view.next_btn.winfo_manager(), "")
+                setup_view._on_next_clicked()
+                self.assertEqual(app._active_key, "enroll")
+
+                enroll_view = app._views["enroll"]
+                self.assertEqual(enroll_view.next_button.winfo_manager(), "")
+                enroll_view._on_next_clicked()
+                self.assertEqual(app._active_key, "security")
+
+                sec_view = app._views["security"]
+                self.assertEqual(sec_view.next_btn.winfo_manager(), "")
+                sec_view._on_next_clicked()
+                self.assertEqual(app._active_key, "overview")
+            finally:
+                app.destroy()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -39,9 +39,15 @@ def validate_vault_inputs(username: str, password: str, confirm: str) -> tuple[b
 class SecurityVaultView(ctk.CTkFrame):
     """Desktop GUI tab for DPAPI hardware-bound credential storage."""
 
-    def __init__(self, master, on_saved: Optional[Callable[[], None]] = None):
+    def __init__(
+        self,
+        master,
+        on_saved: Optional[Callable[[], None]] = None,
+        on_next: Optional[Callable[[], None]] = None,
+    ):
         super().__init__(master, fg_color="transparent")
         self.on_saved = on_saved
+        self.on_next = on_next
         self._build_ui()
 
     def _build_ui(self):
@@ -115,8 +121,11 @@ class SecurityVaultView(ctk.CTkFrame):
         )
         self.feedback_label.pack(fill="x", padx=22, pady=(0, 14))
 
+        btn_row = ctk.CTkFrame(card, fg_color="transparent")
+        btn_row.pack(fill="x", padx=22, pady=(0, 20))
+
         self.save_btn = ctk.CTkButton(
-            card,
+            btn_row,
             text="Encrypt & Save to DPAPI Vault",
             height=40,
             fg_color=PALETTE["accent"],
@@ -124,7 +133,21 @@ class SecurityVaultView(ctk.CTkFrame):
             font=font(13, "bold"),
             command=self._on_save,
         )
-        self.save_btn.pack(anchor="w", padx=22, pady=(0, 20))
+        self.save_btn.pack(side="left")
+
+        self.next_btn = ctk.CTkButton(
+            btn_row,
+            text="Next: Finish & Overview ->",
+            height=40,
+            fg_color=PALETTE["success"],
+            hover_color="#18883C",
+            font=font(13, "bold"),
+            command=self._on_next_clicked,
+        )
+
+    def _on_next_clicked(self):
+        if self.on_next:
+            self.on_next()
 
     def _toggle_mask(self):
         ch = "" if self.show_var.get() else "*"
@@ -156,6 +179,8 @@ class SecurityVaultView(ctk.CTkFrame):
                         text_color=PALETTE["success"],
                     )
                     self.feedback_label.configure(text=res_msg, text_color=PALETTE["success"])
+                    if self.on_next and not self.next_btn.winfo_manager():
+                        self.next_btn.pack(side="right")
                     if self.on_saved:
                         self.on_saved()
                 else:

@@ -800,7 +800,11 @@ class EnrollmentApp(ctk.CTk):
         if key == "setup":
             try:
                 from enrollment_app.setup_wizard import SetupWizardView
-                return SetupWizardView(self.content, on_complete=self.refresh_overview)
+                return SetupWizardView(
+                    self.content,
+                    on_complete=self.refresh_overview,
+                    on_next=lambda: self.show_view("enroll"),
+                )
             except ImportError:
                 return PlaceholderView(self.content, "One-Click Setup", "Setup orchestrator module loads here.")
 
@@ -828,6 +832,7 @@ class EnrollmentApp(ctk.CTk):
                     on_device_changed=self._handle_device_changed,
                     on_back_callback=lambda: self.show_view("overview"),
                     on_complete_callback=lambda _path: self.refresh_overview(),
+                    on_next_callback=lambda: self.show_view("security"),
                 )
             except Exception as exc:
                 return PlaceholderView(self.content, "Voice Enrollment", f"Unable to load Enrollment view: {exc}")
@@ -835,7 +840,11 @@ class EnrollmentApp(ctk.CTk):
         if key == "security":
             try:
                 from enrollment_app.security_view import SecurityVaultView
-                return SecurityVaultView(self.content, on_saved=self.refresh_overview)
+                return SecurityVaultView(
+                    self.content,
+                    on_saved=self.refresh_overview,
+                    on_next=lambda: self.show_view("overview"),
+                )
             except ImportError:
                 return PlaceholderView(self.content, "DPAPI Password Vault", "Password vault view loads here.")
 

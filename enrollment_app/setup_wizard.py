@@ -63,9 +63,15 @@ def execute_inapp_setup_pipeline(
 class SetupWizardView(ctk.CTkFrame):
     """GUI view for one-click Windows 11 setup with zero terminal popups."""
 
-    def __init__(self, master, on_complete: Optional[Callable[[], None]] = None):
+    def __init__(
+        self,
+        master,
+        on_complete: Optional[Callable[[], None]] = None,
+        on_next: Optional[Callable[[], None]] = None,
+    ):
         super().__init__(master, fg_color="transparent")
         self.on_complete = on_complete
+        self.on_next = on_next
         self._is_running = False
         self._build_ui()
 
@@ -144,6 +150,20 @@ class SetupWizardView(ctk.CTkFrame):
         )
         self.install_btn.pack(side="left")
 
+        self.next_btn = ctk.CTkButton(
+            btn_row,
+            text="Next: Enroll Voice ->",
+            height=40,
+            fg_color=PALETTE["success"],
+            hover_color="#18883C",
+            font=font(13, "bold"),
+            command=self._on_next_clicked,
+        )
+
+    def _on_next_clicked(self):
+        if self.on_next:
+            self.on_next()
+
     def _append_log(self, line: str):
         self.log_box.configure(state="normal")
         self.log_box.insert("end", line + "\n")
@@ -186,6 +206,8 @@ class SetupWizardView(ctk.CTkFrame):
                 self.install_btn.configure(state="normal", text="Re-run Setup")
                 if ok:
                     self.status_label.configure(text=msg, text_color=PALETTE["success"])
+                    if self.on_next and not self.next_btn.winfo_manager():
+                        self.next_btn.pack(side="right")
                     if self.on_complete:
                         self.on_complete()
                 else:

@@ -698,6 +698,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
         username: str = "user",
         on_complete_callback=None,
         on_back_callback=None,
+        on_next_callback=None,
         device_names: Optional[List[str]] = None,
         device_indices: Optional[List[Optional[int]]] = None,
         on_device_changed=None,
@@ -708,6 +709,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
         self.username = username
         self.on_complete_callback = on_complete_callback
         self.on_back_callback = on_back_callback
+        self.on_next_callback = on_next_callback
         self.on_device_changed = on_device_changed
 
         if device_names is None or device_indices is None:
@@ -993,6 +995,20 @@ class EnrollmentWizardView(ctk.CTkFrame):
             font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
         )
         self.add_sample_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
+
+        self.next_button = ctk.CTkButton(
+            self.btn_row,
+            text="Next: Password Vault ->",
+            command=self._on_next_clicked,
+            height=40,
+            fg_color="#0078D4",
+            hover_color="#1886DC",
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+        )
+
+    def _on_next_clicked(self):
+        if self.on_next_callback:
+            self.on_next_callback()
 
     def run_auto_detect_mic(self):
         """Probe available microphones in the background and select the first working endpoint."""
@@ -1411,6 +1427,8 @@ class EnrollmentWizardView(ctk.CTkFrame):
                 text_color="#2ECC71",
             )
             self._sync_passphrase_entry_state()
+            if self.on_next_callback and not self.next_button.winfo_manager():
+                self.next_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
             if self.on_complete_callback:
                 self.on_complete_callback(profile)
         except PermissionError as pe:
