@@ -286,48 +286,37 @@
     </section>
 
     <!-- Biometric Model & Measured Performance -->
-    <section class="section" id="model">
-      <div class="section-header">
+    <section class="section" id="model" style="padding:36px 0;">
+      <div class="section-header" style="margin-bottom:16px;">
         <span class="section-kicker">Core Biometric Engine</span>
         <h2>Offline Voice Model &amp; CPU Benchmarks</h2>
-        <p>Every sign-in runs three checks locally on CPU in ~280 ms with no GPU or internet connection.</p>
+        <p>Local CPU verification with zero cloud or GPU calls.</p>
       </div>
 
-      <div class="grid-3" style="margin-bottom:16px;">
-        <div class="card card-coral">
-          <h3>ECAPA-TDNN Speaker Model</h3>
-          <p>Extracts 192-dim L2-normalized voiceprints from 5–6 enrolled vocal variations using top-k &amp; centroid cosine scoring (<span class="mono-tag">ecapa_tdnn.onnx</span>).</p>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:12px; align-items:stretch;">
+        <div class="card" style="padding:14px 16px;">
+          <div class="spec-row"><strong>ECAPA-TDNN</strong><span>192-dim voiceprint &middot; 0.60 gate</span></div>
+          <div class="spec-row"><strong>Vosk ASR</strong><span>Offline exact phrase (&ge; 0.82)</span></div>
+          <div class="spec-row" style="border-bottom:none; padding-bottom:0;"><strong>Liveness &amp; Vault</strong><span>Anti-replay + DPAPI</span></div>
         </div>
-        <div class="card card-mint">
-          <h3>Vosk Exact-Phrase Gate</h3>
-          <p>Enforces exact passphrase matching (&ge; 0.82 confidence) with RMS gain normalization before speaker scoring (<span class="mono-tag">vosk-small-en-us</span>).</p>
-        </div>
-        <div class="card card-sky">
-          <h3>Anti-Spoofing &amp; DPAPI Vault</h3>
-          <p>Blocks recorded speaker replays via spectral liveness analysis and stores Windows credentials in hardware-bound DPAPI (<span class="mono-tag">vault.dat</span>).</p>
-        </div>
-      </div>
 
-      <div class="grid-4">
-        <div class="card card-coral">
-          <div class="metric-value">0.00%</div>
-          <div class="metric-label">False Acceptance</div>
-          <p>0 accepts across 49 impostor profiles.</p>
-        </div>
-        <div class="card card-mint">
-          <div class="metric-value">2.22%</div>
-          <div class="metric-label">False Rejection</div>
-          <p>Tested across 30–45 dB room noise.</p>
-        </div>
-        <div class="card card-sky">
-          <div class="metric-value">~280 ms</div>
-          <div class="metric-label">CPU Inference</div>
-          <p>ECAPA-TDNN (&lt; 60 ms) + Vosk (~25 ms).</p>
-        </div>
-        <div class="card card-amber">
-          <div class="metric-value">28.6 MB</div>
-          <div class="metric-label">Idle Background RAM</div>
-          <p>~335 MB active worker during unlock.</p>
+        <div class="card" style="padding:14px 16px; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; align-content:center;">
+          <div style="padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface-strong);">
+            <div style="font-size:1.15rem; font-weight:800; color:var(--text);">0.00%</div>
+            <div style="font-size:0.76rem; color:var(--accent); font-weight:600;">False Acceptance</div>
+          </div>
+          <div style="padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface-strong);">
+            <div style="font-size:1.15rem; font-weight:800; color:var(--text);">2.22%</div>
+            <div style="font-size:0.76rem; color:var(--accent); font-weight:600;">False Rejection</div>
+          </div>
+          <div style="padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface-strong);">
+            <div style="font-size:1.15rem; font-weight:800; color:var(--text);">~280 ms</div>
+            <div style="font-size:0.76rem; color:var(--accent); font-weight:600;">CPU Inference</div>
+          </div>
+          <div style="padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface-strong);">
+            <div style="font-size:1.15rem; font-weight:800; color:var(--text);">28.6 MB</div>
+            <div style="font-size:0.76rem; color:var(--accent); font-weight:600;">Idle RAM</div>
+          </div>
         </div>
       </div>
     </section>
