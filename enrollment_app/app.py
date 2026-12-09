@@ -551,8 +551,9 @@ class EnrollmentApp(ctk.CTk):
         self.configure(fg_color=PALETTE["bg_window"])
         if os.name == "nt":
             try:
-                # Keep VoiceAuth in the Windows System Tray (no desktop taskbar button, like G-Helper)
-                self.attributes("-toolwindow", True)
+                # Borderless Fluent popup (no taskbar button, no legacy red square toolwindow X)
+                self.overrideredirect(True)
+                self._apply_win11_rounded_corners()
             except Exception:
                 pass
 
@@ -733,13 +734,91 @@ class EnrollmentApp(ctk.CTk):
     def get_input_devices(self) -> Tuple[List[str], List[Optional[int]]]:
         return query_input_devices()
 
+    def _apply_win11_rounded_corners(self):
+        """Enable native Windows 11 DWM rounded corners on borderless tray popup."""
+        if os.name != "nt":
+            return
+        try:
+            self.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
+            dwm_round = ctypes.c_int(2)  # DWMWCP_ROUND
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                ctypes.c_void_p(hwnd), 33, ctypes.byref(dwm_round), ctypes.sizeof(dwm_round)
+            )
+            border_color = ctypes.c_uint32(0x003D322B)  # Subtle dark slate border (COLORREF 0x00BBGGRR)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                ctypes.c_void_p(hwnd), 34, ctypes.byref(border_color), ctypes.sizeof(border_color)
+            )
+        except Exception:
+            pass
+
+    def _start_drag(self, event):
+        self._drag_origin_x = event.x_root - self.winfo_x()
+        self._drag_origin_y = event.y_root - self.winfo_y()
+
+    def _on_drag(self, event):
+        try:
+            x = event.x_root - getattr(self, "_drag_origin_x", 0)
+            y = event.y_root - getattr(self, "_drag_origin_y", 0)
+            self.geometry(f"+{x}+{y}")
+        except Exception:
+            pass
+
     def _build_shell(self):
         self.grid_columnconfigure(1, weight=1)
-        self.grid_rowconfigure(0, weight=1)
+        self.grid_rowconfigure(0, weight=0)
+        self.grid_rowconfigure(1, weight=1)
+
+        # Custom Windows 11 Fluent Title Bar (draggable + sleek close/hide controls)
+        self.titlebar = ctk.CTkFrame(self, height=36, corner_radius=0, fg_color=PALETTE["bg_sidebar"])
+        self.titlebar.grid(row=0, column=0, columnspan=2, sticky="ew")
+        self.titlebar.grid_propagate(False)
+
+        title_text = "VoiceAuth  •  Administrator" if is_user_admin() else "VoiceAuth for Windows 11"
+        self.titlebar_label = ctk.CTkLabel(
+            self.titlebar,
+            text=title_text,
+            font=font(11, "bold"),
+            text_color=PALETTE["text_muted"],
+            anchor="w",
+        )
+        self.titlebar_label.pack(side="left", padx=14)
+
+        self.close_btn = ctk.CTkButton(
+            self.titlebar,
+            text="✕",
+            width=34,
+            height=26,
+            corner_radius=7,
+            fg_color="transparent",
+            hover_color="#c42b1c",
+            text_color=PALETTE["text_secondary"],
+            font=font(12, "bold"),
+            command=self.hide_to_tray,
+        )
+        self.close_btn.pack(side="right", padx=(2, 8), pady=5)
+
+        self.min_btn = ctk.CTkButton(
+            self.titlebar,
+            text="—",
+            width=34,
+            height=26,
+            corner_radius=7,
+            fg_color="transparent",
+            hover_color=PALETTE["bg_card_alt"],
+            text_color=PALETTE["text_secondary"],
+            font=font(11, "bold"),
+            command=self.hide_to_tray,
+        )
+        self.min_btn.pack(side="right", padx=2, pady=5)
+
+        for drag_w in (self.titlebar, self.titlebar_label):
+            drag_w.bind("<ButtonPress-1>", self._start_drag)
+            drag_w.bind("<B1-Motion>", self._on_drag)
 
         # Left Navigation Sidebar
         self.sidebar = ctk.CTkFrame(self, width=220, corner_radius=0, fg_color=PALETTE["bg_sidebar"])
-        self.sidebar.grid(row=0, column=0, sticky="nsew")
+        self.sidebar.grid(row=1, column=0, sticky="nsew")
         self.sidebar.grid_propagate(False)
 
         brand = ctk.CTkFrame(self.sidebar, fg_color="transparent")
@@ -785,7 +864,7 @@ class EnrollmentApp(ctk.CTk):
 
         # Main Content Area
         self.content = ctk.CTkFrame(self, fg_color="transparent")
-        self.content.grid(row=0, column=1, sticky="nsew", padx=24, pady=22)
+        self.content.grid(row=1, column=1, sticky="nsew", padx=24, pady=(12, 22))
 
     def set_global_status(self, text: str, ready: bool):
         if ready:
