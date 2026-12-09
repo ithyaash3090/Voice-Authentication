@@ -1244,11 +1244,10 @@ HRESULT VoiceCredential::PackageLogonData(
         return hrErr;
     }
 
-    if (_cpus == CPUS_UNLOCK_WORKSTATION && cbPacked >= sizeof(KERB_INTERACTIVE_UNLOCK_LOGON))
-    {
-        PKERB_INTERACTIVE_UNLOCK_LOGON pUnlock = reinterpret_cast<PKERB_INTERACTIVE_UNLOCK_LOGON>(pBuffer);
-        pUnlock->Logon.MessageType = KerbWorkstationUnlockLogon;
-    }
+    // CredPackAuthenticationBufferW(0, ...) packs KERB_INTERACTIVE_LOGON (MessageType=2),
+    // which is valid for both CPUS_LOGON and CPUS_UNLOCK_WORKSTATION. Do NOT overwrite
+    // MessageType to KerbWorkstationUnlockLogon without the extra LUID LogonId header,
+    // or LSA rejects the buffer with STATUS_INVALID_PARAMETER ("The parameter is incorrect.").
 
     pcpcs->ulAuthenticationPackage = LookupMsv10PackageId(pszDomain);
     pcpcs->clsidCredentialProvider = CLSID_VoiceCredentialProvider;

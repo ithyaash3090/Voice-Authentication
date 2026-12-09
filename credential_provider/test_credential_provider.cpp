@@ -212,6 +212,21 @@ int main()
 
         // Clean up CoTaskMemAlloc allocated serialization buffer
         CoTaskMemFree(cpcs.rgbSerialization);
+
+        // Regression test: CPUS_UNLOCK_WORKSTATION (Win+L) must preserve MsV1_0InteractiveLogon (2)
+        // so LSA does not fail with STATUS_INVALID_PARAMETER ("The parameter is incorrect.")
+        VoiceCredential* pUnlockCred = new VoiceCredential();
+        assert(SUCCEEDED(pUnlockCred->Initialize(CPUS_UNLOCK_WORKSTATION)));
+        pUnlockCred->SimulateAuthSuccess(L"TestUser", L"TestPassword123!");
+        CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE cpgsrUnlock = CPGSR_NO_CREDENTIAL_FINISHED;
+        CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION cpcsUnlock = {};
+        assert(SUCCEEDED(pUnlockCred->GetSerialization(&cpgsrUnlock, &cpcsUnlock, nullptr, nullptr)));
+        assert(cpgsrUnlock == CPGSR_RETURN_CREDENTIAL_FINISHED);
+        assert(cpcsUnlock.rgbSerialization != nullptr);
+        PMSV1_0_INTERACTIVE_LOGON pUnlockLogon = (PMSV1_0_INTERACTIVE_LOGON)cpcsUnlock.rgbSerialization;
+        assert(pUnlockLogon->MessageType == MsV1_0InteractiveLogon);
+        CoTaskMemFree(cpcsUnlock.rgbSerialization);
+        pUnlockCred->Release();
     }
     std::cout << "       LSA Serialization test PASSED." << std::endl;
 
