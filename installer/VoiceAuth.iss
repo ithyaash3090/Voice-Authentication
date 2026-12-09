@@ -1,5 +1,5 @@
 ; installer/VoiceAuth.iss - Single-Click Windows 11 Installer Script (Issue 37)
-; Builds VoiceAuth-Setup.exe with Start Menu & Desktop shortcuts and auto-launches VoiceAuth.exe.
+; Builds VoiceAuth-Setup.exe with Start Menu & Tray Startup integration (no Desktop shortcut).
 
 #define MyAppName "Voice Authentication for Windows 11"
 #define MyAppShortName "VoiceAuth"
@@ -31,9 +31,6 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
-[Tasks]
-Name: "desktopicon"; Description: "Create a &Desktop shortcut for VoiceAuth"; GroupDescription: "Additional icons:"; Flags: checkedonce
-
 [Files]
 Source: "..\dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\service\VoiceAuthService.exe"; DestDir: "{app}\service"; Flags: ignoreversion
@@ -50,7 +47,7 @@ Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\Uninstall {#MyAppShortName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{userstartup}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent

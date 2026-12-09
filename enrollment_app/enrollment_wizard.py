@@ -893,9 +893,13 @@ class EnrollmentWizardView(ctk.CTkFrame):
             self.indicators_frame.grid_columnconfigure(i, weight=1)
             self.take_labels.append(lbl)
 
+        # Pack action buttons FIRST anchored at bottom so Record Take / Save are never clipped
+        self.btn_row = ctk.CTkFrame(self, fg_color="transparent")
+        self.btn_row.pack(side="bottom", pady=(6, 0), fill="x")
+
         # Status & Waveform Level Box
         self.status_box = ctk.CTkFrame(self, fg_color="#20242C", corner_radius=10, border_width=1, border_color="#2F3542")
-        self.status_box.pack(pady=12, fill="both", expand=True)
+        self.status_box.pack(pady=8, fill="both", expand=True)
 
         self.instruction_label = ctk.CTkLabel(
             self.status_box,
@@ -904,7 +908,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             wraplength=540,
             justify="center",
         )
-        self.instruction_label.pack(pady=(14, 4))
+        self.instruction_label.pack(pady=(10, 2))
 
         from enrollment_app.theme import MODULATION_PROMPTS, PALETTE
         first_title, first_hint = MODULATION_PROMPTS[0]
@@ -914,29 +918,38 @@ class EnrollmentWizardView(ctk.CTkFrame):
             font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
             text_color="#4CC2FF",
         )
-        self.modulation_prompt_label.pack(pady=(0, 8))
+        self.modulation_prompt_label.pack(pady=(0, 6))
 
         self.vad_pill = ctk.CTkLabel(
             self.status_box,
             text="MIC IDLE",
             width=150,
-            height=24,
-            corner_radius=12,
+            height=22,
+            corner_radius=11,
             fg_color=PALETTE["bg_card_alt"],
             text_color=PALETTE["text_secondary"],
             font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
         )
-        self.vad_pill.pack(pady=(0, 8))
+        self.vad_pill.pack(pady=(0, 6))
 
-        ctk.CTkLabel(self.status_box, text="Acoustic Input Level", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack()
-        self.level_bar = ctk.CTkProgressBar(self.status_box, width=480, height=10, progress_color="#4CC2FF")
+        bars_row = ctk.CTkFrame(self.status_box, fg_color="transparent")
+        bars_row.pack(fill="x", padx=20, pady=(2, 6))
+        bars_row.grid_columnconfigure(0, weight=1)
+        bars_row.grid_columnconfigure(1, weight=1)
+
+        left_bar = ctk.CTkFrame(bars_row, fg_color="transparent")
+        left_bar.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+        ctk.CTkLabel(left_bar, text="Acoustic Input Level", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack(anchor="w")
+        self.level_bar = ctk.CTkProgressBar(left_bar, height=10, progress_color="#4CC2FF")
         self.level_bar.set(0.0)
-        self.level_bar.pack(pady=(2, 10))
+        self.level_bar.pack(fill="x", pady=(3, 0))
 
-        ctk.CTkLabel(self.status_box, text="Take Progress", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack()
-        self.rec_progress = ctk.CTkProgressBar(self.status_box, width=480, height=12, progress_color="#0078D4")
+        right_bar = ctk.CTkFrame(bars_row, fg_color="transparent")
+        right_bar.grid(row=0, column=1, sticky="ew", padx=(8, 0))
+        ctk.CTkLabel(right_bar, text="Take Progress", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack(anchor="w")
+        self.rec_progress = ctk.CTkProgressBar(right_bar, height=10, progress_color="#0078D4")
         self.rec_progress.set(0.0)
-        self.rec_progress.pack(pady=(2, 12))
+        self.rec_progress.pack(fill="x", pady=(3, 0))
 
         self.metrics_label = ctk.CTkLabel(
             self.status_box,
@@ -944,11 +957,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             font=ctk.CTkFont(family="Segoe UI", size=12),
             text_color="#A1A9B8",
         )
-        self.metrics_label.pack(pady=(0, 14))
-
-        # Controls Row
-        self.btn_row = ctk.CTkFrame(self, fg_color="transparent")
-        self.btn_row.pack(pady=(4, 4), fill="x")
+        self.metrics_label.pack(pady=(2, 8))
 
         self.record_button = ctk.CTkButton(
             self.btn_row,
@@ -994,7 +1003,18 @@ class EnrollmentWizardView(ctk.CTkFrame):
             hover_color="#2F3542",
             font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
         )
-        self.add_sample_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
+        self.add_sample_button.pack(side="left", fill="x", expand=True, padx=4)
+
+        self.reset_takes_button = ctk.CTkButton(
+            self.btn_row,
+            text="Reset Takes",
+            command=self.reset_enrollment_takes,
+            height=40,
+            fg_color="#262B35",
+            hover_color="#7A2E2E",
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+        )
+        self.reset_takes_button.pack(side="left", fill="x", expand=True, padx=(4, 0))
 
         self.next_button = ctk.CTkButton(
             self.btn_row,
@@ -1120,15 +1140,22 @@ class EnrollmentWizardView(ctk.CTkFrame):
         )
         self.rec_progress.set(0.0)
         self.level_bar.set(0.0)
+        if hasattr(self, "next_button") and self.next_button.winfo_manager():
+            self.next_button.pack_forget()
         if hasattr(self, "vad_pill"):
-            self.vad_pill.configure(text="MIC IDLE", fg_color=PALETTE["card"], text_color=PALETTE["text_muted"])
+            self.vad_pill.configure(text="MIC IDLE", fg_color=PALETTE["bg_card_alt"], text_color=PALETTE["text_secondary"])
         if hasattr(self, "modulation_prompt_label") and MODULATION_PROMPTS:
             m_title, m_hint = MODULATION_PROMPTS[0]
             self.modulation_prompt_label.configure(text=f"Style Guide ({m_title}): {m_hint}")
+        if hasattr(self, "instruction_label"):
+            self.instruction_label.configure(
+                text="Takes reset to Take 1. Click 'Record Take 1' when ready.",
+                text_color="#4CC2FF",
+            )
         if hasattr(self, "metrics_label"):
             self.metrics_label.configure(
-                text="Acoustic Status: Ready for Take 1",
-                text_color="gray75",
+                text="Single Voice Check: Ready | Phrase Match: Ready",
+                text_color="#A1A9B8",
             )
 
     def _handle_stream_error(self, error_msg: str):

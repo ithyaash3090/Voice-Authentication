@@ -243,8 +243,8 @@ namespace VoiceAuth.Installer
 
         private void EnsurePython314Installed()
         {
-            string py314 = FindPythonExe(false, "3.14");
-            if (!string.IsNullOrEmpty(py314) && File.Exists(py314))
+            string existingPy = FindPythonExe(false);
+            if (!string.IsNullOrEmpty(existingPy) && File.Exists(existingPy))
             {
                 return;
             }
@@ -276,7 +276,7 @@ namespace VoiceAuth.Installer
             }
             catch { }
 
-            py314 = FindPythonExe(false, "3.14");
+            string py314 = FindPythonExe(false, "3.14");
             if (!string.IsNullOrEmpty(py314) && File.Exists(py314))
             {
                 return;
@@ -374,10 +374,31 @@ namespace VoiceAuth.Installer
             catch { }
         }
 
+        private static void StopRunningTrayApp()
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'VoiceAuth.exe') -or ($_.Name -match '^pythonw?\\.exe$' -and $_.CommandLine -like '*enrollment_app*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                using (Process p = Process.Start(psi))
+                {
+                    p.WaitForExit(5000);
+                }
+            }
+            catch { }
+        }
+
         private void RunInstall()
         {
             try
             {
+                SetState(10, "Closing any active VoiceAuth tray window before updating...");
+                StopRunningTrayApp();
                 SetState(15, "Extracting VoiceAuth files to " + _installDir + "...");
                 Directory.CreateDirectory(_installDir);
                 GrantUserInstallAccess(_installDir, _ownerAccount);
@@ -465,33 +486,46 @@ namespace VoiceAuth.Installer
                     }
                 }
 
-                SetState(78, "Installing VoiceAuthService & Lock Screen Provider...");
-                try
+                if (!_silent)
                 {
-                    ProcessStartInfo setupPsi = new ProcessStartInfo
+                    SetState(78, "Installing VoiceAuthService & Lock Screen Provider...");
+                    try
                     {
-                        FileName = pyExe,
-                        Arguments = "-m scripts.silent_setup",
-                        WorkingDirectory = _installDir,
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                    };
-                    using (Process setupProc = Process.Start(setupPsi))
-                    {
-                        setupProc.WaitForExit(120000);
+                        ProcessStartInfo setupPsi = new ProcessStartInfo
+                        {
+                            FileName = pyExe,
+                            Arguments = "-m scripts.silent_setup",
+                            WorkingDirectory = _installDir,
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                        };
+                        using (Process setupProc = Process.Start(setupPsi))
+                        {
+                            setupProc.WaitForExit(120000);
+                        }
                     }
+                    catch { }
                 }
-                catch { }
 
-                SetState(88, "Securing user folder permissions & creating shortcuts...");
+                SetState(88, "Securing user folder permissions & configuring tray startup...");
                 GrantUserInstallAccess(_installDir, _ownerAccount);
                 string iconPath = Path.Combine(_installDir, "voiceauth.ico");
-                string desktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "VoiceAuth.lnk");
-                CreateShortcut(desktopLnk, pywExe, "-m enrollment_app.app", _installDir, iconPath);
+
+                // Do not clutter the Windows Desktop; remove any stale Desktop shortcut
+                try
+                {
+                    string staleDesktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "VoiceAuth.lnk");
+                    if (File.Exists(staleDesktopLnk)) File.Delete(staleDesktopLnk);
+                }
+                catch { }
 
                 string startMenuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", "VoiceAuth");
                 Directory.CreateDirectory(startMenuDir);
                 CreateShortcut(Path.Combine(startMenuDir, "VoiceAuth.lnk"), pywExe, "-m enrollment_app.app", _installDir, iconPath);
+
+                // Register Start-in-Tray shortcut in Windows Startup folder (G-Helper style)
+                string startupLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "VoiceAuth.lnk");
+                CreateShortcut(startupLnk, pywExe, "-m enrollment_app.app", _installDir, iconPath);
 
                 SetState(95, "Launching VoiceAuth...");
                 if (!_silent)

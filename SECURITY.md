@@ -21,3 +21,11 @@ Because this project integrates directly with **Windows 11 LogonUI** and **Windo
 Please **do not** disclose security vulnerabilities (especially Credential Provider crashes, privilege escalation, or DPAPI bypasses) in public GitHub issues.
 
 Report privately via GitHub Security Advisories (`Security -> Advisories -> New draft security advisory`) in this repository, including reproduction steps and affected files. Maintainers (`@ithyaash3090`, `@rohitravi24`) aim to acknowledge reports within 48 hours.
+
+## Code Signing Policy
+
+Free code signing is provided by [SignPath.io](https://signpath.io/), using a certificate by [SignPath Foundation](https://signpath.org), when configured in repository release secrets.
+
+- **Committers & Reviewers:** `@ithyaash3090`, `@rohitravi24`
+- **Approvers:** `@ithyaash3090`, `@rohitravi24`
+- **Privacy Policy:** VoiceAuth runs 100% offline with zero telemetry or network transmission of voice data, embeddings, or Windows credentials.

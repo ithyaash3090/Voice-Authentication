@@ -14,7 +14,8 @@ class TestInstallerBundle(unittest.TestCase):
         with open(iss_path, "r", encoding="utf-8") as f:
             content = f.read()
         self.assertIn("OutputBaseFilename=VoiceAuth-Setup", content)
-        self.assertIn("{autodesktop}", content)
+        self.assertNotIn("{autodesktop}", content)
+        self.assertIn("{userstartup}", content)
         self.assertIn("postinstall", content)
         self.assertIn("VoiceAuth.exe", content)
 

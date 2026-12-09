@@ -205,6 +205,30 @@ class TestAppUpdater(unittest.TestCase):
             self.assertTrue(res.update_available)
             self.assertTrue(res.same_version_update)
 
+    def test_cross_host_redirect_strips_authorization_header(self):
+        import urllib.request
+        from enrollment_app.app_updater import _CrossHostNoAuthRedirectHandler
+
+        handler = _CrossHostNoAuthRedirectHandler()
+        orig_req = urllib.request.Request(
+            "https://api.github.com/repos/ithyaash3090/Voice-Authentication/releases/assets/123",
+            headers={
+                "Authorization": "Bearer secret-token",
+                "Accept": "application/octet-stream",
+            },
+        )
+        redirected = handler.redirect_request(
+            orig_req,
+            None,
+            302,
+            "Found",
+            {},
+            "https://objects.githubusercontent.com/github-production-release-asset-123?sig=xyz",
+        )
+        self.assertIsNotNone(redirected)
+        self.assertFalse(redirected.has_header("Authorization"))
+        self.assertFalse(redirected.has_header("Accept"))
+
 
 if __name__ == "__main__":
     unittest.main()
