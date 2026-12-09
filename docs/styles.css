@@ -1068,6 +1068,16 @@ footer {
   color: var(--text);
 }
 
+.footer-links a.footer-link-accent {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.footer-links a.footer-link-accent:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 .version-card-head {
   display: flex;
   align-items: center;
