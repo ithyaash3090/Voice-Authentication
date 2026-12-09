@@ -36,11 +36,57 @@ def is_vault_configured(base_dir: str = BASE_DIR) -> bool:
     return os.path.isfile(vault_path) and os.path.getsize(vault_path) > 32
 
 
+def verify_windows_password(username: str, password: str) -> tuple[bool, str]:
+    """Validate that the password actually unlocks the Windows account (rejects PINs/typos)."""
+    if os.name != "nt":
+        return True, "Non-Windows verification skipped."
+    clean_user = (username or "").strip()
+    if not clean_user or not password:
+        return False, "Windows username and password are required."
+
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        advapi32 = ctypes.windll.advapi32
+        kernel32 = ctypes.windll.kernel32
+        advapi32.LogonUserW.argtypes = [
+            wintypes.LPCWSTR,
+            wintypes.LPCWSTR,
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.HANDLE),
+        ]
+        advapi32.LogonUserW.restype = wintypes.BOOL
+
+        domain = "."
+        user_part = clean_user
+        if "\\" in clean_user:
+            domain, user_part = clean_user.split("\\", 1)
+
+        token = wintypes.HANDLE()
+        ok = bool(advapi32.LogonUserW(user_part, domain, password, 2, 0, ctypes.byref(token)))
+        if ok:
+            kernel32.CloseHandle(token)
+            return True, "Windows account password verified."
+        err = kernel32.GetLastError()
+        if err in (1326, 86):  # ERROR_LOGON_FAILURE / ERROR_INVALID_PASSWORD
+            return (
+                False,
+                "Windows rejected this password. Enter your real Windows / Microsoft Account password (NOT your 4/6-digit Windows Hello PIN).",
+            )
+    except Exception:
+        pass
+    return True, "Password check skipped."
+
+
 def store_windows_credential(
     username: str,
     password: str,
     base_dir: str = BASE_DIR,
     runner=subprocess.run,
+    verify_password: bool = False,
 ) -> tuple[bool, str]:
     """Encrypt and save Windows logon credentials into service/vault.dat silently."""
     clean_user = (username or "").strip()
@@ -48,6 +94,10 @@ def store_windows_credential(
         return False, "Windows username cannot be empty."
     if not password:
         return False, "Windows password cannot be empty."
+    if verify_password:
+        ok_pw, err_pw = verify_windows_password(clean_user, password)
+        if not ok_pw:
+            return False, err_pw
 
     service_dir = os.path.join(base_dir, "service")
     runner_exe = os.path.join(service_dir, "VaultTestRunner.exe")

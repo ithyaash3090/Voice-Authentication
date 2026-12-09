@@ -91,14 +91,35 @@ void VoiceCredentialProvider::RebuildCredentials()
             {
                 WCHAR szAccount[128] = { 0 };
                 WCHAR szDomain[128] = { 0 };
-                PSID pSid = nullptr;
-                if (ConvertStringSidToSidW(pszSid, &pSid) && pSid)
+                BOOL bResolvedQualified = FALSE;
+
+                LPWSTR pszQualified = nullptr;
+                if (SUCCEEDED(pUser->GetStringValue(VP_PKEY_Identity_QualifiedUserName, &pszQualified)) &&
+                    pszQualified && *pszQualified)
                 {
-                    DWORD cchAccount = ARRAYSIZE(szAccount);
-                    DWORD cchDomain = ARRAYSIZE(szDomain);
-                    SID_NAME_USE sidUse = SidTypeUnknown;
-                    LookupAccountSidW(nullptr, pSid, szAccount, &cchAccount, szDomain, &cchDomain, &sidUse);
-                    LocalFree(pSid);
+                    const WCHAR* pSlash = wcschr(pszQualified, L'\\');
+                    if (pSlash && pSlash > pszQualified && *(pSlash + 1))
+                    {
+                        size_t cchDom = static_cast<size_t>(pSlash - pszQualified);
+                        if (cchDom >= ARRAYSIZE(szDomain)) cchDom = ARRAYSIZE(szDomain) - 1;
+                        wcsncpy_s(szDomain, ARRAYSIZE(szDomain), pszQualified, cchDom);
+                        StringCchCopyW(szAccount, ARRAYSIZE(szAccount), pSlash + 1);
+                        bResolvedQualified = TRUE;
+                    }
+                    CoTaskMemFree(pszQualified);
+                }
+
+                if (!bResolvedQualified)
+                {
+                    PSID pSid = nullptr;
+                    if (ConvertStringSidToSidW(pszSid, &pSid) && pSid)
+                    {
+                        DWORD cchAccount = ARRAYSIZE(szAccount);
+                        DWORD cchDomain = ARRAYSIZE(szDomain);
+                        SID_NAME_USE sidUse = SidTypeUnknown;
+                        LookupAccountSidW(nullptr, pSid, szAccount, &cchAccount, szDomain, &cchDomain, &sidUse);
+                        LocalFree(pSid);
+                    }
                 }
 
                 VoiceCredential* pCred = new VoiceCredential();
