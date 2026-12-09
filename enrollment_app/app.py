@@ -540,14 +540,30 @@ def _signal_existing_tray_instance() -> Optional[Tuple[int, int]]:
         return None
 
 
+def compute_responsive_geometry(work_w: int, work_h: int, left: int = 0, top: int = 0) -> Tuple[int, int, int, int, int, int]:
+    """Compute responsive window (width, height, x, y, min_w, min_h) for any screen from 720p to 4K."""
+    usable_w = max(640, int(work_w))
+    usable_h = max(480, int(work_h))
+    target_w = min(max(760, int(usable_w * 0.72)), 1180, max(640, usable_w - 24))
+    target_h = min(max(540, int(usable_h * 0.80)), 840, max(480, usable_h - 24))
+    min_w = min(720, target_w)
+    min_h = min(460, target_h)
+    x = int(left) + max(8, usable_w - target_w - 14)
+    y = int(top) + max(8, usable_h - target_h - 14)
+    return target_w, target_h, x, y, min_w, min_h
+
+
 class EnrollmentApp(ctk.CTk):
     """Unified Windows 11 Fluent Tray Application for Voice Authentication."""
 
     def __init__(self, start_minimized: bool = True, enable_tray: bool = True, single_instance_handles=None):
         super().__init__()
         self.title("Voice Authentication for Windows 11")
-        self.geometry("960x720")
-        self.minsize(880, 640)
+        self._configure_dpi_scaling()
+        left, top, work_w, work_h = self._get_active_work_area()
+        win_w, win_h, win_x, win_y, min_w, min_h = compute_responsive_geometry(work_w, work_h, left, top)
+        self.geometry(f"{win_w}x{win_h}+{win_x}+{win_y}")
+        self.minsize(min_w, min_h)
         self.configure(fg_color=PALETTE["bg_window"])
         if os.name == "nt":
             try:
@@ -567,7 +583,7 @@ class EnrollmentApp(ctk.CTk):
         self._tray_notified = False
         self._exiting = False
         self._is_maximized = False
-        self._restore_geometry = "940x640"
+        self._restore_geometry = f"{win_w}x{win_h}+{win_x}+{win_y}"
         self._single_instance_handles = single_instance_handles
         self.tray_controller = None
 
@@ -603,13 +619,26 @@ class EnrollmentApp(ctk.CTk):
 
         threading.Thread(target=_wait_loop, daemon=True).start()
 
-    def _position_near_tray(self):
-        """Anchor window cleanly at bottom-right above the taskbar near the Wi-Fi/Clock tray."""
+    def _configure_dpi_scaling(self):
+        """Prevent oversized scaling on 4K/high-DPI laptops while staying crisp across resolutions."""
+        if os.name != "nt":
+            return
         try:
-            self.update_idletasks()
-            win_w = max(self.winfo_width(), 940)
-            win_h = max(self.winfo_height(), 640)
-            if os.name == "nt":
+            dpi = 96
+            if hasattr(ctypes.windll.user32, "GetDpiForSystem"):
+                dpi = int(ctypes.windll.user32.GetDpiForSystem()) or 96
+            scale = dpi / 96.0
+            # Cap CustomTkinter scale so 150%-250% 4K Windows displays remain balanced, not bloated
+            if scale > 1.25:
+                ctk.set_widget_scaling(1.15 / scale)
+                ctk.set_window_scaling(1.15 / scale)
+        except Exception:
+            pass
+
+    def _get_active_work_area(self) -> Tuple[int, int, int, int]:
+        """Return (left, top, width, height) of the active monitor work area (720p to 4K)."""
+        if os.name == "nt":
+            try:
                 class _RECT(ctypes.Structure):
                     _fields_ = [
                         ("left", ctypes.c_long),
@@ -617,17 +646,46 @@ class EnrollmentApp(ctk.CTk):
                         ("right", ctypes.c_long),
                         ("bottom", ctypes.c_long),
                     ]
+
+                class _MONITORINFO(ctypes.Structure):
+                    _fields_ = [
+                        ("cbSize", ctypes.c_uint),
+                        ("rcMonitor", _RECT),
+                        ("rcWork", _RECT),
+                        ("dwFlags", ctypes.c_uint),
+                    ]
+
+                hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
+                hmon = ctypes.windll.user32.MonitorFromWindow(ctypes.c_void_p(hwnd), 2)
+                if hmon:
+                    mi = _MONITORINFO()
+                    mi.cbSize = ctypes.sizeof(_MONITORINFO)
+                    if ctypes.windll.user32.GetMonitorInfoW(ctypes.c_void_p(hmon), ctypes.byref(mi)):
+                        w = max(640, int(mi.rcWork.right - mi.rcWork.left))
+                        h = max(480, int(mi.rcWork.bottom - mi.rcWork.top))
+                        return int(mi.rcWork.left), int(mi.rcWork.top), w, h
+
                 rect = _RECT()
                 if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
-                    x = max(rect.left + 8, rect.right - win_w - 14)
-                    y = max(rect.top + 8, rect.bottom - win_h - 14)
-                    self.geometry(f"{win_w}x{win_h}+{x}+{y}")
-                    return
-            sw = self.winfo_screenwidth()
-            sh = self.winfo_screenheight()
-            x = max(8, sw - win_w - 18)
-            y = max(8, sh - win_h - 56)
-            self.geometry(f"{win_w}x{win_h}+{x}+{y}")
+                    w = max(640, int(rect.right - rect.left))
+                    h = max(480, int(rect.bottom - rect.top))
+                    return int(rect.left), int(rect.top), w, h
+            except Exception:
+                pass
+        sw = max(640, int(self.winfo_screenwidth()))
+        sh = max(480, int(self.winfo_screenheight()) - 48)
+        return 0, 0, sw, sh
+
+    def _position_near_tray(self):
+        """Anchor window cleanly at bottom-right above the taskbar, clamped to any screen resolution."""
+        try:
+            self.update_idletasks()
+            left, top, work_w, work_h = self._get_active_work_area()
+            win_w, win_h, x, y, min_w, min_h = compute_responsive_geometry(work_w, work_h, left, top)
+            self.minsize(min_w, min_h)
+            if not self._is_maximized:
+                self._restore_geometry = f"{win_w}x{win_h}+{x}+{y}"
+                self.geometry(self._restore_geometry)
         except Exception:
             pass
 
@@ -759,6 +817,8 @@ class EnrollmentApp(ctk.CTk):
         self._drag_origin_y = event.y_root - self.winfo_y()
 
     def _on_drag(self, event):
+        if getattr(self, "_is_maximized", False):
+            return
         try:
             x = event.x_root - getattr(self, "_drag_origin_x", 0)
             y = event.y_root - getattr(self, "_drag_origin_y", 0)
@@ -767,37 +827,25 @@ class EnrollmentApp(ctk.CTk):
             pass
 
     def toggle_maximize_restore(self):
-        """Toggle between normal tray popup size and maximized work-area window."""
+        """Toggle between responsive tray popup size and full active-monitor work area."""
+        left, top, work_w, work_h = self._get_active_work_area()
         if not getattr(self, "_is_maximized", False):
             try:
-                self._restore_geometry = self.geometry()
+                cur_geo = self.geometry()
+                if cur_geo and not cur_geo.startswith("1x1"):
+                    self._restore_geometry = cur_geo
             except Exception:
-                self._restore_geometry = "940x640"
-
-            width, height, x, y = 1200, 760, 0, 0
-            if os.name == "nt":
-                try:
-                    class _RECT(ctypes.Structure):
-                        _fields_ = [
-                            ("left", ctypes.c_long),
-                            ("top", ctypes.c_long),
-                            ("right", ctypes.c_long),
-                            ("bottom", ctypes.c_long),
-                        ]
-                    rect = _RECT()
-                    if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
-                        x = int(rect.left)
-                        y = int(rect.top)
-                        width = max(860, int(rect.right - rect.left))
-                        height = max(580, int(rect.bottom - rect.top))
-                except Exception:
-                    pass
-            self.geometry(f"{width}x{height}+{x}+{y}")
+                pass
+            self.geometry(f"{work_w}x{work_h}+{left}+{top}")
             self._is_maximized = True
             if hasattr(self, "max_restore_btn"):
                 self.max_restore_btn.configure(text="❐")
         else:
-            restore_geo = getattr(self, "_restore_geometry", "940x640") or "940x640"
+            win_w, win_h, x, y, _, _ = compute_responsive_geometry(work_w, work_h, left, top)
+            default_geo = f"{win_w}x{win_h}+{x}+{y}"
+            restore_geo = getattr(self, "_restore_geometry", "") or default_geo
+            if restore_geo.startswith("1x1"):
+                restore_geo = default_geo
             self.geometry(restore_geo)
             self._is_maximized = False
             if hasattr(self, "max_restore_btn"):
@@ -916,9 +964,9 @@ class EnrollmentApp(ctk.CTk):
         )
         footer.pack(side="bottom", pady=16)
 
-        # Main Content Area
-        self.content = ctk.CTkFrame(self, fg_color="transparent")
-        self.content.grid(row=1, column=1, sticky="nsew", padx=24, pady=(12, 22))
+        # Main Scrollable Content Area (ensures all buttons remain reachable from 720p to 4K)
+        self.content = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        self.content.grid(row=1, column=1, sticky="nsew", padx=20, pady=(10, 18))
 
     def set_global_status(self, text: str, ready: bool):
         if ready:
