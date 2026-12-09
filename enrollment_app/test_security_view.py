@@ -38,6 +38,15 @@ class TestSecurityVault(unittest.TestCase):
             self.assertEqual(seen[0][0][1:], ["store", "Ithyaash", "pw123"])
             self.assertIsInstance(detect_default_username(tmp), str)
 
+    def test_verify_password_blocks_wrong_password_before_saving(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch("scripts.store_credential.verify_windows_password", return_value=(False, "Wrong password / PIN rejected")):
+                ok, msg = store_windows_credential("Prem", "1234", base_dir=tmp, verify_password=True)
+                self.assertFalse(ok)
+                self.assertIn("PIN", msg)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -95,8 +95,8 @@ class SecurityVaultView(ctk.CTkFrame):
         self.username_entry.insert(0, detect_default_username(BASE_DIR))
         self.username_entry.pack(fill="x", padx=22, pady=(4, 14))
 
-        ctk.CTkLabel(card, text="Windows Password", font=font(13, "bold"), text_color=PALETTE["text_primary"], anchor="w").pack(fill="x", padx=22)
-        self.pass_entry = ctk.CTkEntry(card, height=38, show="*", font=font(13), placeholder_text="Enter your Windows login password")
+        ctk.CTkLabel(card, text="Windows Password (NOT your 4/6-digit PIN)", font=font(13, "bold"), text_color=PALETTE["text_primary"], anchor="w").pack(fill="x", padx=22)
+        self.pass_entry = ctk.CTkEntry(card, height=38, show="*", font=font(13), placeholder_text="Enter your Windows / Microsoft Account password")
         self.pass_entry.pack(fill="x", padx=22, pady=(4, 14))
 
         ctk.CTkLabel(card, text="Confirm Windows Password", font=font(13, "bold"), text_color=PALETTE["text_primary"], anchor="w").pack(fill="x", padx=22)
@@ -167,7 +167,7 @@ class SecurityVaultView(ctk.CTkFrame):
         self.save_btn.configure(state="disabled", text="Encrypting...")
 
         def _worker():
-            ok, res_msg = store_windows_credential(username, password, base_dir=BASE_DIR)
+            ok, res_msg = store_windows_credential(username, password, base_dir=BASE_DIR, verify_password=True)
 
             def _ui():
                 self.save_btn.configure(state="normal", text="Encrypt & Save to DPAPI Vault")
