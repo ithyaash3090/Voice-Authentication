@@ -320,17 +320,33 @@ async function fetchGitHubRepoStats() {
   const issuesEl = document.getElementById("stat-issues");
   if (!starsEl && !forksEl && !issuesEl) return;
 
+  const applyStats = (repo) => {
+    if (starsEl) starsEl.textContent = String(repo.stargazers_count ?? 0);
+    if (forksEl) forksEl.textContent = String(repo.forks_count ?? 0);
+    if (issuesEl) issuesEl.textContent = String(repo.open_issues_count ?? 0);
+  };
+
   try {
     const res = await fetch(`https://api.github.com/repos/${REPO}`);
     if (res.ok) {
-      const repo = await res.json();
-      if (starsEl) starsEl.textContent = String(repo.stargazers_count ?? 0);
-      if (forksEl) forksEl.textContent = String(repo.forks_count ?? 0);
-      if (issuesEl) issuesEl.textContent = String(repo.open_issues_count ?? 0);
+      applyStats(await res.json());
+      return;
     }
   } catch (_) {
-    // Keep '--' gracefully offline
+    // Fall back to static repo snapshot when private or offline
   }
+
+  try {
+    const fallbackRes = await fetch("stats.json");
+    if (fallbackRes.ok) {
+      applyStats(await fallbackRes.json());
+      return;
+    }
+  } catch (_) {
+    // Fall back to baseline numbers below
+  }
+
+  applyStats({ stargazers_count: 0, forks_count: 0, open_issues_count: 0 });
 }
 
 function applyAssetTargets({ exeUrl, exeName, zipUrl, zipName, shaUrl, releaseLabel, sizeLabel }) {
