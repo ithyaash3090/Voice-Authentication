@@ -395,7 +395,7 @@ async function fetchGitHubReleaseAndIssues() {
         const exeUrl = manifest.exe ? manifest.exe.url : null;
         const zipUrl = manifest.zip ? manifest.zip.url : null;
         const shaUrl = manifest.sha ? manifest.sha.url : null;
-        const sizeLabel = "Windows 11 x64";
+        const sizeLabel = "Win 11 \u00B7 x64";
         applyAssetTargets({
           exeUrl,
           exeName: manifest.exe ? manifest.exe.name : null,
@@ -450,7 +450,7 @@ async function fetchGitHubReleaseAndIssues() {
           zipName: zipAsset ? zipAsset.name : null,
           shaUrl: shaAsset ? shaAsset.browser_download_url : null,
           releaseLabel: data.tag_name ? `Current Release: ${data.tag_name}` : null,
-          sizeLabel: "Windows 11 x64",
+          sizeLabel: "Win 11 \u00B7 x64",
         });
       }
     } catch (_) {
