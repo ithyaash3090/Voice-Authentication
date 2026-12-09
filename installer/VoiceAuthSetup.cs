@@ -305,15 +305,25 @@ namespace VoiceAuth.Installer
                     }
                 }
 
-                SetState(75, "Securing user folder permissions & creating shortcuts...");
+                SetState(75, "Securing user folder permissions & configuring tray startup...");
                 GrantUserInstallAccess(_installDir, _ownerAccount);
                 string iconPath = Path.Combine(_installDir, "voiceauth.ico");
-                string desktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "VoiceAuth.lnk");
-                CreateShortcut(desktopLnk, pywExe, "-m enrollment_app.app", _installDir, iconPath);
+
+                // Do not clutter the Windows Desktop; remove any stale Desktop shortcut
+                try
+                {
+                    string staleDesktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "VoiceAuth.lnk");
+                    if (File.Exists(staleDesktopLnk)) File.Delete(staleDesktopLnk);
+                }
+                catch { }
 
                 string startMenuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", "VoiceAuth");
                 Directory.CreateDirectory(startMenuDir);
                 CreateShortcut(Path.Combine(startMenuDir, "VoiceAuth.lnk"), pywExe, "-m enrollment_app.app", _installDir, iconPath);
+
+                // Register Start-in-Tray shortcut in Windows Startup folder (G-Helper style)
+                string startupLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "VoiceAuth.lnk");
+                CreateShortcut(startupLnk, pywExe, "-m enrollment_app.app", _installDir, iconPath);
 
                 SetState(95, "Launching VoiceAuth...");
                 if (!_silent)
