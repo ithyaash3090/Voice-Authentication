@@ -14,6 +14,7 @@ import re
 import subprocess
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from typing import Callable, Optional, Tuple
@@ -201,6 +202,20 @@ def check_for_app_update(
     )
 
 
+class _CrossHostNoAuthRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Strip GitHub Bearer Authorization & API Accept headers when redirected to S3/CDN asset hosts."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None:
+            old_host = urllib.parse.urlparse(req.full_url).netloc.lower()
+            new_host = urllib.parse.urlparse(newurl).netloc.lower()
+            if old_host != new_host:
+                redirected.remove_header("Authorization")
+                redirected.remove_header("Accept")
+        return redirected
+
+
 def _download_bytes(url: str, token: Optional[str] = None, octet: bool = False, timeout: int = 30) -> bytes:
     headers = {"User-Agent": "VoiceAuth-Windows-Updater"}
     if octet:
@@ -208,7 +223,8 @@ def _download_bytes(url: str, token: Optional[str] = None, octet: bool = False, 
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    opener = urllib.request.build_opener(_CrossHostNoAuthRedirectHandler())
+    with opener.open(req, timeout=timeout) as resp:
         return resp.read()
 
 
