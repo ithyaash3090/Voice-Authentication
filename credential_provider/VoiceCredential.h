@@ -84,7 +84,7 @@ private:
     };
 
     void LoadEnrolledIdentity();
-    static ULONG LookupMsv10PackageId();
+    static ULONG LookupMsv10PackageId(PCWSTR pszDomain = nullptr);
     void EnsureNotifyWindow();
     void DestroyNotifyWindow();
     void ProcessPendingUiEvent();
