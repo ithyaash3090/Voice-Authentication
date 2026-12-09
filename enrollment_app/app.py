@@ -546,8 +546,8 @@ class EnrollmentApp(ctk.CTk):
     def __init__(self, start_minimized: bool = True, enable_tray: bool = True, single_instance_handles=None):
         super().__init__()
         self.title("Voice Authentication for Windows 11")
-        self.geometry("960x690")
-        self.minsize(880, 620)
+        self.geometry("960x720")
+        self.minsize(880, 640)
         self.configure(fg_color=PALETTE["bg_window"])
         if os.name == "nt":
             try:

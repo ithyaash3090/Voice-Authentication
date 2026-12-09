@@ -932,15 +932,24 @@ class EnrollmentWizardView(ctk.CTkFrame):
         )
         self.vad_pill.pack(pady=(0, 6))
 
-        ctk.CTkLabel(self.status_box, text="Acoustic Input Level", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack()
-        self.level_bar = ctk.CTkProgressBar(self.status_box, width=480, height=10, progress_color="#4CC2FF")
-        self.level_bar.set(0.0)
-        self.level_bar.pack(pady=(2, 6))
+        bars_row = ctk.CTkFrame(self.status_box, fg_color="transparent")
+        bars_row.pack(fill="x", padx=20, pady=(2, 6))
+        bars_row.grid_columnconfigure(0, weight=1)
+        bars_row.grid_columnconfigure(1, weight=1)
 
-        ctk.CTkLabel(self.status_box, text="Take Progress", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack()
-        self.rec_progress = ctk.CTkProgressBar(self.status_box, width=480, height=11, progress_color="#0078D4")
+        left_bar = ctk.CTkFrame(bars_row, fg_color="transparent")
+        left_bar.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+        ctk.CTkLabel(left_bar, text="Acoustic Input Level", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack(anchor="w")
+        self.level_bar = ctk.CTkProgressBar(left_bar, height=10, progress_color="#4CC2FF")
+        self.level_bar.set(0.0)
+        self.level_bar.pack(fill="x", pady=(3, 0))
+
+        right_bar = ctk.CTkFrame(bars_row, fg_color="transparent")
+        right_bar.grid(row=0, column=1, sticky="ew", padx=(8, 0))
+        ctk.CTkLabel(right_bar, text="Take Progress", font=ctk.CTkFont(family="Segoe UI", size=11), text_color="#A1A9B8").pack(anchor="w")
+        self.rec_progress = ctk.CTkProgressBar(right_bar, height=10, progress_color="#0078D4")
         self.rec_progress.set(0.0)
-        self.rec_progress.pack(pady=(2, 8))
+        self.rec_progress.pack(fill="x", pady=(3, 0))
 
         self.metrics_label = ctk.CTkLabel(
             self.status_box,
@@ -948,7 +957,7 @@ class EnrollmentWizardView(ctk.CTkFrame):
             font=ctk.CTkFont(family="Segoe UI", size=12),
             text_color="#A1A9B8",
         )
-        self.metrics_label.pack(pady=(0, 8))
+        self.metrics_label.pack(pady=(2, 8))
 
         self.record_button = ctk.CTkButton(
             self.btn_row,

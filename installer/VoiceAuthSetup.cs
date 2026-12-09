@@ -223,10 +223,31 @@ namespace VoiceAuth.Installer
             catch { }
         }
 
+        private static void StopRunningTrayApp()
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'VoiceAuth.exe') -or ($_.Name -match '^pythonw?\\.exe$' -and $_.CommandLine -like '*enrollment_app*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                using (Process p = Process.Start(psi))
+                {
+                    p.WaitForExit(5000);
+                }
+            }
+            catch { }
+        }
+
         private void RunInstall()
         {
             try
             {
+                SetState(10, "Closing any active VoiceAuth tray window before updating...");
+                StopRunningTrayApp();
                 SetState(15, "Extracting VoiceAuth files to " + _installDir + "...");
                 Directory.CreateDirectory(_installDir);
                 GrantUserInstallAccess(_installDir, _ownerAccount);
