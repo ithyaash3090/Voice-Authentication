@@ -181,6 +181,68 @@ namespace VoiceAuth.Service
             }
             catch { }
 
+            string[] versions = new[] { "3.14", "3.13", "3.12", "3.11", "3.10" };
+            RegistryHive[] hives = new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser };
+            foreach (string ver in versions)
+            {
+                foreach (RegistryHive hive in hives)
+                {
+                    try
+                    {
+                        using (RegistryKey rk = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
+                        using (RegistryKey sub = rk.OpenSubKey(string.Format(@"SOFTWARE\Python\PythonCore\{0}\InstallPath", ver)))
+                        {
+                            if (sub != null)
+                            {
+                                object exeVal = sub.GetValue("ExecutablePath");
+                                if (exeVal != null && File.Exists(exeVal.ToString()))
+                                {
+                                    return exeVal.ToString();
+                                }
+                                object dirVal = sub.GetValue(null);
+                                if (dirVal != null)
+                                {
+                                    string candidate = Path.Combine(dirVal.ToString().Trim(), "python.exe");
+                                    if (File.Exists(candidate))
+                                    {
+                                        return candidate;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            string[] folderNames = new[] { "Python314", "Python313", "Python312", "Python311", "Python310" };
+            string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            foreach (string folder in folderNames)
+            {
+                if (!string.IsNullOrEmpty(progFiles))
+                {
+                    string sysCandidate = Path.Combine(progFiles, folder, "python.exe");
+                    if (File.Exists(sysCandidate)) return sysCandidate;
+                }
+            }
+
+            try
+            {
+                string usersRoot = Path.Combine(Path.GetPathRoot(Environment.SystemDirectory), "Users");
+                if (Directory.Exists(usersRoot))
+                {
+                    foreach (string userDir in Directory.GetDirectories(usersRoot))
+                    {
+                        foreach (string folder in folderNames)
+                        {
+                            string userCandidate = Path.Combine(userDir, "AppData", "Local", "Programs", "Python", folder, "python.exe");
+                            if (File.Exists(userCandidate)) return userCandidate;
+                        }
+                    }
+                }
+            }
+            catch { }
+
             return "python";
         }
 

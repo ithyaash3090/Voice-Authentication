@@ -531,7 +531,9 @@ void VoiceCredential::ApplyAuthSuccessUi(PCWSTR pszUsername, PCWSTR pszSecret)
 
     _dwFailureCount = 0;
 
-    if (pszUsername && *pszUsername)
+    // Preserve the exact Windows tile user bound by SetUserIdentity (prevents "user name or password is incorrect"
+    // when user_voiceprint.dat holds a nickname/different casing than the Windows / Microsoft account name).
+    if (!_szUsername[0] && pszUsername && *pszUsername)
     {
         StringCchCopyW(_szUsername, ARRAYSIZE(_szUsername), pszUsername);
     }
