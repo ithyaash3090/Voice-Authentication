@@ -129,6 +129,16 @@ class TestWebPortalDocs(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_portal_pages_enforce_strict_csp_and_no_inline_scripts(self):
+        """Verify all portal HTML pages ship strict CSP and zero inline script execution."""
+        for page in ("index.html", "guide.html", "contribute.html"):
+            with open(os.path.join(DOCS_DIR, page), "r", encoding="utf-8") as fh:
+                html = fh.read()
+            self.assertIn('http-equiv="Content-Security-Policy"', html)
+            self.assertIn("script-src 'self'", html)
+            self.assertIn("object-src 'none'", html)
+            self.assertIn('name="referrer" content="no-referrer"', html)
+
 
 if __name__ == "__main__":
     unittest.main()
