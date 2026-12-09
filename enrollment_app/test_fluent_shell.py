@@ -69,6 +69,34 @@ class TestFluentShell(unittest.TestCase):
             finally:
                 app.destroy()
 
+    def test_toggle_maximize_restore_button(self):
+        from enrollment_app.app import EnrollmentApp
+
+        class _DummyBtn:
+            def __init__(self):
+                self.text = "□"
+
+            def configure(self, **kwargs):
+                if "text" in kwargs:
+                    self.text = kwargs["text"]
+
+        app = object.__new__(EnrollmentApp)
+        app._is_maximized = False
+        app._restore_geometry = "940x640+100+80"
+        app.max_restore_btn = _DummyBtn()
+        recorded = []
+        app.geometry = lambda val=None: (recorded.append(val), "940x640+100+80")[1] if val is not None else "940x640+100+80"
+
+        app.toggle_maximize_restore()
+        self.assertTrue(app._is_maximized)
+        self.assertEqual(app.max_restore_btn.text, "❐")
+        self.assertEqual(len(recorded), 1)
+
+        app.toggle_maximize_restore()
+        self.assertFalse(app._is_maximized)
+        self.assertEqual(app.max_restore_btn.text, "□")
+        self.assertEqual(recorded[-1], "940x640+100+80")
+
 
 if __name__ == "__main__":
     unittest.main()

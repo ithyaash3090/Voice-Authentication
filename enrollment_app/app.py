@@ -566,6 +566,8 @@ class EnrollmentApp(ctk.CTk):
         self._active_key: Optional[str] = None
         self._tray_notified = False
         self._exiting = False
+        self._is_maximized = False
+        self._restore_geometry = "940x640"
         self._single_instance_handles = single_instance_handles
         self.tray_controller = None
 
@@ -764,6 +766,43 @@ class EnrollmentApp(ctk.CTk):
         except Exception:
             pass
 
+    def toggle_maximize_restore(self):
+        """Toggle between normal tray popup size and maximized work-area window."""
+        if not getattr(self, "_is_maximized", False):
+            try:
+                self._restore_geometry = self.geometry()
+            except Exception:
+                self._restore_geometry = "940x640"
+
+            width, height, x, y = 1200, 760, 0, 0
+            if os.name == "nt":
+                try:
+                    class _RECT(ctypes.Structure):
+                        _fields_ = [
+                            ("left", ctypes.c_long),
+                            ("top", ctypes.c_long),
+                            ("right", ctypes.c_long),
+                            ("bottom", ctypes.c_long),
+                        ]
+                    rect = _RECT()
+                    if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
+                        x = int(rect.left)
+                        y = int(rect.top)
+                        width = max(860, int(rect.right - rect.left))
+                        height = max(580, int(rect.bottom - rect.top))
+                except Exception:
+                    pass
+            self.geometry(f"{width}x{height}+{x}+{y}")
+            self._is_maximized = True
+            if hasattr(self, "max_restore_btn"):
+                self.max_restore_btn.configure(text="❐")
+        else:
+            restore_geo = getattr(self, "_restore_geometry", "940x640") or "940x640"
+            self.geometry(restore_geo)
+            self._is_maximized = False
+            if hasattr(self, "max_restore_btn"):
+                self.max_restore_btn.configure(text="□")
+
     def _build_shell(self):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=0)
@@ -798,6 +837,20 @@ class EnrollmentApp(ctk.CTk):
         )
         self.close_btn.pack(side="right", padx=(2, 8), pady=5)
 
+        self.max_restore_btn = ctk.CTkButton(
+            self.titlebar,
+            text="□",
+            width=34,
+            height=26,
+            corner_radius=7,
+            fg_color="transparent",
+            hover_color=PALETTE["bg_card_alt"],
+            text_color=PALETTE["text_secondary"],
+            font=font(11, "bold"),
+            command=self.toggle_maximize_restore,
+        )
+        self.max_restore_btn.pack(side="right", padx=2, pady=5)
+
         self.min_btn = ctk.CTkButton(
             self.titlebar,
             text="—",
@@ -815,6 +868,7 @@ class EnrollmentApp(ctk.CTk):
         for drag_w in (self.titlebar, self.titlebar_label):
             drag_w.bind("<ButtonPress-1>", self._start_drag)
             drag_w.bind("<B1-Motion>", self._on_drag)
+            drag_w.bind("<Double-Button-1>", lambda _e: self.toggle_maximize_restore())
 
         # Left Navigation Sidebar
         self.sidebar = ctk.CTkFrame(self, width=220, corner_radius=0, fg_color=PALETTE["bg_sidebar"])
