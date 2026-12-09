@@ -1003,7 +1003,18 @@ class EnrollmentWizardView(ctk.CTkFrame):
             hover_color="#2F3542",
             font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
         )
-        self.add_sample_button.pack(side="right", fill="x", expand=True, padx=(8, 0))
+        self.add_sample_button.pack(side="left", fill="x", expand=True, padx=4)
+
+        self.reset_takes_button = ctk.CTkButton(
+            self.btn_row,
+            text="Reset Takes",
+            command=self.reset_enrollment_takes,
+            height=40,
+            fg_color="#262B35",
+            hover_color="#7A2E2E",
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+        )
+        self.reset_takes_button.pack(side="left", fill="x", expand=True, padx=(4, 0))
 
         self.next_button = ctk.CTkButton(
             self.btn_row,
@@ -1129,15 +1140,22 @@ class EnrollmentWizardView(ctk.CTkFrame):
         )
         self.rec_progress.set(0.0)
         self.level_bar.set(0.0)
+        if hasattr(self, "next_button") and self.next_button.winfo_manager():
+            self.next_button.pack_forget()
         if hasattr(self, "vad_pill"):
-            self.vad_pill.configure(text="MIC IDLE", fg_color=PALETTE["card"], text_color=PALETTE["text_muted"])
+            self.vad_pill.configure(text="MIC IDLE", fg_color=PALETTE["bg_card_alt"], text_color=PALETTE["text_secondary"])
         if hasattr(self, "modulation_prompt_label") and MODULATION_PROMPTS:
             m_title, m_hint = MODULATION_PROMPTS[0]
             self.modulation_prompt_label.configure(text=f"Style Guide ({m_title}): {m_hint}")
+        if hasattr(self, "instruction_label"):
+            self.instruction_label.configure(
+                text="Takes reset to Take 1. Click 'Record Take 1' when ready.",
+                text_color="#4CC2FF",
+            )
         if hasattr(self, "metrics_label"):
             self.metrics_label.configure(
-                text="Acoustic Status: Ready for Take 1",
-                text_color="gray75",
+                text="Single Voice Check: Ready | Phrase Match: Ready",
+                text_color="#A1A9B8",
             )
 
     def _handle_stream_error(self, error_msg: str):

@@ -47,6 +47,28 @@ class TestFluentShell(unittest.TestCase):
             finally:
                 app.destroy()
 
+    def test_reset_takes_button_clears_progress_and_restores_take_1(self):
+        import ctypes
+        from unittest.mock import patch
+        from enrollment_app.app import EnrollmentApp
+
+        with patch.object(ctypes.windll.shell32, "Shell_NotifyIconW", return_value=True):
+            app = EnrollmentApp(start_minimized=False, enable_tray=False)
+            app.show_view("enroll")
+            app.update_idletasks()
+            app.update()
+            try:
+                ev = app._views["enroll"]
+                self.assertTrue(ev.reset_takes_button.winfo_ismapped())
+                ev.engine.takes.append([0.1] * 8000)
+                ev.reset_takes_button.invoke()
+                app.update_idletasks()
+                self.assertEqual(len(ev.engine.takes), 0)
+                self.assertEqual(ev.record_button.cget("text"), "Record Take 1")
+                self.assertEqual(ev.passphrase_entry.cget("state"), "normal")
+            finally:
+                app.destroy()
+
 
 if __name__ == "__main__":
     unittest.main()
