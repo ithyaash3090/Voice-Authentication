@@ -84,18 +84,31 @@ class TestFluentShell(unittest.TestCase):
         app._is_maximized = False
         app._restore_geometry = "940x640+100+80"
         app.max_restore_btn = _DummyBtn()
+        app._get_active_work_area = lambda: (0, 0, 1920, 1032)
         recorded = []
         app.geometry = lambda val=None: (recorded.append(val), "940x640+100+80")[1] if val is not None else "940x640+100+80"
 
         app.toggle_maximize_restore()
         self.assertTrue(app._is_maximized)
         self.assertEqual(app.max_restore_btn.text, "❐")
-        self.assertEqual(len(recorded), 1)
+        self.assertEqual(recorded[-1], "1920x1032+0+0")
 
         app.toggle_maximize_restore()
         self.assertFalse(app._is_maximized)
         self.assertEqual(app.max_restore_btn.text, "□")
         self.assertEqual(recorded[-1], "940x640+100+80")
+
+    def test_compute_responsive_geometry_scales_from_720p_to_4k(self):
+        from enrollment_app.app import compute_responsive_geometry
+
+        for work_w, work_h in ((1280, 680), (1366, 720), (1920, 1032), (2560, 1392), (3840, 2112)):
+            w, h, x, y, min_w, min_h = compute_responsive_geometry(work_w, work_h)
+            self.assertLessEqual(w, work_w - 20)
+            self.assertLessEqual(h, work_h - 20)
+            self.assertGreaterEqual(x, 8)
+            self.assertGreaterEqual(y, 8)
+            self.assertLessEqual(min_w, w)
+            self.assertLessEqual(min_h, h)
 
 
 if __name__ == "__main__":
