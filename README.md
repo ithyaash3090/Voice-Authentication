@@ -16,7 +16,7 @@ An offline, local-first biometric voice authentication system built for **Window
 | :--- | :--- | :--- |
 | **Product & Download Portal** | https://ithyaash3090.github.io/Voice-Authentication/ | Interactive portal (`docs/index.html`) with live lock-screen preview, light/dark theme toggle, and Windows 11 x64 downloads |
 | **Getting Started & Mic Guide** | https://ithyaash3090.github.io/Voice-Authentication/guide.html | Step-by-step installation, microphone pre-testing, 5–6 vocal modulation tips, and SmartScreen notes |
-| **Contributor Portal** | https://ithyaash3090.github.io/Voice-Authentication/contribute.html | Architecture docs, open issues tracker, and PR submission guide (`CONTRIBUTING.md`, `SECURITY.md`) |
+| **Contributor Portal** | https://ithyaash3090.github.io/Voice-Authentication/contribute.html | Open issues tracker, governance docs, and PR submission guide (`CONTRIBUTING.md`, `SECURITY.md`) |
 | **Installer (`v3.0.0` Latest)** | [Download VoiceAuth-Setup.exe](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Setup.exe) | Single-file Windows 11 x64 GUI installer with embedded runtime payload |
 | **Portable Bundle (`v3.0.0` Latest)** | [Download VoiceAuth-Win11-Setup.zip](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip) | Clean archive containing `VoiceAuth-Setup.exe` and quick-start `README.md` |
 | **SHA-256 Checksums** | [SHA256SUMS.txt](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/SHA256SUMS.txt) | Verification hashes for published Windows 11 release assets |
@@ -106,7 +106,7 @@ Voice Authentication/
 - **100% Offline and Private**: All ASR decoding, voiceprint extraction, and speaker matching run locally on Windows 11 x64 CPU hardware (`< 150 MB` active delta, `~28.6 MB` idle background RAM).
 - **Fixed Biometric Security Threshold**: Enforces a fixed **0.60** ECAPA-TDNN cosine similarity threshold alongside an **>= 0.82** offline Vosk exact-passphrase gate and spectral liveness anti-spoofing.
 - **5–6 Vocal Modulation Enrollment**: Guided takes (`Normal`, `Soft / Morning`, `Firm / Clear`, `Fast Cadence`, `Varied Pitch`, plus optional **Add Sample (+1)** takes) with passphrase locking mid-enrollment, retry-on-current-take handling, mandatory **Test Mic (2s)**, and **Auto-Detect Mic** across `WASAPI`, `MME`, `DirectSound`, and `WDM-KS` devices.
-- **System Tray Background App**: Zero-dependency Win32 system tray icon ([enrollment_app/tray_icon.py](enrollment_app/tray_icon.py)) with minimize-to-tray behavior and quick open/exit controls.
+- **G-Helper Style Administrator Tray App**: Zero-dependency Win32 system tray app ([enrollment_app/tray_icon.py](enrollment_app/tray_icon.py), [enrollment_app/app.py](enrollment_app/app.py)) that launches directly into the tray near Wi-Fi/Clock without taskbar clutter, automatically elevates to Administrator once on startup, enforces a single running instance, and reveals contextual **Next** buttons after One-Click Setup, Voice Enrollment, and Password Vault completion.
 - **Hardware-Bound DPAPI Vault**: Stores Windows logon credentials encrypted via `CryptProtectData` bound to local machine entropy.
 - **Native Windows 11 Lock Screen Tile**: C++ V2 Credential Provider (`ICredentialProviderSetUserArray`, monochrome Fluent outline microphone glyph, `CREDENTIAL_PROVIDER_NO_DEFAULT` coexistence beside Windows Hello Face, PIN, and Password, plus `CredPackAuthenticationBufferW` LSA logon submission).
 
