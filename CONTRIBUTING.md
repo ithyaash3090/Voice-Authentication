@@ -54,7 +54,7 @@ python scripts/verify_e2e_integration.py
 
 ### Pull Request & Branch Policy
 1. Direct pushes to `main` require Pull Request + CI status checks (`verify-build-and-tests`). All contributions must come from a feature branch or fork via Pull Request (`git checkout -b issue-xx-short-name`).
-2. Every external or collaborator Pull Request targeting `main` requires review approval from the Repository Owner (`@ithyaash3090`) as defined in `.github/CODEOWNERS`.
+2. Pull Requests targeting `main` use review approval from the Repository Owners (`@ithyaash3090`, `@rohitravi24`) as defined in `.github/CODEOWNERS`.
 3. Keep personal files (`user_voiceprint.dat`, `service/vault.dat`, `service/auth_debug.log`, `service/python_path.txt`) untracked.
 4. Verify `objdump -p credential_provider/VoiceCredentialProvider.dll` shows no non-system runtime DLL dependencies (`libwinpthread-1.dll`, `libstdc++-6.dll`).
 5. Never commit plaintext secrets or bypass Windows DPAPI biometric authorization checks.
@@ -62,5 +62,6 @@ python scripts/verify_e2e_integration.py
 
 ---
 
-## Repository Owner
-- `@ithyaash3090` (Owner / Admin)
+## Repository Owners
+- `@ithyaash3090` (Owner)
+- `@rohitravi24` (Owner)

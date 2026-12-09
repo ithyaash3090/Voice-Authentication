@@ -86,7 +86,7 @@ Voice Authentication/
 |-- models/                       # Local offline AI model weights (populated via download_models.py)
 |-- dist/                         # Locally built release installers & checksums (git-ignored/local)
 |-- .github/                      # GitHub workflows, CODEOWNERS & Issue/PR templates
-|   |-- CODEOWNERS                # Repository owner review rules (@ithyaash3090)
+|   |-- CODEOWNERS                # Repository owners review rules (@ithyaash3090 @rohitravi24)
 |   |-- workflows/ci.yml          # Automated Windows C++, C#, Python & Release QA CI pipeline
 |   |-- workflows/release.yml     # Tag-triggered release builder, signer & GitHub Release uploader
 |   `-- ISSUE_TEMPLATE/           # Bug report & feature request templates
@@ -234,7 +234,7 @@ python -m unittest discover -s scripts -p "test_*.py"
 
 ## Governance & License
 
-- **Repository Owner (`.github/CODEOWNERS`)**: `@ithyaash3090`
+- **Repository Owners (`.github/CODEOWNERS`)**: `@ithyaash3090`, `@rohitravi24`
 - **Contributor Guide**: [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Security Policy**: [SECURITY.md](SECURITY.md)
 - **Code of Conduct**: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
