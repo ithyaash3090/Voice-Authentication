@@ -672,10 +672,10 @@ function initLanternThemeToggle() {
     btn.className = "lantern-pull-btn";
     btn.setAttribute("aria-label", "Pull hanging pendant lamp to switch Light or Dark mode");
     btn.innerHTML = `
-      <svg class="lantern-cord" width="80" height="235" viewBox="0 0 80 235" fill="none" aria-hidden="true">
-        <circle cx="40" cy="2" r="3.5" fill="#475569"/>
-        <path id="lantern-wire-path" class="lantern-hit" d="M 40 2 Q 40 82 40 162" stroke="#8b949e" stroke-width="2" stroke-linecap="round" fill="none"/>
-        <g id="lantern-pendant-head" class="lantern-glass lantern-hit" transform="translate(40, 162) rotate(0)">
+      <svg class="lantern-cord" width="92" height="310" viewBox="0 0 92 310" fill="none" aria-hidden="true">
+        <circle cx="46" cy="2" r="3.5" fill="#475569"/>
+        <path id="lantern-wire-path" class="lantern-hit" d="M 46 2 Q 46 115 46 228" stroke="#8b949e" stroke-width="2.1" stroke-linecap="round" fill="none"/>
+        <g id="lantern-pendant-head" class="lantern-glass lantern-hit" transform="translate(46, 228) rotate(0)">
           <rect x="-4" y="-3" width="8" height="6" rx="2" fill="#475569"/>
           <path class="lantern-shade" d="M -6 3 C -8 10, -16 15, -17 24 L -13 28 Q 0 33 13 28 L 17 24 C 16 15, 8 10, 6 3 Z" fill="#21262d" stroke="#6e7681" stroke-width="1.6" stroke-linejoin="round"/>
           <path class="lantern-glow-core" d="M -7 27 Q 0 38 7 27 Q 0 30 -7 27 Z" fill="#58a6ff"/>
@@ -687,49 +687,67 @@ function initLanternThemeToggle() {
     `;
     document.body.appendChild(btn);
 
+    const waveRing = document.createElement("div");
+    waveRing.className = "lantern-wave-ring";
+    document.body.appendChild(waveRing);
+
     const wirePath = btn.querySelector("#lantern-wire-path");
     const pendantHead = btn.querySelector("#lantern-pendant-head");
 
-    // True 2D Spring-Pendulum Kinetics
-    const restLen = 162;
+    // Longer 2D Dual-Pendulum Spring Kinetics + Scroll Momentum
+    const restLen = 228;
     let angle = 0;
     let angVel = 0;
+    let headAngle = 0;
+    let headAngVel = 0;
     let stretch = 0;
     let stretchVel = 0;
-    let midLagX = 0;
+    let midLagX = 46;
     let isDragging = false;
     let startX = 0;
     let startY = 0;
     let dragged = false;
     let timeAcc = 0;
+    let lastScrollY = window.scrollY || 0;
+
+    window.addEventListener("scroll", () => {
+      const curY = window.scrollY || 0;
+      const dy = curY - lastScrollY;
+      lastScrollY = curY;
+      angVel += Math.max(-0.025, Math.min(0.025, dy * 0.00032));
+    }, { passive: true });
 
     function renderPhysics() {
       timeAcc += 0.016;
       if (!isDragging) {
-        const breeze = Math.sin(timeAcc * 1.15) * 0.00055 + Math.cos(timeAcc * 2.4) * 0.00022;
-        const angAcc = -0.052 * angle - 0.03 * angVel + breeze;
-        angVel = (angVel + angAcc) * 0.985;
+        const breeze = Math.sin(timeAcc * 1.1) * 0.00055 + Math.cos(timeAcc * 2.2) * 0.00024;
+        const angAcc = -0.044 * angle - 0.026 * angVel + breeze;
+        angVel = (angVel + angAcc) * 0.988;
         angle += angVel;
 
-        const stretchAcc = -0.17 * stretch - 0.14 * stretchVel;
-        stretchVel = (stretchVel + stretchAcc) * 0.9;
+        const stretchAcc = -0.15 * stretch - 0.12 * stretchVel;
+        stretchVel = (stretchVel + stretchAcc) * 0.91;
         stretch += stretchVel;
       }
 
+      // Coupled secondary head pendulum for natural trailing lag
+      const headAcc = (angle - headAngle) * 0.16 - 0.14 * headAngVel - angVel * 0.32;
+      headAngVel = (headAngVel + headAcc) * 0.92;
+      headAngle += headAngVel;
+
       const len = restLen + stretch;
-      const tipX = 40 + Math.sin(angle) * len;
+      const tipX = 46 + Math.sin(angle) * len;
       const tipY = 2 + Math.cos(angle) * len;
 
-      // Flexible wire inertial bend lags smoothly behind tip velocity
-      const targetMidX = 40 + Math.sin(angle * 0.55) * (len * 0.52) - angVel * 48;
-      midLagX += (targetMidX - midLagX) * 0.35;
-      const ctrlY = 2 + (tipY - 2) * 0.54;
+      const targetMidX = 46 + Math.sin(angle * 0.52) * (len * 0.5) - angVel * 64;
+      midLagX += (targetMidX - midLagX) * 0.34;
+      const ctrlY = 2 + (tipY - 2) * 0.53;
 
       if (wirePath) {
-        wirePath.setAttribute("d", `M 40 2 Q ${midLagX.toFixed(2)} ${ctrlY.toFixed(2)} ${tipX.toFixed(2)} ${tipY.toFixed(2)}`);
+        wirePath.setAttribute("d", `M 46 2 Q ${midLagX.toFixed(2)} ${ctrlY.toFixed(2)} ${tipX.toFixed(2)} ${tipY.toFixed(2)}`);
       }
       if (pendantHead) {
-        const deg = (-angle * 180) / Math.PI * 1.05;
+        const deg = (-headAngle * 180) / Math.PI * 1.25;
         pendantHead.setAttribute("transform", `translate(${tipX.toFixed(2)}, ${tipY.toFixed(2)}) rotate(${deg.toFixed(2)})`);
       }
 
@@ -752,11 +770,11 @@ function initLanternThemeToggle() {
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragged = true;
-      const clampedAngle = Math.max(-0.52, Math.min(0.52, dx / 180));
-      const clampedStretch = Math.max(-10, Math.min(54, dy));
-      angVel = (clampedAngle - angle) * 0.45;
+      const clampedAngle = Math.max(-0.56, Math.min(0.56, dx / 210));
+      const clampedStretch = Math.max(-12, Math.min(64, dy));
+      angVel = (clampedAngle - angle) * 0.42;
       angle = clampedAngle;
-      stretchVel = (clampedStretch - stretch) * 0.35;
+      stretchVel = (clampedStretch - stretch) * 0.34;
       stretch = clampedStretch;
     });
 
@@ -765,11 +783,12 @@ function initLanternThemeToggle() {
       const pullDist = e.clientY - startY;
       isDragging = false;
       if (!dragged) {
-        stretchVel = 9.5;
-        angVel += (Math.random() > 0.5 ? 1 : -1) * 0.085;
+        stretchVel = 10.5;
+        angVel += (Math.random() > 0.5 ? 1 : -1) * 0.09;
         triggerToggle();
-      } else if (pullDist >= 14) {
-        stretchVel = -4.2;
+      } else if (pullDist >= 10) {
+        stretchVel = -4.8;
+        angVel += 0.06;
         triggerToggle();
       }
     }
@@ -781,16 +800,24 @@ function initLanternThemeToggle() {
     btn.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        stretchVel = 9.5;
-        angVel += 0.08;
+        stretchVel = 10.5;
+        angVel += 0.085;
         triggerToggle();
       }
     });
 
     function triggerToggle() {
       const rect = pendantHead ? pendantHead.getBoundingClientRect() : btn.getBoundingClientRect();
-      document.documentElement.style.setProperty("--lantern-x", `${Math.round(rect.left + rect.width / 2)}px`);
-      document.documentElement.style.setProperty("--lantern-y", `${Math.round(rect.top + rect.height / 2)}px`);
+      const lx = Math.round(rect.left + rect.width / 2);
+      const ly = Math.round(rect.top + rect.height / 2);
+      document.documentElement.style.setProperty("--lantern-x", `${lx}px`);
+      document.documentElement.style.setProperty("--lantern-y", `${ly}px`);
+
+      waveRing.style.left = `${lx}px`;
+      waveRing.style.top = `${ly}px`;
+      waveRing.classList.remove("active");
+      void waveRing.offsetWidth;
+      waveRing.classList.add("active");
 
       const cur = document.documentElement.dataset.theme === "light" ? "light" : "dark";
       const next = cur === "light" ? "dark" : "light";

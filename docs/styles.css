@@ -67,7 +67,7 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   position: relative;
-  transition: background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1), color 0.35s ease;
+  transition: background-color 0.65s cubic-bezier(0.16, 1, 0.3, 1), color 0.45s ease;
 }
 
 /* Smooth circular reveal from hanging lantern during Light/Dark switch */
@@ -78,15 +78,44 @@ body {
 }
 
 ::view-transition-new(root) {
-  animation: lanternThemeReveal 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: lanternThemeReveal 0.82s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes lanternThemeReveal {
-  from {
-    clip-path: circle(0px at var(--lantern-x, 94vw) var(--lantern-y, 44px));
+  0% {
+    clip-path: circle(0px at var(--lantern-x, 94vw) var(--lantern-y, 228px));
   }
-  to {
-    clip-path: circle(150vmax at var(--lantern-x, 94vw) var(--lantern-y, 44px));
+  100% {
+    clip-path: circle(155vmax at var(--lantern-x, 94vw) var(--lantern-y, 228px));
+  }
+}
+
+.lantern-wave-ring {
+  position: fixed;
+  width: 28px;
+  height: 28px;
+  margin-left: -14px;
+  margin-top: -14px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+  z-index: 135;
+  opacity: 0;
+  transform: scale(0.4);
+}
+
+.lantern-wave-ring.active {
+  animation: lanternWavePulse 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes lanternWavePulse {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(26);
   }
 }
 
@@ -124,37 +153,45 @@ a:hover {
   margin: 0 auto;
 }
 
-/* Header */
+/* Floating Pill Header */
 .nav-wrap {
   position: sticky;
-  top: 0;
+  top: 12px;
   z-index: 50;
-  background: rgba(13, 17, 23, 0.88);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border);
-  transition: background-color 0.4s ease, border-color 0.4s ease;
+  max-width: 1120px;
+  width: calc(100% - 28px);
+  margin: 12px auto 0;
+  border-radius: 16px;
+  background: rgba(13, 17, 23, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(88, 166, 255, 0.18);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+  transition: background-color 0.6s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.6s ease, box-shadow 0.6s ease;
 }
 
 html[data-theme="light"] .nav-wrap {
-  background: rgba(246, 248, 250, 0.9);
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(9, 105, 218, 0.16);
+  box-shadow: 0 12px 32px rgba(31, 35, 40, 0.10);
 }
 
 .nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 13px 68px 13px 0;
+  padding: 11px 64px 11px 18px;
   gap: 16px;
 }
 
-/* Interactive Top-Right Long-Wire Pendant Lamp with 2D Spring-Pendulum Physics */
+/* Interactive Top-Right Longer-Wire Pendant Lamp with 2D Spring-Pendulum Kinetics */
 .lantern-pull-btn {
   position: fixed;
   top: 0;
-  right: 14px;
+  right: 10px;
   z-index: 140;
-  width: 80px;
-  height: 235px;
+  width: 92px;
+  height: 310px;
   background: transparent;
   border: none;
   padding: 0;
@@ -166,10 +203,16 @@ html[data-theme="light"] .nav-wrap {
 }
 
 .lantern-cord {
-  width: 80px;
-  height: 235px;
+  width: 92px;
+  height: 310px;
   overflow: visible;
   display: block;
+}
+
+.lantern-shade,
+.lantern-glow-core,
+.lantern-rim-glow {
+  transition: fill 0.55s ease, stroke 0.55s ease;
 }
 
 .lantern-hit {
@@ -423,14 +466,24 @@ h1 {
 .arch-highlight {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  background: rgba(47, 129, 247, 0.14);
-  border: 1px solid rgba(88, 166, 255, 0.42);
-  color: var(--accent);
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: rgba(47, 129, 247, 0.16);
+  border: 1.5px solid rgba(88, 166, 255, 0.65);
+  color: #79c0ff;
+  box-shadow: 0 0 18px rgba(47, 129, 247, 0.22);
+}
+
+html[data-theme="light"] .arch-highlight {
+  background: rgba(9, 105, 218, 0.10);
+  border-color: rgba(9, 105, 218, 0.55);
+  color: #0969da;
+  box-shadow: 0 4px 14px rgba(9, 105, 218, 0.14);
 }
 
 .download-note {
