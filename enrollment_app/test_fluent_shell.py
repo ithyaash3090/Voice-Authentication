@@ -82,9 +82,15 @@ class TestFluentShell(unittest.TestCase):
 
         app = object.__new__(EnrollmentApp)
         app._is_maximized = False
+        app._restore_bounds = (940, 640, 100, 80)
         app._restore_geometry = "940x640+100+80"
         app.max_restore_btn = _DummyBtn()
         app._get_active_work_area = lambda: (0, 0, 1920, 1032)
+        app._get_window_scaling = lambda: 1.0
+        app.winfo_width = lambda: 940
+        app.winfo_height = lambda: 640
+        app.winfo_x = lambda: 100
+        app.winfo_y = lambda: 80
         recorded = []
         app.geometry = lambda val=None: (recorded.append(val), "940x640+100+80")[1] if val is not None else "940x640+100+80"
 
@@ -97,6 +103,25 @@ class TestFluentShell(unittest.TestCase):
         self.assertFalse(app._is_maximized)
         self.assertEqual(app.max_restore_btn.text, "□")
         self.assertEqual(recorded[-1], "940x640+100+80")
+
+        # Verify physical geometry compensates for 150% DPI scaling without double-enlarging
+        app._get_window_scaling = lambda: 1.5
+        app._set_physical_geometry(1500, 900, 10, 20)
+        self.assertEqual(recorded[-1], "1000x600+10+20")
+
+        # Verify corner drag resize updates bounds and clears maximized state
+        app._is_maximized = True
+        app._min_bounds = (700, 460)
+        app._resize_state = {"edge": "se", "rx": 500, "ry": 500, "x": 100, "y": 80, "w": 940, "h": 640}
+
+        class _Ev:
+            x_root = 620
+            y_root = 580
+
+        app._get_window_scaling = lambda: 1.0
+        app._on_resize("se", _Ev())
+        self.assertFalse(app._is_maximized)
+        self.assertEqual(app._restore_bounds, (1060, 720, 100, 80))
 
     def test_compute_responsive_geometry_scales_from_720p_to_4k(self):
         from enrollment_app.app import compute_responsive_geometry
