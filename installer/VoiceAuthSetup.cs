@@ -531,10 +531,11 @@ namespace VoiceAuth.Installer
                 }
                 catch { }
 
-                // Register an elevated Task Scheduler logon task so VoiceAuth starts in tray on boot with zero UAC prompt
+                // Register an elevated Task Scheduler logon task so VoiceAuth starts in tray on boot with Administrator privileges and zero UAC prompt
                 try
                 {
-                    string trayCmd = string.Format("\"{0}\" -m enrollment_app.app --tray", pywExe);
+                    string appScript = Path.Combine(_installDir, "enrollment_app", "app.py");
+                    string trayCmd = string.Format("\"{0}\" \"{1}\" --tray", pywExe, appScript);
                     ProcessStartInfo taskPsi = new ProcessStartInfo
                     {
                         FileName = "schtasks.exe",

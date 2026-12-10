@@ -500,7 +500,7 @@ def ensure_admin_elevation(argv: Optional[List[str]] = None) -> bool:
     if os.name != "nt" or os.environ.get("VOICEAUTH_NO_ELEVATE") == "1":
         return False
     args_list = list(sys.argv[1:] if argv is None else argv)
-    if "--no-elevate" in args_list or "--tray" in args_list or "--minimized" in args_list or is_user_admin():
+    if "--no-elevate" in args_list or is_user_admin():
         return False
 
     if getattr(sys, "frozen", False):
@@ -539,7 +539,8 @@ def _cleanup_legacy_startup_uac():
             exe_path = sys.executable if getattr(sys, "frozen", False) else (
                 pyw_candidate if os.path.isfile(pyw_candidate) else sys.executable
             )
-            tray_cmd = f'"{exe_path}" -m enrollment_app.app --tray'
+            app_script = os.path.join(BASE_DIR, "enrollment_app", "app.py")
+            tray_cmd = f'"{exe_path}" --tray' if getattr(sys, "frozen", False) else f'"{exe_path}" "{app_script}" --tray'
             subprocess.run(
                 ["schtasks.exe", "/Create", "/TN", "VoiceAuthTray", "/TR", tray_cmd, "/SC", "ONLOGON", "/RL", "HIGHEST", "/F"],
                 capture_output=True,
@@ -1210,8 +1211,11 @@ if __name__ == "__main__":
     parser.add_argument("--no-elevate", action="store_true", help="Skip automatic Administrator UAC elevation")
     args, remaining = parser.parse_known_args()
 
-    if args.show and not args.no_elevate and ensure_admin_elevation():
+    if not args.no_elevate and ensure_admin_elevation():
         sys.exit(0)
+    if os.name == "nt" and not args.no_elevate and os.environ.get("VOICEAUTH_NO_ELEVATE") != "1" and not is_user_admin():
+        # Never fall back to standard user mode if elevation was declined or failed
+        sys.exit(1)
 
     _cleanup_legacy_startup_uac()
 
