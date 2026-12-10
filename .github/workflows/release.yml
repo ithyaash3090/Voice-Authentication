@@ -40,7 +40,6 @@ jobs:
         shell: cmd
         run: |
           call service\build.bat
-          call desktop_app\build.bat
           C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /out:service\VaultTestRunner.exe /r:System.Security.dll /r:System.dll service\CredentialVault.cs service\VaultTestRunner.cs
           service\VaultTestRunner.exe
 
