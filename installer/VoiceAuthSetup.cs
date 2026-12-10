@@ -539,7 +539,7 @@ namespace VoiceAuth.Installer
                 }
                 catch { }
 
-                // Register an elevated Task Scheduler logon task so native C# VoiceAuth.exe starts in tray on boot as Administrator with zero UAC prompt
+                // Register an elevated Task Scheduler logon task so VoiceAuth starts in tray on boot as Administrator with zero UAC prompt
                 try
                 {
                     ProcessStartInfo taskPsi = new ProcessStartInfo

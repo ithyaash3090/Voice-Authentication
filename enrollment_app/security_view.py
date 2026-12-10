@@ -25,14 +25,22 @@ from scripts.store_credential import (
 )
 
 
-def validate_vault_inputs(username: str, password: str, confirm: str) -> tuple[bool, str]:
-    """Validate username and matching non-empty password fields before DPAPI encryption."""
+def validate_vault_inputs(
+    username: str,
+    password: str,
+    confirm: str,
+    credential_type: str = "password",
+) -> tuple[bool, str]:
+    """Validate username and matching password or Windows Hello PIN fields before DPAPI encryption."""
     if not (username or "").strip():
         return False, "Please enter your Windows account username."
+    is_pin = str(credential_type or "password").strip().lower() == "pin"
     if not password:
-        return False, "Please enter your Windows account password."
+        return False, "Please enter your Windows Hello PIN." if is_pin else "Please enter your Windows account password."
+    if is_pin and len(password.strip()) < 4:
+        return False, "Windows Hello PIN must be at least 4 characters."
     if password != confirm:
-        return False, "Password and confirmation do not match."
+        return False, "PIN and confirmation do not match." if is_pin else "Password and confirmation do not match."
     return True, "Valid"
 
 
@@ -90,16 +98,28 @@ class SecurityVaultView(ctk.CTkFrame):
         )
         self.vault_badge.pack(fill="x", padx=22, pady=(18, 14))
 
+        ctk.CTkLabel(card, text="Credential Type", font=font(13, "bold"), text_color=PALETTE["text_primary"], anchor="w").pack(fill="x", padx=22)
+        self.cred_type_seg = ctk.CTkSegmentedButton(
+            card,
+            values=["Windows Password", "Windows Hello PIN"],
+            font=font(12, "bold"),
+            command=self._on_cred_type_changed,
+        )
+        self.cred_type_seg.set("Windows Password")
+        self.cred_type_seg.pack(fill="x", padx=22, pady=(4, 14))
+
         ctk.CTkLabel(card, text="Windows Username", font=font(13, "bold"), text_color=PALETTE["text_primary"], anchor="w").pack(fill="x", padx=22)
         self.username_entry = ctk.CTkEntry(card, height=38, font=font(13))
         self.username_entry.insert(0, detect_default_username(BASE_DIR))
         self.username_entry.pack(fill="x", padx=22, pady=(4, 14))
 
-        ctk.CTkLabel(card, text="Windows Password (NOT your 4/6-digit PIN)", font=font(13, "bold"), text_color=PALETTE["text_primary"], anchor="w").pack(fill="x", padx=22)
+        self.pass_label = ctk.CTkLabel(card, text="Windows / Microsoft Account Password", font=font(13, "bold"), text_color=PALETTE["text_primary"], anchor="w")
+        self.pass_label.pack(fill="x", padx=22)
         self.pass_entry = ctk.CTkEntry(card, height=38, show="*", font=font(13), placeholder_text="Enter your Windows / Microsoft Account password")
         self.pass_entry.pack(fill="x", padx=22, pady=(4, 14))
 
-        ctk.CTkLabel(card, text="Confirm Windows Password", font=font(13, "bold"), text_color=PALETTE["text_primary"], anchor="w").pack(fill="x", padx=22)
+        self.confirm_label = ctk.CTkLabel(card, text="Confirm Windows Password", font=font(13, "bold"), text_color=PALETTE["text_primary"], anchor="w")
+        self.confirm_label.pack(fill="x", padx=22)
         self.confirm_entry = ctk.CTkEntry(card, height=38, show="*", font=font(13), placeholder_text="Re-enter your Windows login password")
         self.confirm_entry.pack(fill="x", padx=22, pady=(4, 10))
 
@@ -149,6 +169,29 @@ class SecurityVaultView(ctk.CTkFrame):
         if self.on_next:
             self.on_next()
 
+    def _cred_mode(self) -> str:
+        return "pin" if self.cred_type_seg.get() == "Windows Hello PIN" else "password"
+
+    def _on_cred_type_changed(self, value: str):
+        if value == "Windows Hello PIN":
+            self.pass_label.configure(text="Windows Hello PIN (4+ digits or alphanumeric)")
+            self.confirm_label.configure(text="Confirm Windows Hello PIN")
+            self.pass_entry.configure(placeholder_text="Enter your Windows Hello PIN")
+            self.confirm_entry.configure(placeholder_text="Re-enter your Windows Hello PIN")
+            self.feedback_label.configure(
+                text="PIN mode saves your PIN in DPAPI. Note: Windows LSA may require your account password on Microsoft Account logins.",
+                text_color=PALETTE["text_muted"],
+            )
+        else:
+            self.pass_label.configure(text="Windows / Microsoft Account Password")
+            self.confirm_label.configure(text="Confirm Windows Password")
+            self.pass_entry.configure(placeholder_text="Enter your Windows / Microsoft Account password")
+            self.confirm_entry.configure(placeholder_text="Re-enter your Windows login password")
+            self.feedback_label.configure(
+                text="Encrypted locally via Windows CryptProtectData (DPAPI). Never stored in plaintext.",
+                text_color=PALETTE["text_muted"],
+            )
+
     def _toggle_mask(self):
         ch = "" if self.show_var.get() else "*"
         self.pass_entry.configure(show=ch)
@@ -158,8 +201,9 @@ class SecurityVaultView(ctk.CTkFrame):
         username = self.username_entry.get()
         password = self.pass_entry.get()
         confirm = self.confirm_entry.get()
+        cred_mode = self._cred_mode()
 
-        valid, msg = validate_vault_inputs(username, password, confirm)
+        valid, msg = validate_vault_inputs(username, password, confirm, credential_type=cred_mode)
         if not valid:
             self.feedback_label.configure(text=msg, text_color=PALETTE["danger"])
             return
@@ -167,7 +211,12 @@ class SecurityVaultView(ctk.CTkFrame):
         self.save_btn.configure(state="disabled", text="Encrypting...")
 
         def _worker():
-            ok, res_msg = store_windows_credential(username, password, base_dir=BASE_DIR, verify_password=True)
+            ok, res_msg = store_windows_credential(
+                username,
+                password,
+                base_dir=BASE_DIR,
+                verify_password=(cred_mode == "password"),
+            )
 
             def _ui():
                 self.save_btn.configure(state="normal", text="Encrypt & Save to DPAPI Vault")

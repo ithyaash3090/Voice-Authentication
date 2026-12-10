@@ -47,6 +47,26 @@ class TestSecurityVault(unittest.TestCase):
                 self.assertFalse(ok)
                 self.assertIn("PIN", msg)
 
+    def test_validate_and_store_windows_hello_pin_mode(self):
+        ok, _ = validate_vault_inputs("Prem", "123", "123", credential_type="pin")
+        self.assertFalse(ok)
+        ok, _ = validate_vault_inputs("Prem", "1234", "1235", credential_type="pin")
+        self.assertFalse(ok)
+        ok, _ = validate_vault_inputs("Prem", "1234", "1234", credential_type="pin")
+        self.assertTrue(ok)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            svc_dir = os.path.join(tmp, "service")
+            os.makedirs(svc_dir, exist_ok=True)
+            with open(os.path.join(svc_dir, "VaultTestRunner.exe"), "wb") as f:
+                f.write(b"MZ")
+
+            def fake_runner(cmd, **kwargs):
+                return subprocess.CompletedProcess(cmd, 0, stdout="SUCCESS: Vault encrypted", stderr="")
+
+            ok, msg = store_windows_credential("Prem", "1234", base_dir=tmp, runner=fake_runner, verify_password=False)
+            self.assertTrue(ok, msg)
+
 
 if __name__ == "__main__":
     unittest.main()
