@@ -521,11 +521,34 @@ namespace VoiceAuth.Installer
 
                 string startMenuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", "VoiceAuth");
                 Directory.CreateDirectory(startMenuDir);
-                CreateShortcut(Path.Combine(startMenuDir, "VoiceAuth.lnk"), pywExe, "-m enrollment_app.app", _installDir, iconPath);
+                CreateShortcut(Path.Combine(startMenuDir, "VoiceAuth.lnk"), pywExe, "-m enrollment_app.app --show", _installDir, iconPath);
 
-                // Register Start-in-Tray shortcut in Windows Startup folder (G-Helper style)
-                string startupLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "VoiceAuth.lnk");
-                CreateShortcut(startupLnk, pywExe, "-m enrollment_app.app", _installDir, iconPath);
+                // Remove any legacy Startup folder shortcut that would trigger a Python UAC prompt on every reboot
+                try
+                {
+                    string legacyStartupLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "VoiceAuth.lnk");
+                    if (File.Exists(legacyStartupLnk)) File.Delete(legacyStartupLnk);
+                }
+                catch { }
+
+                // Register an elevated Task Scheduler logon task so VoiceAuth starts in tray on boot with zero UAC prompt
+                try
+                {
+                    string trayCmd = string.Format("\"{0}\" -m enrollment_app.app --tray", pywExe);
+                    ProcessStartInfo taskPsi = new ProcessStartInfo
+                    {
+                        FileName = "schtasks.exe",
+                        Arguments = string.Format("/Create /TN \"VoiceAuthTray\" /TR \"{0}\" /SC ONLOGON /RL HIGHEST /F", trayCmd.Replace("\"", "\\\"")),
+                        WorkingDirectory = _installDir,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                    };
+                    using (Process p = Process.Start(taskPsi))
+                    {
+                        if (p != null) p.WaitForExit(8000);
+                    }
+                }
+                catch { }
 
                 SetState(95, "Launching VoiceAuth...");
                 if (!_silent)
@@ -533,7 +556,7 @@ namespace VoiceAuth.Installer
                     Process.Start(new ProcessStartInfo
                     {
                         FileName = pywExe,
-                        Arguments = "-m enrollment_app.app",
+                        Arguments = "-m enrollment_app.app --show",
                         WorkingDirectory = _installDir,
                         UseShellExecute = true,
                     });

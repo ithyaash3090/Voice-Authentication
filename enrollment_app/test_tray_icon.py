@@ -129,6 +129,15 @@ class TestTrayIcon(unittest.TestCase):
                 self.assertFalse(app_mod.ensure_admin_elevation([]))
                 mock_exec.assert_not_called()
 
+    def test_ensure_admin_elevation_skips_in_tray_startup_mode(self):
+        from enrollment_app import app as app_mod
+
+        with patch.object(app_mod, "is_user_admin", return_value=False):
+            with patch.object(ctypes.windll.shell32, "ShellExecuteW") as mock_exec:
+                self.assertFalse(app_mod.ensure_admin_elevation(["--tray"]))
+                self.assertFalse(app_mod.ensure_admin_elevation(["--minimized"]))
+                mock_exec.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

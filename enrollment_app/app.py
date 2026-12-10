@@ -500,7 +500,7 @@ def ensure_admin_elevation(argv: Optional[List[str]] = None) -> bool:
     if os.name != "nt" or os.environ.get("VOICEAUTH_NO_ELEVATE") == "1":
         return False
     args_list = list(sys.argv[1:] if argv is None else argv)
-    if "--no-elevate" in args_list or is_user_admin():
+    if "--no-elevate" in args_list or "--tray" in args_list or "--minimized" in args_list or is_user_admin():
         return False
 
     if getattr(sys, "frozen", False):
@@ -517,6 +517,38 @@ def ensure_admin_elevation(argv: Optional[List[str]] = None) -> bool:
         return int(rc) > 32
     except Exception:
         return False
+
+
+def _cleanup_legacy_startup_uac():
+    """Remove legacy Startup folder .lnk if present and ensure UAC-free elevated VoiceAuthTray logon task."""
+    if os.name != "nt" or os.environ.get("VOICEAUTH_NO_ELEVATE") == "1":
+        return
+    try:
+        startup_dir = os.path.join(
+            os.environ.get("APPDATA", ""),
+            "Microsoft", "Windows", "Start Menu", "Programs", "Startup",
+        )
+        legacy_lnk = os.path.join(startup_dir, "VoiceAuth.lnk")
+        if os.path.isfile(legacy_lnk):
+            os.remove(legacy_lnk)
+    except Exception:
+        pass
+    if is_user_admin():
+        try:
+            pyw_candidate = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+            exe_path = sys.executable if getattr(sys, "frozen", False) else (
+                pyw_candidate if os.path.isfile(pyw_candidate) else sys.executable
+            )
+            tray_cmd = f'"{exe_path}" -m enrollment_app.app --tray'
+            subprocess.run(
+                ["schtasks.exe", "/Create", "/TN", "VoiceAuthTray", "/TR", tray_cmd, "/SC", "ONLOGON", "/RL", "HIGHEST", "/F"],
+                capture_output=True,
+                text=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                timeout=10,
+            )
+        except Exception:
+            pass
 
 
 def _signal_existing_tray_instance() -> Optional[Tuple[int, int]]:
@@ -541,11 +573,13 @@ def _signal_existing_tray_instance() -> Optional[Tuple[int, int]]:
 
 
 def compute_responsive_geometry(work_w: int, work_h: int, left: int = 0, top: int = 0) -> Tuple[int, int, int, int, int, int]:
-    """Compute responsive window (width, height, x, y, min_w, min_h) for any screen from 720p to 4K."""
+    """Compute responsive physical-pixel (width, height, x, y, min_w, min_h) for any screen from 720p to 4K."""
     usable_w = max(640, int(work_w))
     usable_h = max(480, int(work_h))
-    target_w = min(max(760, int(usable_w * 0.72)), 1180, max(640, usable_w - 24))
-    target_h = min(max(540, int(usable_h * 0.80)), 840, max(480, usable_h - 24))
+    max_w = max(1180, int(usable_w * 0.60)) if usable_w > 1920 else 1180
+    max_h = max(840, int(usable_h * 0.72)) if usable_h > 1080 else 840
+    target_w = min(max(760, int(usable_w * 0.72)), max_w, max(640, usable_w - 24))
+    target_h = min(max(540, int(usable_h * 0.80)), max_h, max(480, usable_h - 24))
     min_w = min(720, target_w)
     min_h = min(460, target_h)
     x = int(left) + max(8, usable_w - target_w - 14)
@@ -562,8 +596,10 @@ class EnrollmentApp(ctk.CTk):
         self._configure_dpi_scaling()
         left, top, work_w, work_h = self._get_active_work_area()
         win_w, win_h, win_x, win_y, min_w, min_h = compute_responsive_geometry(work_w, work_h, left, top)
-        self.geometry(f"{win_w}x{win_h}+{win_x}+{win_y}")
-        self.minsize(min_w, min_h)
+        self._restore_bounds = (win_w, win_h, win_x, win_y)
+        self._min_bounds = (min_w, min_h)
+        self._set_physical_minsize(min_w, min_h)
+        self._set_physical_geometry(win_w, win_h, win_x, win_y)
         self.configure(fg_color=PALETTE["bg_window"])
         if os.name == "nt":
             try:
@@ -588,6 +624,7 @@ class EnrollmentApp(ctk.CTk):
         self.tray_controller = None
 
         self._build_shell()
+        self._install_resize_grips()
         self.show_view("overview")
         self._init_tray(enable_tray=enable_tray)
         self._start_instance_listener()
@@ -620,7 +657,7 @@ class EnrollmentApp(ctk.CTk):
         threading.Thread(target=_wait_loop, daemon=True).start()
 
     def _configure_dpi_scaling(self):
-        """Prevent oversized scaling on 4K/high-DPI laptops while staying crisp across resolutions."""
+        """Normalize CustomTkinter scaling across 100%-250% DPI laptops so geometry never double-scales."""
         if os.name != "nt":
             return
         try:
@@ -628,12 +665,33 @@ class EnrollmentApp(ctk.CTk):
             if hasattr(ctypes.windll.user32, "GetDpiForSystem"):
                 dpi = int(ctypes.windll.user32.GetDpiForSystem()) or 96
             scale = dpi / 96.0
-            # Cap CustomTkinter scale so 150%-250% 4K Windows displays remain balanced, not bloated
-            if scale > 1.25:
-                ctk.set_widget_scaling(1.15 / scale)
-                ctk.set_window_scaling(1.15 / scale)
+            ctk.set_window_scaling(1.0)
+            if scale > 1.35:
+                ctk.set_widget_scaling(1.35 / scale)
+            else:
+                ctk.set_widget_scaling(1.0)
         except Exception:
             pass
+
+    def _window_scale_factor(self) -> float:
+        """Return CustomTkinter's active window scaling factor."""
+        try:
+            scale = float(self._get_window_scaling())
+            return scale if scale > 0.1 else 1.0
+        except Exception:
+            return 1.0
+
+    def _set_physical_geometry(self, phys_w: int, phys_h: int, phys_x: int, phys_y: int):
+        """Apply physical-pixel bounds cleanly without CustomTkinter double-scaling."""
+        scale = self._window_scale_factor()
+        log_w = max(1, int(round(phys_w / scale)))
+        log_h = max(1, int(round(phys_h / scale)))
+        self.geometry(f"{log_w}x{log_h}+{int(phys_x)}+{int(phys_y)}")
+
+    def _set_physical_minsize(self, min_w: int, min_h: int):
+        """Apply physical-pixel minimum window dimensions."""
+        scale = self._window_scale_factor()
+        self.minsize(max(320, int(round(min_w / scale))), max(240, int(round(min_h / scale))))
 
     def _get_active_work_area(self) -> Tuple[int, int, int, int]:
         """Return (left, top, width, height) of the active monitor work area (720p to 4K)."""
@@ -682,10 +740,12 @@ class EnrollmentApp(ctk.CTk):
             self.update_idletasks()
             left, top, work_w, work_h = self._get_active_work_area()
             win_w, win_h, x, y, min_w, min_h = compute_responsive_geometry(work_w, work_h, left, top)
-            self.minsize(min_w, min_h)
+            self._min_bounds = (min_w, min_h)
+            self._set_physical_minsize(min_w, min_h)
             if not self._is_maximized:
+                self._restore_bounds = (win_w, win_h, x, y)
                 self._restore_geometry = f"{win_w}x{win_h}+{x}+{y}"
-                self.geometry(self._restore_geometry)
+                self._set_physical_geometry(win_w, win_h, x, y)
         except Exception:
             pass
 
@@ -831,25 +891,93 @@ class EnrollmentApp(ctk.CTk):
         left, top, work_w, work_h = self._get_active_work_area()
         if not getattr(self, "_is_maximized", False):
             try:
-                cur_geo = self.geometry()
-                if cur_geo and not cur_geo.startswith("1x1"):
-                    self._restore_geometry = cur_geo
+                cur_w = int(self.winfo_width())
+                cur_h = int(self.winfo_height())
+                cur_x = int(self.winfo_x())
+                cur_y = int(self.winfo_y())
+                if cur_w > 50 and cur_h > 50:
+                    self._restore_bounds = (cur_w, cur_h, cur_x, cur_y)
+                    self._restore_geometry = f"{cur_w}x{cur_h}+{cur_x}+{cur_y}"
             except Exception:
                 pass
-            self.geometry(f"{work_w}x{work_h}+{left}+{top}")
+            self._set_physical_geometry(work_w, work_h, left, top)
             self._is_maximized = True
             if hasattr(self, "max_restore_btn"):
                 self.max_restore_btn.configure(text="❐")
         else:
             win_w, win_h, x, y, _, _ = compute_responsive_geometry(work_w, work_h, left, top)
-            default_geo = f"{win_w}x{win_h}+{x}+{y}"
-            restore_geo = getattr(self, "_restore_geometry", "") or default_geo
-            if restore_geo.startswith("1x1"):
-                restore_geo = default_geo
-            self.geometry(restore_geo)
+            bw, bh, bx, by = getattr(self, "_restore_bounds", (win_w, win_h, x, y))
+            if bw <= 50 or bh <= 50:
+                bw, bh, bx, by = win_w, win_h, x, y
+            self._set_physical_geometry(bw, bh, bx, by)
             self._is_maximized = False
             if hasattr(self, "max_restore_btn"):
                 self.max_restore_btn.configure(text="□")
+
+    def _install_resize_grips(self):
+        """Add 8-way corner and edge resize grips with expanding/minimizing arrow cursors."""
+        import tkinter as tk
+
+        grips = [
+            ("n", "size_ns", {"relx": 0.0, "rely": 0.0, "relwidth": 1.0, "height": 5, "x": 10}),
+            ("s", "size_ns", {"relx": 0.0, "rely": 1.0, "relwidth": 1.0, "height": 5, "anchor": "sw"}),
+            ("w", "size_we", {"relx": 0.0, "rely": 0.0, "width": 5, "relheight": 1.0}),
+            ("e", "size_we", {"relx": 1.0, "rely": 0.0, "width": 5, "relheight": 1.0, "anchor": "ne"}),
+            ("nw", "size_nw_se", {"relx": 0.0, "rely": 0.0, "width": 12, "height": 12}),
+            ("ne", "size_ne_sw", {"relx": 1.0, "rely": 0.0, "width": 6, "height": 6, "anchor": "ne"}),
+            ("sw", "size_ne_sw", {"relx": 0.0, "rely": 1.0, "width": 12, "height": 12, "anchor": "sw"}),
+            ("se", "size_nw_se", {"relx": 1.0, "rely": 1.0, "width": 14, "height": 14, "anchor": "se"}),
+        ]
+        self._resize_grips = []
+        bg = PALETTE["bg_window"]
+        for edge, cursor, place_kw in grips:
+            grip = tk.Frame(self, bg=bg, cursor=cursor, bd=0, highlightthickness=0)
+            grip.place(**place_kw)
+            grip.lift()
+            grip.bind("<ButtonPress-1>", lambda ev, e=edge: self._start_resize(e, ev))
+            grip.bind("<B1-Motion>", lambda ev, e=edge: self._on_resize(e, ev))
+            self._resize_grips.append((edge, grip))
+
+    def _start_resize(self, edge: str, event):
+        self._resize_state = {
+            "edge": edge,
+            "rx": event.x_root,
+            "ry": event.y_root,
+            "x": int(self.winfo_x()),
+            "y": int(self.winfo_y()),
+            "w": max(1, int(self.winfo_width())),
+            "h": max(1, int(self.winfo_height())),
+        }
+
+    def _on_resize(self, edge: str, event):
+        st = getattr(self, "_resize_state", None)
+        if not st:
+            return
+        dx = event.x_root - st["rx"]
+        dy = event.y_root - st["ry"]
+        min_w, min_h = getattr(self, "_min_bounds", (640, 460))
+        _, _, work_w, work_h = self._get_active_work_area()
+
+        x, y, w, h = st["x"], st["y"], st["w"], st["h"]
+        if "e" in edge:
+            w = max(min_w, min(work_w, st["w"] + dx))
+        if "s" in edge:
+            h = max(min_h, min(work_h, st["h"] + dy))
+        if "w" in edge:
+            new_w = max(min_w, min(work_w, st["w"] - dx))
+            x = st["x"] + (st["w"] - new_w)
+            w = new_w
+        if "n" in edge:
+            new_h = max(min_h, min(work_h, st["h"] - dy))
+            y = st["y"] + (st["h"] - new_h)
+            h = new_h
+
+        self._is_maximized = False
+        if hasattr(self, "max_restore_btn"):
+            self.max_restore_btn.configure(text="□")
+        self._restore_bounds = (w, h, x, y)
+        self._restore_geometry = f"{w}x{h}+{x}+{y}"
+        self._set_physical_geometry(w, h, x, y)
 
     def _build_shell(self):
         self.grid_columnconfigure(1, weight=1)
@@ -1082,8 +1210,10 @@ if __name__ == "__main__":
     parser.add_argument("--no-elevate", action="store_true", help="Skip automatic Administrator UAC elevation")
     args, remaining = parser.parse_known_args()
 
-    if not args.no_elevate and ensure_admin_elevation():
+    if args.show and not args.no_elevate and ensure_admin_elevation():
         sys.exit(0)
+
+    _cleanup_legacy_startup_uac()
 
     handles = _signal_existing_tray_instance()
     if os.name == "nt" and handles is None:
