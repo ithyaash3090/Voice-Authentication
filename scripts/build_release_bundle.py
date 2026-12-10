@@ -33,7 +33,6 @@ RUNTIME_ROOT_FILES = [
 
 RUNTIME_DIRS = [
     "core_engine",
-    "desktop_app",
     "enrollment_app",
     "scripts",
     "service",
