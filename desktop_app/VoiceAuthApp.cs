@@ -145,7 +145,7 @@ namespace VoiceAuthDesktop
             using (var fill = new SolidBrush(bg))
                 e.Graphics.FillPath(fill, path);
 
-            TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak;
+            TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
             if (TextAlign == ContentAlignment.MiddleLeft) flags |= TextFormatFlags.Left;
             else flags |= TextFormatFlags.HorizontalCenter;
 
@@ -673,8 +673,8 @@ namespace VoiceAuthDesktop
             top.Controls.Add(new Label { Text = "Windows 11 Voice Unlock Overview", Font = new Font("Segoe UI", 16f, FontStyle.Bold), ForeColor = Theme.TextPrimary, Location = new Point(0, 0), AutoSize = true });
             top.Controls.Add(new Label { Text = "Check system readiness before locking your PC with Win + L.", Font = new Font("Segoe UI", 9.5f), ForeColor = Theme.TextSecondary, Location = new Point(0, 32), AutoSize = true });
 
-            var verBtn = new FluentButton { Text = "v" + ReadVersion(), Size = new Size(112, 34), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(top.Width - 252, 4) };
-            var refBtn = new FluentButton { Text = "Refresh Checks", Size = new Size(128, 34), FillColor = Theme.BgCardAlt, Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(top.Width - 130, 4) };
+            var verBtn = new FluentButton { Text = "v" + ReadVersion(), Size = new Size(112, 36), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(top.Width - 278, 4) };
+            var refBtn = new FluentButton { Text = "Refresh Checks", Size = new Size(148, 36), FillColor = Theme.BgCardAlt, Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(top.Width - 150, 4) };
             verBtn.Click += delegate { ShowView("setup"); };
             refBtn.Click += delegate { RefreshOverview(); };
             top.Controls.AddRange(new Control[] { verBtn, refBtn });
@@ -720,10 +720,10 @@ namespace VoiceAuthDesktop
             diagCard.Controls.Add(_ovMicLabel);
             diagCard.Controls.Add(grid);
 
-            var actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(0, 8, 0, 0), BackColor = Theme.BgWindow };
-            var b1 = new FluentButton { Text = "1. Run One-Click Setup", Size = new Size(176, 36), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Margin = new Padding(0, 0, 10, 0) };
-            var b2 = new FluentButton { Text = "2. Enroll Voice", Size = new Size(138, 36), FillColor = Theme.BgCardAlt, Margin = new Padding(0, 0, 10, 0) };
-            var b3 = new FluentButton { Text = "3. Save Windows Password", Size = new Size(188, 36), FillColor = Theme.BgCardAlt };
+            var actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(0, 10, 0, 0), BackColor = Theme.BgWindow };
+            var b1 = new FluentButton { Text = "1. Run One-Click Setup", Size = new Size(196, 40), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Margin = new Padding(0, 0, 16, 0) };
+            var b2 = new FluentButton { Text = "2. Enroll Voice", Size = new Size(152, 40), FillColor = Theme.BgCardAlt, Margin = new Padding(0, 0, 16, 0) };
+            var b3 = new FluentButton { Text = "3. Save Windows Password", Size = new Size(216, 40), FillColor = Theme.BgCardAlt };
             b1.Click += delegate { ShowView("setup"); };
             b2.Click += delegate { ShowView("enroll"); };
             b3.Click += delegate { ShowView("security"); };
@@ -767,7 +767,7 @@ namespace VoiceAuthDesktop
                     using (var pipe = new NamedPipeClientStream(".", "VoiceAuthPipe", PipeDirection.InOut))
                     {
                         pipe.Connect(600);
-                        byte[] req = Encoding.UTF8.GetBytes("STATUS\n");
+                        byte[] req = Encoding.UTF8.GetBytes("CMD:STATUS\n");
                         pipe.Write(req, 0, req.Length);
                         pipe.Flush();
                         byte[] buf = new byte[256];
@@ -847,9 +847,9 @@ namespace VoiceAuthDesktop
             var sub = new Label { Text = "Downloads AI models, installs VoiceAuthService, and registers VoiceCredentialProvider.dll.", Font = new Font("Segoe UI", 9.5f), ForeColor = Theme.TextSecondary, Dock = DockStyle.Top, Height = 26 };
 
             var btnRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(0, 6, 0, 6), BackColor = Theme.BgWindow };
-            _setupRunBtn = new FluentButton { Text = "Run Complete One-Click Setup", Size = new Size(220, 36), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Margin = new Padding(0, 0, 10, 0) };
+            _setupRunBtn = new FluentButton { Text = "Run Complete One-Click Setup", Size = new Size(240, 40), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Margin = new Padding(0, 0, 16, 0) };
             _setupRunBtn.Click += delegate { RunOneClickSetup(); };
-            _setupNextBtn = new FluentButton { Text = "Next: Enroll Your Voice ->", Size = new Size(200, 36), FillColor = Theme.Success, HoverColor = Theme.Success };
+            _setupNextBtn = new FluentButton { Text = "Next: Enroll Your Voice ->", Size = new Size(220, 40), FillColor = Theme.Success, HoverColor = Theme.Success };
             _setupNextBtn.Visible = false;
             _setupNextBtn.Click += delegate { ShowView("enroll"); };
             btnRow.Controls.AddRange(new Control[] { _setupRunBtn, _setupNextBtn });
@@ -913,9 +913,9 @@ namespace VoiceAuthDesktop
             var micCard = new RoundedCard { Dock = DockStyle.Top, Height = 86, BackColor = Theme.BgCard, Padding = new Padding(14) };
             micCard.Controls.Add(new Label { Text = "Microphone:", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = Theme.TextSecondary, BackColor = Theme.BgCard, Location = new Point(14, 14), AutoSize = true });
             _micCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Theme.Accent, ForeColor = Theme.TextPrimary, FlatStyle = FlatStyle.Flat, Location = new Point(108, 10), Width = 470, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            var testMicBtn = new FluentButton { Text = "Test Mic (2s)", Size = new Size(116, 30), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Location = new Point(14, 46) };
-            var autoMicBtn = new FluentButton { Text = "Auto-Detect Mic", Size = new Size(128, 30), FillColor = Theme.BgCardAlt, Location = new Point(140, 46) };
-            var refMicBtn = new FluentButton { Text = "Refresh", Size = new Size(88, 30), FillColor = Theme.BgCardAlt, Location = new Point(278, 46) };
+            var testMicBtn = new FluentButton { Text = "Test Mic (2s)", Size = new Size(126, 34), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Location = new Point(14, 46) };
+            var autoMicBtn = new FluentButton { Text = "Auto-Detect Mic", Size = new Size(142, 34), FillColor = Theme.BgCardAlt, Location = new Point(154, 46) };
+            var refMicBtn = new FluentButton { Text = "Refresh", Size = new Size(98, 34), FillColor = Theme.BgCardAlt, Location = new Point(310, 46) };
             testMicBtn.Click += delegate { RunWorkerAction("test-mic"); };
             autoMicBtn.Click += delegate { RunWorkerAction("auto-detect"); };
             refMicBtn.Click += delegate { LoadMicsAsync(); };
@@ -961,14 +961,14 @@ namespace VoiceAuthDesktop
             _enrollVerifyLbl = new Label { Text = "Click 'Test Mic (2s)' or press 'MIC IDLE' to record Take 1.", Font = new Font("Segoe UI", 9.5f), ForeColor = Theme.Success, BackColor = Theme.BgCard, Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.MiddleCenter };
             _enrollStyleLbl = new Label { Text = "Style Guide (Normal Voice): Speak naturally at your normal desk distance.", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = Theme.AccentHover, BackColor = Theme.BgCard, Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.MiddleCenter };
 
-            var pillRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, BackColor = Theme.BgCard, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(70, 4, 0, 0) };
-            _micIdleBtn = new FluentButton { Text = "MIC IDLE (Record Take)", Size = new Size(180, 30), CornerRadius = 15, FillColor = Theme.BgCardAlt };
+            var pillRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.BgCard, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(12, 6, 0, 0) };
+            _micIdleBtn = new FluentButton { Text = "MIC IDLE (Record Take)", Size = new Size(192, 36), CornerRadius = 18, FillColor = Theme.BgCardAlt, Margin = new Padding(0, 0, 12, 0) };
             _micIdleBtn.Click += delegate { RecordSelectedTake(); };
-            _enrollSaveBtn = new FluentButton { Text = "Save Voiceprint", Size = new Size(128, 30), FillColor = Theme.Success, HoverColor = Theme.Success, Enabled = false };
+            _enrollSaveBtn = new FluentButton { Text = "Save Voiceprint", Size = new Size(142, 36), FillColor = Theme.Success, HoverColor = Theme.Success, Enabled = false, Margin = new Padding(0, 0, 12, 0) };
             _enrollSaveBtn.Click += delegate { FinalizeEnrollment(); };
-            var resetBtn = new FluentButton { Text = "Reset Takes from First", Size = new Size(160, 30), FillColor = Theme.BgCardAlt };
+            var resetBtn = new FluentButton { Text = "Reset Takes from First", Size = new Size(172, 36), FillColor = Theme.BgCardAlt, Margin = new Padding(0, 0, 12, 0) };
             resetBtn.Click += delegate { ResetEnrollmentTakes(); };
-            var liveBtn = new FluentButton { Text = "Live Test Mic", Size = new Size(112, 30), FillColor = Theme.BgCardAlt };
+            var liveBtn = new FluentButton { Text = "Live Test Mic", Size = new Size(122, 36), FillColor = Theme.BgCardAlt };
             liveBtn.Click += delegate { RunLiveTest(); };
             pillRow.Controls.AddRange(new Control[] { _micIdleBtn, _enrollSaveBtn, resetBtn, liveBtn });
 
@@ -1253,9 +1253,9 @@ namespace VoiceAuthDesktop
             };
 
             _vaultFeedback = new Label { Text = "Encrypted locally via Windows CryptProtectData (DPAPI). Never stored in plaintext.", ForeColor = Theme.TextMuted, BackColor = Theme.BgCard, Location = new Point(20, 308), Width = 640, Height = 24 };
-            var saveBtn = new FluentButton { Text = "Encrypt & Save to DPAPI Vault", Size = new Size(220, 36), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Location = new Point(20, 344) };
+            var saveBtn = new FluentButton { Text = "Encrypt & Save to DPAPI Vault", Size = new Size(240, 40), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Location = new Point(20, 344) };
             saveBtn.Click += delegate { SaveVault(); };
-            _vaultNextBtn = new FluentButton { Text = "Next: Finish & Overview ->", Size = new Size(210, 36), FillColor = Theme.Success, HoverColor = Theme.Success, Location = new Point(256, 344), Visible = false };
+            _vaultNextBtn = new FluentButton { Text = "Next: Finish & Overview ->", Size = new Size(228, 40), FillColor = Theme.Success, HoverColor = Theme.Success, Location = new Point(278, 344), Visible = false };
             _vaultNextBtn.Click += delegate { ShowView("overview"); };
 
             card.Controls.AddRange(new Control[] { _vaultBadge, _credTypeCombo, _vaultUserBox, _vaultPassLabel, _vaultPassBox, _vaultConfirmBox, _vaultShowCheck, _vaultFeedback, saveBtn, _vaultNextBtn });
@@ -1368,11 +1368,11 @@ namespace VoiceAuthDesktop
             _livenessCheck = new CheckBox { Text = "Enable Anti-Spoof Liveness Detection", Checked = true, ForeColor = Theme.TextPrimary, BackColor = Theme.BgCard, Location = new Point(20, 82), AutoSize = true };
             _settingsFeedback = new Label { Text = "Changes apply to service/VoiceAuthService and Lock Screen immediately.", ForeColor = Theme.TextSecondary, BackColor = Theme.BgCard, Location = new Point(20, 118), Width = 620, Height = 24 };
 
-            var applyBtn = new FluentButton { Text = "Save Security Settings", Size = new Size(176, 36), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Location = new Point(20, 158) };
+            var applyBtn = new FluentButton { Text = "Save Security Settings", Size = new Size(188, 38), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Location = new Point(20, 158) };
             applyBtn.Click += delegate { SaveSettings(); };
-            var restartBtn = new FluentButton { Text = "Restart VoiceAuthService", Size = new Size(184, 36), FillColor = Theme.BgCardAlt, Location = new Point(210, 158) };
+            var restartBtn = new FluentButton { Text = "Restart VoiceAuthService", Size = new Size(198, 38), FillColor = Theme.BgCardAlt, Location = new Point(224, 158) };
             restartBtn.Click += delegate { RestartService(); };
-            var regBtn = new FluentButton { Text = "Re-register Lock Screen DLL", Size = new Size(196, 36), FillColor = Theme.BgCardAlt, Location = new Point(408, 158) };
+            var regBtn = new FluentButton { Text = "Re-register Lock Screen DLL", Size = new Size(212, 38), FillColor = Theme.BgCardAlt, Location = new Point(438, 158) };
             regBtn.Click += delegate { RunCommandLogged("cmd.exe", string.Format("/c \"{0}\"", Path.Combine(_baseDir, "register_provider.bat"))); _settingsFeedback.Text = "Re-registered VoiceCredentialProvider.dll."; _settingsFeedback.ForeColor = Theme.Success; };
 
             card.Controls.AddRange(new Control[] { _sensCombo, _livenessCheck, _settingsFeedback, applyBtn, restartBtn, regBtn });
