@@ -145,11 +145,17 @@ namespace VoiceAuthDesktop
             using (var fill = new SolidBrush(bg))
                 e.Graphics.FillPath(fill, path);
 
-            TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            bool multiline = Text != null && Text.IndexOf('\n') >= 0;
+            bool isIcon = Width <= 44;
+            TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+            if (multiline) flags |= TextFormatFlags.WordBreak;
+            else flags |= TextFormatFlags.SingleLine;
             if (TextAlign == ContentAlignment.MiddleLeft) flags |= TextFormatFlags.Left;
             else flags |= TextFormatFlags.HorizontalCenter;
 
-            var textRect = new Rectangle(Padding.Left + 6, 0, Math.Max(1, Width - Padding.Horizontal - 12), Height);
+            var textRect = isIcon
+                ? new Rectangle(0, 0, Width, Height)
+                : new Rectangle(Padding.Left + 6, 0, Math.Max(1, Width - Padding.Horizontal - 12), Height);
             TextRenderer.DrawText(e.Graphics, Text, Font, textRect, fg, flags);
         }
     }
@@ -907,15 +913,15 @@ namespace VoiceAuthDesktop
         private Panel BuildEnrollPanel()
         {
             var root = new Panel { AutoScroll = true, BackColor = Theme.BgWindow };
-            var hdr = new Label { Text = "Guided Voice Enrollment & Live Test", Font = new Font("Segoe UI", 16f, FontStyle.Bold), ForeColor = Theme.TextPrimary, Dock = DockStyle.Top, Height = 36 };
+            var hdr = new Label { Text = "Guided Voice Enrollment & Live Test", UseMnemonic = false, Font = new Font("Segoe UI", 16f, FontStyle.Bold), ForeColor = Theme.TextPrimary, Dock = DockStyle.Top, Height = 36 };
 
             // Card 1: Microphone (exact match to screenshot 2)
-            var micCard = new RoundedCard { Dock = DockStyle.Top, Height = 86, BackColor = Theme.BgCard, Padding = new Padding(14) };
+            var micCard = new RoundedCard { Dock = DockStyle.Top, Height = 90, BackColor = Theme.BgCard, Padding = new Padding(14) };
             micCard.Controls.Add(new Label { Text = "Microphone:", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = Theme.TextSecondary, BackColor = Theme.BgCard, Location = new Point(14, 14), AutoSize = true });
-            _micCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Theme.Accent, ForeColor = Theme.TextPrimary, FlatStyle = FlatStyle.Flat, Location = new Point(108, 10), Width = 470, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            var testMicBtn = new FluentButton { Text = "Test Mic (2s)", Size = new Size(126, 34), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Location = new Point(14, 46) };
-            var autoMicBtn = new FluentButton { Text = "Auto-Detect Mic", Size = new Size(142, 34), FillColor = Theme.BgCardAlt, Location = new Point(154, 46) };
-            var refMicBtn = new FluentButton { Text = "Refresh", Size = new Size(98, 34), FillColor = Theme.BgCardAlt, Location = new Point(310, 46) };
+            _micCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Theme.BgCardAlt, ForeColor = Theme.TextPrimary, FlatStyle = FlatStyle.Flat, Location = new Point(112, 10), Width = 470, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            var testMicBtn = new FluentButton { Text = "Test Mic (2s)", Size = new Size(128, 34), FillColor = Theme.Accent, HoverColor = Theme.AccentHover, Location = new Point(14, 48) };
+            var autoMicBtn = new FluentButton { Text = "Auto-Detect Mic", Size = new Size(150, 34), FillColor = Theme.BgCardAlt, Location = new Point(156, 48) };
+            var refMicBtn = new FluentButton { Text = "Refresh", Size = new Size(100, 34), FillColor = Theme.BgCardAlt, Location = new Point(320, 48) };
             testMicBtn.Click += delegate { RunWorkerAction("test-mic"); };
             autoMicBtn.Click += delegate { RunWorkerAction("auto-detect"); };
             refMicBtn.Click += delegate { LoadMicsAsync(); };
@@ -934,7 +940,7 @@ namespace VoiceAuthDesktop
             var sp2 = new Panel { Dock = DockStyle.Top, Height = 10, BackColor = Theme.BgWindow };
 
             // Row 3: 5 Take cards
-            var takesFlow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 56, BackColor = Theme.BgWindow, Padding = new Padding(0) };
+            var takesFlow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 62, BackColor = Theme.BgWindow, Padding = new Padding(0) };
             string[] takeNames = { "Take 1\nNormal Voice", "Take 2\nSoft / Morning", "Take 3\nFirm / Clear", "Take 4\nFast Cadence", "Take 5\nVaried Pitch" };
             for (int i = 0; i < 5; i++)
             {
@@ -942,12 +948,12 @@ namespace VoiceAuthDesktop
                 var tb = new FluentButton
                 {
                     Text = takeNames[i],
-                    Size = new Size(124, 48),
+                    Size = new Size(128, 52),
                     CornerRadius = 8,
                     FillColor = (idx == 1) ? Theme.Accent : Theme.BgCard,
                     HoverColor = (idx == 1) ? Theme.AccentHover : Theme.BgCardAlt,
                     Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                    Margin = new Padding(0, 0, 8, 0),
+                    Margin = new Padding(0, 0, 10, 0),
                 };
                 tb.Click += delegate { SelectTake(idx); };
                 _takeButtons[i] = tb;
@@ -961,14 +967,14 @@ namespace VoiceAuthDesktop
             _enrollVerifyLbl = new Label { Text = "Click 'Test Mic (2s)' or press 'MIC IDLE' to record Take 1.", Font = new Font("Segoe UI", 9.5f), ForeColor = Theme.Success, BackColor = Theme.BgCard, Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.MiddleCenter };
             _enrollStyleLbl = new Label { Text = "Style Guide (Normal Voice): Speak naturally at your normal desk distance.", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = Theme.AccentHover, BackColor = Theme.BgCard, Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.MiddleCenter };
 
-            var pillRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.BgCard, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(12, 6, 0, 0) };
-            _micIdleBtn = new FluentButton { Text = "MIC IDLE (Record Take)", Size = new Size(192, 36), CornerRadius = 18, FillColor = Theme.BgCardAlt, Margin = new Padding(0, 0, 12, 0) };
+            var pillRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, BackColor = Theme.BgCard, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(6, 6, 0, 0) };
+            _micIdleBtn = new FluentButton { Text = "MIC IDLE (Record Take)", Size = new Size(204, 36), CornerRadius = 18, FillColor = Theme.BgCardAlt, Margin = new Padding(0, 0, 12, 0) };
             _micIdleBtn.Click += delegate { RecordSelectedTake(); };
-            _enrollSaveBtn = new FluentButton { Text = "Save Voiceprint", Size = new Size(142, 36), FillColor = Theme.Success, HoverColor = Theme.Success, Enabled = false, Margin = new Padding(0, 0, 12, 0) };
+            _enrollSaveBtn = new FluentButton { Text = "Save Voiceprint", Size = new Size(146, 36), FillColor = Theme.Success, HoverColor = Theme.Success, Enabled = false, Margin = new Padding(0, 0, 12, 0) };
             _enrollSaveBtn.Click += delegate { FinalizeEnrollment(); };
-            var resetBtn = new FluentButton { Text = "Reset Takes from First", Size = new Size(172, 36), FillColor = Theme.BgCardAlt, Margin = new Padding(0, 0, 12, 0) };
+            var resetBtn = new FluentButton { Text = "Reset Takes from First", Size = new Size(184, 36), FillColor = Theme.BgCardAlt, Margin = new Padding(0, 0, 12, 0) };
             resetBtn.Click += delegate { ResetEnrollmentTakes(); };
-            var liveBtn = new FluentButton { Text = "Live Test Mic", Size = new Size(122, 36), FillColor = Theme.BgCardAlt };
+            var liveBtn = new FluentButton { Text = "Live Test Mic", Size = new Size(124, 36), FillColor = Theme.BgCardAlt };
             liveBtn.Click += delegate { RunLiveTest(); };
             pillRow.Controls.AddRange(new Control[] { _micIdleBtn, _enrollSaveBtn, resetBtn, liveBtn });
 
@@ -1054,25 +1060,29 @@ namespace VoiceAuthDesktop
                 try
                 {
                     var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
-                    if (d != null && d.ContainsKey("devices"))
+                    if (d != null && d.ContainsKey("devices") && d.ContainsKey("indices"))
                     {
-                        var devs = (object[])d["devices"];
-                        var idxs = (object[])d["indices"];
-                        object sel = d.ContainsKey("selected_index") ? d["selected_index"] : null;
-                        BeginInvoke((MethodInvoker)delegate
+                        var devs = d["devices"] as System.Collections.IList;
+                        var idxs = d["indices"] as System.Collections.IList;
+                        if (devs != null && idxs != null)
                         {
-                            _micCombo.Items.Clear();
-                            _micIndices.Clear();
-                            int selPos = 0;
-                            for (int i = 0; i < devs.Length; i++)
+                            object sel = d.ContainsKey("selected_index") ? d["selected_index"] : null;
+                            BeginInvoke((MethodInvoker)delegate
                             {
-                                _micCombo.Items.Add(Convert.ToString(devs[i]));
-                                int? idxVal = (idxs[i] == null) ? (int?)null : Convert.ToInt32(idxs[i]);
-                                _micIndices.Add(idxVal);
-                                if (sel != null && idxVal.HasValue && idxVal.Value == Convert.ToInt32(sel)) selPos = i;
-                            }
-                            if (_micCombo.Items.Count > 0) _micCombo.SelectedIndex = selPos;
-                        });
+                                _micCombo.Items.Clear();
+                                _micIndices.Clear();
+                                int selPos = 0;
+                                int count = Math.Min(devs.Count, idxs.Count);
+                                for (int i = 0; i < count; i++)
+                                {
+                                    _micCombo.Items.Add(Convert.ToString(devs[i]));
+                                    int? idxVal = (idxs[i] == null) ? (int?)null : Convert.ToInt32(idxs[i]);
+                                    _micIndices.Add(idxVal);
+                                    if (sel != null && idxVal.HasValue && idxVal.Value == Convert.ToInt32(sel)) selPos = i;
+                                }
+                                if (_micCombo.Items.Count > 0) _micCombo.SelectedIndex = selPos;
+                            });
+                        }
                     }
                 }
                 catch { }
@@ -1115,6 +1125,7 @@ namespace VoiceAuthDesktop
             int take = _selectedTake;
             string phrase = _phraseBox.Text;
             int? dev = SelectedMicIndex();
+            _phraseBox.Enabled = false;
             _micIdleBtn.Text = "RECORDING...";
             _enrollVerifyLbl.Text = string.Format("Listening for Take {0}... Say \"{1}\" clearly.", take, phrase);
             _enrollVerifyLbl.ForeColor = Theme.AccentHover;
@@ -1146,7 +1157,15 @@ namespace VoiceAuthDesktop
                             bool all5 = true;
                             for (int i = 0; i < 5; i++) if (!_takeDone[i]) all5 = false;
                             _enrollSaveBtn.Enabled = all5;
-                            _phraseBox.ReadOnly = true;
+                            _phraseBox.Enabled = all5;
+                            _phraseBox.ReadOnly = !all5;
+                        }
+                        else
+                        {
+                            bool anyDone = false;
+                            for (int i = 0; i < 5; i++) if (_takeDone[i]) anyDone = true;
+                            _phraseBox.Enabled = !anyDone;
+                            _phraseBox.ReadOnly = anyDone;
                         }
                     }
                 });
@@ -1157,6 +1176,7 @@ namespace VoiceAuthDesktop
         {
             try { if (Directory.Exists(_sessionDir)) Directory.Delete(_sessionDir, true); } catch { }
             for (int i = 0; i < 5; i++) _takeDone[i] = false;
+            _phraseBox.Enabled = true;
             _phraseBox.ReadOnly = false;
             _enrollSaveBtn.Enabled = false;
             _enrollNextBtn.Visible = false;
@@ -1178,7 +1198,13 @@ namespace VoiceAuthDesktop
                     bool ok = d != null && d.ContainsKey("ok") && Convert.ToBoolean(d["ok"]);
                     _enrollVerifyLbl.Text = d != null && d.ContainsKey("msg") ? Convert.ToString(d["msg"]) : "Done";
                     _enrollVerifyLbl.ForeColor = ok ? Theme.Success : Theme.Danger;
-                    if (ok) { _enrollNextBtn.Visible = true; RefreshOverview(); }
+                    if (ok)
+                    {
+                        _phraseBox.Enabled = true;
+                        _phraseBox.ReadOnly = false;
+                        _enrollNextBtn.Visible = true;
+                        RefreshOverview();
+                    }
                 });
             });
         }
