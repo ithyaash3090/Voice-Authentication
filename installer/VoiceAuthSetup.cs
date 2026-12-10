@@ -519,9 +519,17 @@ namespace VoiceAuth.Installer
                 }
                 catch { }
 
+                string nativeExe = Path.Combine(_installDir, "desktop_app", "VoiceAuth.exe");
+                bool hasNativeExe = File.Exists(nativeExe);
+                string launchExe = hasNativeExe ? nativeExe : pywExe;
+                string showArgs = hasNativeExe ? "--show" : "-m enrollment_app.app --show";
+                string trayCmd = hasNativeExe
+                    ? string.Format("\"{0}\" --tray", nativeExe)
+                    : string.Format("\"{0}\" \"{1}\" --tray", pywExe, Path.Combine(_installDir, "enrollment_app", "app.py"));
+
                 string startMenuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", "VoiceAuth");
                 Directory.CreateDirectory(startMenuDir);
-                CreateShortcut(Path.Combine(startMenuDir, "VoiceAuth.lnk"), pywExe, "-m enrollment_app.app --show", _installDir, iconPath);
+                CreateShortcut(Path.Combine(startMenuDir, "VoiceAuth.lnk"), launchExe, showArgs, _installDir, iconPath);
 
                 // Remove any legacy Startup folder shortcut that would trigger a Python UAC prompt on every reboot
                 try
@@ -534,8 +542,6 @@ namespace VoiceAuth.Installer
                 // Register an elevated Task Scheduler logon task so VoiceAuth starts in tray on boot with Administrator privileges and zero UAC prompt
                 try
                 {
-                    string appScript = Path.Combine(_installDir, "enrollment_app", "app.py");
-                    string trayCmd = string.Format("\"{0}\" \"{1}\" --tray", pywExe, appScript);
                     ProcessStartInfo taskPsi = new ProcessStartInfo
                     {
                         FileName = "schtasks.exe",
@@ -556,8 +562,8 @@ namespace VoiceAuth.Installer
                 {
                     Process.Start(new ProcessStartInfo
                     {
-                        FileName = pywExe,
-                        Arguments = "-m enrollment_app.app --show",
+                        FileName = launchExe,
+                        Arguments = showArgs,
                         WorkingDirectory = _installDir,
                         UseShellExecute = true,
                     });
