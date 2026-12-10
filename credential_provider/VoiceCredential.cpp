@@ -236,28 +236,19 @@ void VoiceCredential::SetUserIdentity(PCWSTR pszSid, PCWSTR pszDomain, PCWSTR ps
 
 ULONG VoiceCredential::LookupMsv10PackageId(PCWSTR pszDomain)
 {
+    UNREFERENCED_PARAMETER(pszDomain);
     ULONG ulAuthPackage = 0;
     HANDLE hLsa = nullptr;
-    BOOL useNegotiate = (pszDomain &&
-        (_wcsicmp(pszDomain, L"MicrosoftAccount") == 0 || _wcsicmp(pszDomain, L"AzureAD") == 0));
-    const char* targetPkg = useNegotiate ? "Negotiate" : MSV1_0_PACKAGE_NAME;
 
     NTSTATUS status = LsaConnectUntrusted(&hLsa);
     if (status == 0 && hLsa != nullptr)
     {
         LSA_STRING pkgName;
-        pkgName.Buffer = (PCHAR)targetPkg;
+        pkgName.Buffer = (PCHAR)MSV1_0_PACKAGE_NAME;
         pkgName.Length = (USHORT)strlen(pkgName.Buffer);
         pkgName.MaximumLength = pkgName.Length + 1;
 
-        status = LsaLookupAuthenticationPackage(hLsa, &pkgName, &ulAuthPackage);
-        if (status != 0 && useNegotiate)
-        {
-            pkgName.Buffer = (PCHAR)MSV1_0_PACKAGE_NAME;
-            pkgName.Length = (USHORT)strlen(pkgName.Buffer);
-            pkgName.MaximumLength = pkgName.Length + 1;
-            LsaLookupAuthenticationPackage(hLsa, &pkgName, &ulAuthPackage);
-        }
+        LsaLookupAuthenticationPackage(hLsa, &pkgName, &ulAuthPackage);
         LsaDeregisterLogonProcess(hLsa);
     }
 
