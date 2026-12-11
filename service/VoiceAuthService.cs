@@ -446,6 +446,7 @@ namespace VoiceAuth.Service
                 MemoryStream pcmStream = new MemoryStream();
                 object bufferLock = new object();
                 bool speechDetected = false;
+                long firstSpeechTick = 0;
                 long lastSpeechTick = 0;
 
                 Action<byte[]> audioHandler = chunk =>
@@ -465,14 +466,19 @@ namespace VoiceAuth.Service
 
                     lock (bufferLock)
                     {
-                        if (pcmStream.Length < AudioSessionCapture.TargetSampleRate * 2 * 7)
+                        if (pcmStream.Length < AudioSessionCapture.TargetSampleRate * 2 * 6)
                         {
                             pcmStream.Write(chunk, 0, chunk.Length);
                         }
-                        if (rms >= 0.007)
+                        if (rms >= 0.012)
                         {
-                            speechDetected = true;
-                            lastSpeechTick = Environment.TickCount & 0x7FFFFFFF;
+                            long tick = Environment.TickCount & 0x7FFFFFFF;
+                            if (!speechDetected)
+                            {
+                                speechDetected = true;
+                                firstSpeechTick = tick;
+                            }
+                            lastSpeechTick = tick;
                         }
                     }
                 };
@@ -487,8 +493,8 @@ namespace VoiceAuth.Service
                     }
 
                     bool notifiedSpeech = false;
-                    // Listen up to 6.5s max; stop 1250ms after speech ends so multi-word passphrases are never clipped
-                    for (int elapsed = 0; elapsed < 6500; elapsed += 50)
+                    // Listen up to 5.0s max; stop 550ms after speech ends for snappy Lock Screen unlock
+                    for (int elapsed = 0; elapsed < 5000; elapsed += 40)
                     {
                         if (token.IsCancellationRequested || (_shutdownEvent != null && _shutdownEvent.WaitOne(0)))
                         {
@@ -496,10 +502,12 @@ namespace VoiceAuth.Service
                         }
 
                         bool hasSpeech;
+                        long firstVoice;
                         long lastVoice;
                         lock (bufferLock)
                         {
                             hasSpeech = speechDetected;
+                            firstVoice = firstSpeechTick;
                             lastVoice = lastSpeechTick;
                         }
 
@@ -511,19 +519,20 @@ namespace VoiceAuth.Service
                                 pushResult("STATUS:TEXT:Hearing voice... Keep speaking...");
                             }
                             long now = Environment.TickCount & 0x7FFFFFFF;
+                            long speechDuration = (now >= firstVoice) ? (now - firstVoice) : 0;
                             long silenceMs = (now >= lastVoice) ? (now - lastVoice) : 0;
-                            if (elapsed >= 2200 && silenceMs >= 1250)
+                            if (speechDuration >= 900 && silenceMs >= 550)
                             {
                                 break;
                             }
                         }
-                        else if (elapsed >= 5500)
+                        else if (elapsed >= 4500)
                         {
-                            // User never spoke within 5.5s wait window
+                            // User never spoke within 4.5s wait window
                             break;
                         }
 
-                        Thread.Sleep(50);
+                        Thread.Sleep(40);
                     }
 
                     _audioCapture.Stop();
