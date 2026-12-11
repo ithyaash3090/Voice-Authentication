@@ -289,8 +289,16 @@ namespace VoiceAuth.Service
 
                     _workerStdin = _pythonWorker.StandardInput;
                     _workerStdout = _pythonWorker.StandardOutput;
+                    _pythonWorker.ErrorDataReceived += (s, ev) =>
+                    {
+                        if (!string.IsNullOrWhiteSpace(ev.Data))
+                        {
+                            Log("[Worker stderr] " + ev.Data);
+                        }
+                    };
+                    _pythonWorker.BeginErrorReadLine();
 
-                    // Wait up to 25 seconds for cold model load READY signal
+                    // Wait up to 45 seconds for cold model load READY signal
                     string readyLine = null;
                     Thread readThread = new Thread(() =>
                     {
@@ -298,7 +306,7 @@ namespace VoiceAuth.Service
                     }) { IsBackground = true };
                     readThread.Start();
 
-                    if (!readThread.Join(25000) || readyLine == null || readyLine.Trim() != "READY")
+                    if (!readThread.Join(45000) || readyLine == null || readyLine.Trim() != "READY")
                     {
                         Log("Python biometric worker failed to signal READY cleanly.");
                         StopPythonWorkerUnlocked();
@@ -387,7 +395,7 @@ namespace VoiceAuth.Service
                     }) { IsBackground = true };
                     readThread.Start();
 
-                    if (!readThread.Join(8000) || string.IsNullOrEmpty(resultLine))
+                    if (!readThread.Join(15000) || string.IsNullOrEmpty(resultLine))
                     {
                         StopPythonWorkerUnlocked();
                         return "FAIL:SERVICE_ERROR";
