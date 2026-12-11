@@ -91,34 +91,39 @@ void VoiceCredentialProvider::RebuildCredentials()
             {
                 WCHAR szAccount[128] = { 0 };
                 WCHAR szDomain[128] = { 0 };
-                BOOL bResolvedQualified = FALSE;
+                BOOL bResolvedSam = FALSE;
 
-                LPWSTR pszQualified = nullptr;
-                if (SUCCEEDED(pUser->GetStringValue(VP_PKEY_Identity_QualifiedUserName, &pszQualified)) &&
-                    pszQualified && *pszQualified)
+                // Resolve the Windows SAM account & domain via SID first so MSV1_0 works on
+                // both Local Accounts and Microsoft Accounts (matching LogonUserW / %USERNAME%).
+                PSID pSid = nullptr;
+                if (ConvertStringSidToSidW(pszSid, &pSid) && pSid)
                 {
-                    const WCHAR* pSlash = wcschr(pszQualified, L'\\');
-                    if (pSlash && pSlash > pszQualified && *(pSlash + 1))
+                    DWORD cchAccount = ARRAYSIZE(szAccount);
+                    DWORD cchDomain = ARRAYSIZE(szDomain);
+                    SID_NAME_USE sidUse = SidTypeUnknown;
+                    if (LookupAccountSidW(nullptr, pSid, szAccount, &cchAccount, szDomain, &cchDomain, &sidUse) &&
+                        szAccount[0] != L'\0')
                     {
-                        size_t cchDom = static_cast<size_t>(pSlash - pszQualified);
-                        if (cchDom >= ARRAYSIZE(szDomain)) cchDom = ARRAYSIZE(szDomain) - 1;
-                        wcsncpy_s(szDomain, ARRAYSIZE(szDomain), pszQualified, cchDom);
-                        StringCchCopyW(szAccount, ARRAYSIZE(szAccount), pSlash + 1);
-                        bResolvedQualified = TRUE;
+                        bResolvedSam = TRUE;
                     }
-                    CoTaskMemFree(pszQualified);
+                    LocalFree(pSid);
                 }
 
-                if (!bResolvedQualified)
+                if (!bResolvedSam)
                 {
-                    PSID pSid = nullptr;
-                    if (ConvertStringSidToSidW(pszSid, &pSid) && pSid)
+                    LPWSTR pszQualified = nullptr;
+                    if (SUCCEEDED(pUser->GetStringValue(VP_PKEY_Identity_QualifiedUserName, &pszQualified)) &&
+                        pszQualified && *pszQualified)
                     {
-                        DWORD cchAccount = ARRAYSIZE(szAccount);
-                        DWORD cchDomain = ARRAYSIZE(szDomain);
-                        SID_NAME_USE sidUse = SidTypeUnknown;
-                        LookupAccountSidW(nullptr, pSid, szAccount, &cchAccount, szDomain, &cchDomain, &sidUse);
-                        LocalFree(pSid);
+                        const WCHAR* pSlash = wcschr(pszQualified, L'\\');
+                        if (pSlash && pSlash > pszQualified && *(pSlash + 1))
+                        {
+                            size_t cchDom = static_cast<size_t>(pSlash - pszQualified);
+                            if (cchDom >= ARRAYSIZE(szDomain)) cchDom = ARRAYSIZE(szDomain) - 1;
+                            wcsncpy_s(szDomain, ARRAYSIZE(szDomain), pszQualified, cchDom);
+                            StringCchCopyW(szAccount, ARRAYSIZE(szAccount), pSlash + 1);
+                        }
+                        CoTaskMemFree(pszQualified);
                     }
                 }
 
