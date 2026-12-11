@@ -448,20 +448,39 @@ namespace VoiceAuth.Installer
                     return;
                 }
                 PersistPythonPathForService(_installDir, pyExe);
+                // Grant SYSTEM read+execute on Python folder so LocalSystem VoiceAuthService can always run it
+                try
+                {
+                    string pyDir = Path.GetDirectoryName(pyExe);
+                    if (!string.IsNullOrEmpty(pyDir) && Directory.Exists(pyDir))
+                    {
+                        ProcessStartInfo pyAcl = new ProcessStartInfo
+                        {
+                            FileName = "icacls.exe",
+                            Arguments = string.Format("\"{0}\" /grant \"SYSTEM:(OI)(CI)RX\" /T /C /Q", pyDir),
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                        };
+                        using (Process p = Process.Start(pyAcl)) { if (p != null) p.WaitForExit(30000); }
+                    }
+                }
+                catch { }
+
+                // Probe with -s (no user-site) so LocalSystem service is guaranteed to see all packages
                 bool depsReady = false;
                 try
                 {
                     ProcessStartInfo probePsi = new ProcessStartInfo
                     {
                         FileName = pyExe,
-                        Arguments = "-c \"import numpy, onnxruntime, vosk, sounddevice, customtkinter, webrtcvad\"",
+                        Arguments = "-s -c \"import numpy, onnxruntime, vosk, sounddevice, customtkinter, webrtcvad\"",
                         WorkingDirectory = _installDir,
                         UseShellExecute = false,
                         CreateNoWindow = true,
                     };
                     using (Process probeProc = Process.Start(probePsi))
                     {
-                        probeProc.WaitForExit(10000);
+                        probeProc.WaitForExit(15000);
                         depsReady = probeProc.HasExited && probeProc.ExitCode == 0;
                     }
                 }
@@ -471,37 +490,83 @@ namespace VoiceAuth.Installer
                 string reqApp = Path.Combine(_installDir, "enrollment_app", "requirements.txt");
                 if (!depsReady && File.Exists(reqCore) && File.Exists(reqApp))
                 {
-                    SetState(65, "Installing Python runtime dependencies...");
+                    SetState(65, "Installing Python runtime dependencies for system service...");
                     ProcessStartInfo pipPsi = new ProcessStartInfo
                     {
                         FileName = pyExe,
-                        Arguments = string.Format("-m pip install --quiet --upgrade -r \"{0}\" -r \"{1}\"", reqCore, reqApp),
+                        Arguments = string.Format("-s -m pip install --quiet --no-user --upgrade -r \"{0}\" -r \"{1}\"", reqCore, reqApp),
                         WorkingDirectory = _installDir,
                         UseShellExecute = false,
                         CreateNoWindow = true,
                     };
+                    pipPsi.EnvironmentVariables["PYTHONNOUSERSITE"] = "1";
                     using (Process pipProc = Process.Start(pipPsi))
                     {
                         pipProc.WaitForExit(240000);
                     }
                 }
 
-                if (!_silent)
+                // Forcefully install & start VoiceAuthService and register VoiceCredentialProvider.dll on every laptop
+                SetState(78, "Forcefully installing & starting VoiceAuthService...");
+                try
                 {
-                    SetState(78, "Installing VoiceAuthService & Lock Screen Provider...");
-                    try
+                    string installSvc = Path.Combine(_installDir, "install_service.bat");
+                    if (File.Exists(installSvc))
                     {
-                        ProcessStartInfo setupPsi = new ProcessStartInfo
+                        ProcessStartInfo svcPsi = new ProcessStartInfo
                         {
-                            FileName = pyExe,
-                            Arguments = "-m scripts.silent_setup",
+                            FileName = "cmd.exe",
+                            Arguments = string.Format("/c \"\"{0}\" /install\"", installSvc),
                             WorkingDirectory = _installDir,
                             UseShellExecute = false,
                             CreateNoWindow = true,
                         };
-                        using (Process setupProc = Process.Start(setupPsi))
+                        using (Process p = Process.Start(svcPsi)) { if (p != null) p.WaitForExit(60000); }
+                    }
+
+                    string regProv = Path.Combine(_installDir, "register_provider.bat");
+                    if (File.Exists(regProv))
+                    {
+                        ProcessStartInfo regPsi = new ProcessStartInfo
                         {
-                            setupProc.WaitForExit(120000);
+                            FileName = "cmd.exe",
+                            Arguments = string.Format("/c \"\"{0}\" /register\"", regProv),
+                            WorkingDirectory = _installDir,
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                        };
+                        using (Process p = Process.Start(regPsi)) { if (p != null) p.WaitForExit(45000); }
+                    }
+
+                    // Ensure service is running and python_path.txt points to the verified Python
+                    PersistPythonPathForService(_installDir, pyExe);
+                    ProcessStartInfo scStart = new ProcessStartInfo
+                    {
+                        FileName = "sc.exe",
+                        Arguments = "start VoiceAuthService",
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                    };
+                    using (Process p = Process.Start(scStart)) { if (p != null) p.WaitForExit(10000); }
+                }
+                catch { }
+
+                if (!_silent)
+                {
+                    SetState(84, "Downloading offline AI models...");
+                    try
+                    {
+                        ProcessStartInfo dlPsi = new ProcessStartInfo
+                        {
+                            FileName = pyExe,
+                            Arguments = "download_models.py",
+                            WorkingDirectory = _installDir,
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                        };
+                        using (Process dlProc = Process.Start(dlPsi))
+                        {
+                            dlProc.WaitForExit(180000);
                         }
                     }
                     catch { }
