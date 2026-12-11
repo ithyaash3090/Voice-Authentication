@@ -509,6 +509,15 @@ namespace VoiceAuth.Installer
 
                 SetState(88, "Securing user folder permissions & configuring tray startup...");
                 GrantUserInstallAccess(_installDir, _ownerAccount);
+                try
+                {
+                    using (RegistryKey rk = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                    using (RegistryKey pl = rk.CreateSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device"))
+                    {
+                        if (pl != null) pl.SetValue("DevicePasswordLessBuildVersion", 0, RegistryValueKind.DWord);
+                    }
+                }
+                catch { }
                 string iconPath = Path.Combine(_installDir, "voiceauth.ico");
 
                 // Do not clutter the Windows Desktop; remove any stale Desktop shortcut

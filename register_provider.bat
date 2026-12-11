@@ -54,6 +54,7 @@ if not exist "%DLL_PATH%" (
 echo [INFO] Granting SYSTEM read/execute access and saving InstallDir...
 icacls "%DLL_PATH%" /grant "NT AUTHORITY\SYSTEM":(RX) >nul 2>&1
 reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "InstallDir" /t REG_SZ /d "%INSTALL_DIR%" /f >nul 2>&1
+reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device" /v "DevicePasswordLessBuildVersion" /t REG_DWORD /d 0 /f >nul 2>&1
 
 echo [INFO] Registering COM InprocServer32...
 reg add "HKCR\CLSID\%CLSID%" /ve /t REG_SZ /d "%PROVIDER_NAME%" /f >nul
