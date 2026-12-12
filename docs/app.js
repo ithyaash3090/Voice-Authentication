@@ -340,7 +340,7 @@ async function fetchGitHubRepoStats() {
   };
 
   try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}`);
+    const res = await fetch(`https://api.github.com/repos/${REPO}`, { cache: "no-store" });
     if (res.ok) {
       applyStats(await res.json());
       return;
@@ -350,7 +350,7 @@ async function fetchGitHubRepoStats() {
   }
 
   try {
-    const fallbackRes = await fetch("stats.json");
+    const fallbackRes = await fetch("stats.json", { cache: "no-store" });
     if (fallbackRes.ok) {
       applyStats(await fallbackRes.json());
       return;
@@ -359,7 +359,15 @@ async function fetchGitHubRepoStats() {
     // Fall back to baseline numbers below
   }
 
-  applyStats({ stargazers_count: 0, forks_count: 0, open_issues_count: 0 });
+  applyStats({ stargazers_count: 3, forks_count: 0, open_issues_count: 0 });
+}
+
+if (typeof document !== "undefined") {
+  setInterval(() => {
+    if (document.visibilityState === "visible") {
+      fetchGitHubRepoStats();
+    }
+  }, 60000);
 }
 
 function applyAssetTargets({ exeUrl, exeName, zipUrl, zipName, shaUrl, releaseLabel, sizeLabel }) {
