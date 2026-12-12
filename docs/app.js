@@ -880,4 +880,17 @@ document.addEventListener("DOMContentLoaded", () => {
   initPortalModalsAndActions();
   fetchGitHubRepoStats();
   fetchGitHubReleaseAndIssues();
+
+  const copyShaBtn = document.getElementById("copy-sha-btn");
+  if (copyShaBtn) {
+    copyShaBtn.addEventListener("click", async () => {
+      const cmd = "Get-FileHash VoiceAuth-Setup.exe -Algorithm SHA256";
+      try {
+        await navigator.clipboard.writeText(cmd);
+        showToast("Copied PowerShell SHA-256 check command");
+      } catch (_) {
+        showToast(cmd);
+      }
+    });
+  }
 });
