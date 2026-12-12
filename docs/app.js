@@ -76,9 +76,22 @@ function initPipelineExplorer() {
 }
 
 const RELEASE_NOTES_DATA = {
-  "v3.0.0": {
-    title: "v3.0.0 (Latest)",
+  "v3.0.1": {
+    title: "v3.0.1 (Latest)",
     badge: "Latest Recommended",
+    highlights: [
+      "Lowered Lock Screen speaker threshold to 0.46 (and Vosk phrase gate to 0.65) so natural 6-7h voice tone drift unlocks reliably.",
+      "Added boot-time tray icon NIM_ADD retry + 8-second logon delay so VoiceAuth always appears in the system tray as Administrator after restart.",
+      "Faster 550ms post-speech voice capture, Microsoft Account SAM/MSV1_0 unlock fix, and automatic DevicePasswordLessBuildVersion = 0 setup."
+    ],
+    exeUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.1/VoiceAuth-Setup.exe",
+    zipUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.1/VoiceAuth-Win11-Setup.zip",
+    shaUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.1/SHA256SUMS.txt",
+    ghUrl: "https://github.com/ithyaash3090/Voice-Authentication/releases/tag/v3.0.1"
+  },
+  "v3.0.0": {
+    title: "v3.0.0 (Previous Stable)",
+    badge: "Previous Stable",
     highlights: [
       "Standalone GUI installer (VoiceAuth-Setup.exe) and clean portable archive (VoiceAuth-Win11-Setup.zip) with SHA256SUMS.txt.",
       "Fixed 0.60 speaker verification threshold (sensitivity mode dropdown removed) alongside strict >= 0.82 exact passphrase matching.",

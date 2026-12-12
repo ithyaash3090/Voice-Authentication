@@ -1,6 +1,6 @@
 # Windows 11 Offline Voice Authentication System
 
-[![Release](https://img.shields.io/badge/Windows%2011%20Release-v3.0.0-0284c7)](https://github.com/ithyaash3090/Voice-Authentication/releases/latest)
+[![Release](https://img.shields.io/badge/Windows%2011%20Release-v3.0.1-0284c7)](https://github.com/ithyaash3090/Voice-Authentication/releases/latest)
 [![Website](https://img.shields.io/badge/Website-Live%20Portal-0284c7)](https://ithyaash3090.github.io/Voice-Authentication/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4)](https://github.com/ithyaash3090/Voice-Authentication/releases/latest)
 [![CI Build & Tests](https://github.com/ithyaash3090/Voice-Authentication/actions/workflows/ci.yml/badge.svg)](https://github.com/ithyaash3090/Voice-Authentication/actions/workflows/ci.yml)
@@ -17,10 +17,10 @@ An offline, local-first biometric voice authentication system built for **Window
 | **Product & Download Portal** | https://ithyaash3090.github.io/Voice-Authentication/ | Interactive portal (`docs/index.html`) with live lock-screen preview, light/dark theme toggle, and Windows 11 x64 downloads |
 | **Getting Started & Mic Guide** | https://ithyaash3090.github.io/Voice-Authentication/guide.html | Step-by-step installation, microphone pre-testing, 5–6 vocal modulation tips, and SmartScreen notes |
 | **Contributor Portal** | https://ithyaash3090.github.io/Voice-Authentication/contribute.html | Open issues tracker, governance docs, and PR submission guide (`CONTRIBUTING.md`, `SECURITY.md`) |
-| **Installer (`v3.0.0` Latest)** | [Download VoiceAuth-Setup.exe](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Setup.exe) | Single-file Windows 11 x64 GUI installer with embedded runtime payload |
-| **Portable Bundle (`v3.0.0` Latest)** | [Download VoiceAuth-Win11-Setup.zip](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip) | Clean archive containing `VoiceAuth-Setup.exe` and quick-start `README.md` |
+| **Installer (`v3.0.1` Latest)** | [Download VoiceAuth-Setup.exe](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Setup.exe) | Single-file Windows 11 x64 GUI installer with embedded runtime payload |
+| **Portable Bundle (`v3.0.1` Latest)** | [Download VoiceAuth-Win11-Setup.zip](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/VoiceAuth-Win11-Setup.zip) | Clean archive containing `VoiceAuth-Setup.exe` and quick-start `README.md` |
 | **SHA-256 Checksums** | [SHA256SUMS.txt](https://github.com/ithyaash3090/Voice-Authentication/releases/latest/download/SHA256SUMS.txt) | Verification hashes for published Windows 11 release assets |
-| **All Releases & Archive** | [GitHub Releases](https://github.com/ithyaash3090/Voice-Authentication/releases) | Version archive covering `v3.0.0`, `v2.0.1`, and `v2.0.0` |
+| **All Releases & Archive** | [GitHub Releases](https://github.com/ithyaash3090/Voice-Authentication/releases) | Version archive covering `v3.0.1`, `v3.0.0`, `v2.0.1`, and `v2.0.0` |
 
 > **SmartScreen / Chrome Notice (Unsigned Open-Source Builds):** If Chrome warns on raw `.exe` downloads, download **Portable ZIP** (`VoiceAuth-Win11-Setup.zip`) and verify hashes against `SHA256SUMS.txt`. When Windows Defender SmartScreen displays *Windows protected your PC*, click **More info -> Run anyway**.
 
@@ -38,8 +38,8 @@ python scripts/serve_portal.py 8765
 Voice Authentication/
 |-- core_engine/                  # Offline biometric AI & audio pipeline (Python + ONNX/Vosk)
 |   |-- audio_capture.py          # Audio device enumeration, multi-channel downmix & WebRTC VAD
-|   |-- phrase_recognizer.py      # Offline Vosk keyword spotter & passphrase matcher (>= 0.82)
-|   |-- speaker_verifier.py       # 192-dim ECAPA-TDNN ONNX embedding & fixed 0.60 verification gate
+|   |-- phrase_recognizer.py      # Offline Vosk keyword spotter & passphrase matcher (>= 0.65)
+|   |-- speaker_verifier.py       # 192-dim ECAPA-TDNN ONNX embedding & 0.46 Lock Screen verification gate
 |   |-- anti_spoofing.py          # Spectral roll-off & phase jitter replay/liveness filter
 |   `-- test_*.py                 # Unit tests for audio, ASR, speaker verification & anti-spoofing
 |-- credential_provider/          # Windows 11 C++ COM LogonUI Credential Provider V2
@@ -90,7 +90,7 @@ Voice Authentication/
 |   |-- workflows/ci.yml          # Automated Windows C++, C#, Python & Release QA CI pipeline
 |   |-- workflows/release.yml     # Tag-triggered release builder, signer & GitHub Release uploader
 |   `-- ISSUE_TEMPLATE/           # Bug report & feature request templates
-|-- VERSION                       # Current release tag version (3.0.0)
+|-- VERSION                       # Current release tag version (3.0.1)
 |-- download_models.py            # Offline model downloader & SHA-256 verifier
 |-- verify_voice.py               # Standalone CLI voice verification test utility
 |-- install_win11.bat             # One-shot Administrator setup script
@@ -104,7 +104,7 @@ Voice Authentication/
 ## Key Features
 
 - **100% Offline and Private**: All ASR decoding, voiceprint extraction, and speaker matching run locally on Windows 11 x64 CPU hardware (`< 150 MB` active delta, `~28.6 MB` idle background RAM).
-- **Fixed Biometric Security Threshold**: Enforces a fixed **0.60** ECAPA-TDNN cosine similarity threshold alongside an **>= 0.82** offline Vosk exact-passphrase gate and spectral liveness anti-spoofing.
+- **Tone-Drift Resilient Biometric Threshold**: Uses a **0.46** ECAPA-TDNN Lock Screen cosine similarity gate alongside a **>= 0.65** offline Vosk exact-passphrase gate and spectral liveness anti-spoofing (`>= 0.25`) so natural 6-7h voice tone changes unlock reliably.
 - **5–6 Vocal Modulation Enrollment**: Guided takes (`Normal`, `Soft / Morning`, `Firm / Clear`, `Fast Cadence`, `Varied Pitch`, plus optional **Add Sample (+1)** takes) with passphrase locking mid-enrollment, retry-on-current-take handling, mandatory **Test Mic (2s)**, and **Auto-Detect Mic** across `WASAPI`, `MME`, `DirectSound`, and `WDM-KS` devices.
 - **G-Helper Style Administrator Tray App**: Zero-dependency Win32 system tray app ([enrollment_app/tray_icon.py](enrollment_app/tray_icon.py), [enrollment_app/app.py](enrollment_app/app.py)) that launches directly into the tray near Wi-Fi/Clock without taskbar clutter, automatically elevates to Administrator once on startup, enforces a single running instance, and reveals contextual **Next** buttons after One-Click Setup, Voice Enrollment, and Password Vault completion.
 - **Hardware-Bound DPAPI Vault**: Stores Windows logon credentials encrypted via `CryptProtectData` bound to local machine entropy.
@@ -128,8 +128,8 @@ Voice Authentication/
 +---------------------------------------------------------+
 |              Offline Local Biometric Pipeline           |
 | 1. VAD & Silence Trimming (WebRTC VAD)                  |
-| 2. Passphrase Match (Vosk Offline ASR >= 0.82)          |
-| 3. Speaker Verification (ECAPA-TDNN 192-dim >= 0.60)    |
+| 2. Passphrase Match (Vosk Offline ASR >= 0.65)          |
+| 3. Speaker Verification (ECAPA-TDNN 192-dim >= 0.46)    |
 | 4. Spectral Liveness & Anti-Replay Filter               |
 +----------------------------+----------------------------+
                              | (All Gates Passed)

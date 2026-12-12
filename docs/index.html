@@ -180,8 +180,8 @@
         <span>FALSE ACCEPTANCE RATE</span>
       </div>
       <div class="hero-stat-item">
-        <strong>0.60</strong>
-        <span>FIXED VOICEPRINT THRESHOLD</span>
+        <strong>0.46</strong>
+        <span>VOICEPRINT THRESHOLD</span>
       </div>
       <div class="hero-stat-item">
         <strong>~280 ms</strong>
@@ -201,7 +201,7 @@
       <div class="section-header">
         <span class="section-kicker">Release Archive</span>
         <h2>Download by Version</h2>
-        <p>Direct downloads for all three published Windows 11 releases, with SHA-256 verification manifests.</p>
+        <p>Direct downloads for all published Windows 11 releases, with SHA-256 verification manifests.</p>
       </div>
 
       <div class="grid-3">
@@ -238,8 +238,39 @@
 
         <article class="card card-mint">
           <div class="version-card-head">
-            <h3>v2.0.1</h3>
+            <h3>v3.0.0</h3>
             <span class="chip chip-mint">Previous Stable</span>
+          </div>
+          <p>Fixed 0.60 verification threshold, 5-take modulation enrollment, standalone Windows installer, in-app self-updater, and Lock Screen transparent PNG tile icon.</p>
+          <div class="version-actions">
+            <a
+              data-version-asset="v3.0.0:exe"
+              class="btn btn-primary btn-sm"
+              href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Setup.exe"
+              download="VoiceAuth-Setup-v3.0.0.exe"
+            >
+              Setup (.exe)
+            </a>
+            <a
+              data-version-asset="v3.0.0:zip"
+              class="btn btn-secondary btn-sm"
+              href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/VoiceAuth-Win11-Setup.zip"
+              download="VoiceAuth-Win11-Setup-v3.0.0.zip"
+            >
+              Portable (.zip)
+            </a>
+          </div>
+          <div class="version-meta-row">
+            <button type="button" class="btn-link-reset" data-release-notes="v3.0.0">Release Notes</button>
+            <span>&middot;</span>
+            <a data-version-asset="v3.0.0:sha" href="https://github.com/ithyaash3090/Voice-Authentication/releases/download/v3.0.0/SHA256SUMS.txt" download="SHA256SUMS-v3.0.0.txt">SHA256SUMS.txt</a>
+          </div>
+        </article>
+
+        <article class="card card-sky">
+          <div class="version-card-head">
+            <h3>v2.0.1</h3>
+            <span class="chip chip-sky">Archived</span>
           </div>
           <p>Windows 11 monochrome Lock Screen tile icon, official portal pages, MSYS2 Makefile clean fix, and automated release bundle packaging.</p>
           <div class="version-actions">
@@ -302,8 +333,8 @@
 
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:12px; align-items:stretch;">
         <div class="card" style="padding:14px 16px;">
-          <div class="spec-row"><strong>ECAPA-TDNN</strong><span>192-dim voiceprint &middot; 0.60 gate</span></div>
-          <div class="spec-row"><strong>Vosk ASR</strong><span>Offline exact phrase (&ge; 0.82)</span></div>
+          <div class="spec-row"><strong>ECAPA-TDNN</strong><span>192-dim voiceprint &middot; 0.46 gate</span></div>
+          <div class="spec-row"><strong>Vosk ASR</strong><span>Offline exact phrase (&ge; 0.65)</span></div>
           <div class="spec-row" style="border-bottom:none; padding-bottom:0;"><strong>Liveness &amp; Vault</strong><span>Anti-replay + DPAPI</span></div>
         </div>
 
@@ -335,7 +366,7 @@
       <a href="guide.html">Guide</a>
       <a href="contribute.html">Contribute</a>
       <a class="footer-link-accent" href="https://github.com/ithyaash3090/Voice-Authentication" target="_blank" rel="noopener noreferrer">Repository</a>
-      <button type="button" class="btn-link-reset" data-release-notes="v3.0.0">Releases</button>
+      <button type="button" class="btn-link-reset" data-release-notes="v3.0.1">Releases</button>
     </div>
   </footer>
 
