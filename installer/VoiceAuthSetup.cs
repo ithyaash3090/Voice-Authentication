@@ -615,7 +615,7 @@ namespace VoiceAuth.Installer
                     ProcessStartInfo taskPsi = new ProcessStartInfo
                     {
                         FileName = "schtasks.exe",
-                        Arguments = string.Format("/Create /TN \"VoiceAuthTray\" /TR \"{0}\" /SC ONLOGON /RL HIGHEST /F", trayCmd.Replace("\"", "\\\"")),
+                        Arguments = string.Format("/Create /TN \"VoiceAuthTray\" /TR \"{0}\" /SC ONLOGON /DELAY 0000:08 /RL HIGHEST /F", trayCmd.Replace("\"", "\\\"")),
                         WorkingDirectory = _installDir,
                         UseShellExecute = false,
                         CreateNoWindow = true,
