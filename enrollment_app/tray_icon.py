@@ -453,6 +453,20 @@ class VoiceAuthTrayIcon:
         self._running = True
         self._ready.set()
 
+        # On Windows restart, Explorer's taskbar may not be ready for a few seconds; retry NIM_ADD cleanly.
+        if not self._icon_added and os.environ.get("VOICEAUTH_TEST_MODE") != "1":
+            def _retry_tray_add():
+                for _ in range(15):
+                    if self._stopped.is_set() or self._icon_added:
+                        return
+                    time.sleep(1.0)
+                    if not self._stopped.is_set() and self._hwnd:
+                        if self._register_notify_icon(self._hwnd):
+                            self._icon_added = True
+                            return
+
+            threading.Thread(target=_retry_tray_add, daemon=True).start()
+
         msg = wintypes.MSG()
         while not self._stopped.is_set() and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             user32.TranslateMessage(ctypes.byref(msg))

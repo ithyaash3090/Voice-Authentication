@@ -59,8 +59,8 @@ class HeadlessAuthWorker:
         self.last_telemetry: dict = {}
 
         self.capture_engine = AudioCaptureEngine(AudioConfig(sample_rate=16000))
-        # Strict exact-phrase check combined with modulation-tolerant multi-template speaker verification
-        self.recognizer = PhraseRecognizer(min_confidence=0.82, grammar_mode="strict")
+        # Tolerance for natural voice tone drift over 6-7+ hours while keeping exact-phrase verification
+        self.recognizer = PhraseRecognizer(min_confidence=0.65, grammar_mode="strict")
         self.verifier = SpeakerVerifier()
         self.liveness_filter = SpectralLivenessFilter(sample_rate=16000)
 
@@ -130,12 +130,12 @@ class HeadlessAuthWorker:
 
             # 1. Single speaker / overlap guard (high threshold to avoid false room-echo rejection)
             is_overlapped, ov_score = detect_voice_overlap(result.float_data, sample_rate=16000)
-            if is_overlapped and ov_score > 0.65:
+            if is_overlapped and ov_score > 0.78:
                 _log_diag(f"REJECT: MULTI_VOICE (score={ov_score:.3f})")
                 return _record_and_return("FAIL:MULTI_VOICE", tpl_count)
 
-            # 2. Strict Offline Vosk exact-passphrase match (>= 0.82 required)
-            strict_phrase_threshold = 0.82
+            # 2. Offline Vosk exact-passphrase match (>= 0.65 allows natural tone/rasp variation)
+            strict_phrase_threshold = 0.65
             t0 = time.perf_counter()
             match_res = self.recognizer.recognize(
                 result.pcm_bytes,
@@ -149,8 +149,8 @@ class HeadlessAuthWorker:
                 )
                 return _record_and_return("FAIL:PHRASE_MISMATCH", tpl_count)
 
-            # 3. ECAPA-TDNN multi-template speaker verification (matches any enrolled modulation of owner)
-            effective_threshold = min(self.threshold, 0.60)
+            # 3. ECAPA-TDNN multi-template speaker verification (relaxed 0.46 floor for 6-7h tone shift)
+            effective_threshold = min(self.threshold, 0.46)
             t0 = time.perf_counter()
             is_verified, sim_score = self.verifier.verify_speaker(
                 result, self.target_profile, threshold=effective_threshold
@@ -166,7 +166,7 @@ class HeadlessAuthWorker:
             t0 = time.perf_counter()
             liveness_res = self.liveness_filter.analyze_liveness(result.float_data, sample_rate=16000)
             liveness_ms = (time.perf_counter() - t0) * 1000.0
-            if liveness_res.is_spoof and liveness_res.liveness_score < 0.35:
+            if liveness_res.is_spoof and liveness_res.liveness_score < 0.25:
                 _log_diag(
                     f"REJECT: SPOOF_DETECTED (score={liveness_res.liveness_score:.3f}, metrics={liveness_res.metrics})"
                 )
