@@ -35,6 +35,60 @@ class LinkCollector(HTMLParser):
                 self.refs.append(v)
 
 
+def check_release_version(version, index_html, app_js) -> bool:
+    tag = "v" + version.strip().lstrip("vV")
+
+    hero = re.search(
+        r"<strong>\s*(v[0-9][0-9.]*)\s*</strong>\s*<span>\s*LATEST WIN 11 RELEASE\s*</span>",
+        index_html,
+        re.S,
+    )
+    if not hero:
+        print(f"[FAIL] docs/index.html latest WIN 11 RELEASE hero label expected {tag}, found missing")
+        return False
+    if hero.group(1) != tag:
+        print(f"[FAIL] docs/index.html latest WIN 11 RELEASE hero label expected {tag}, found {hero.group(1)}")
+        return False
+
+    pinned = 0
+    for start_tag in re.findall(r"<a\b[^>]*>", index_html, re.S):
+        if "data-version-asset" in start_tag and "data-latest-asset" not in start_tag:
+            continue
+        if "data-latest-asset" not in start_tag and not re.search(
+            r'id="(?:download-exe-btn|download-win11-btn|sha-link)"', start_tag
+        ):
+            continue
+        href = re.search(r'href="([^"]*)"', start_tag)
+        if not href:
+            continue
+        url = href.group(1)
+        found = re.search(r"/releases/(?:download/(v[0-9][0-9.]*)|latest/download)/", url)
+        if not found:
+            print(f"[FAIL] docs/index.html latest asset link expected {tag}, found {url}")
+            return False
+        pinned += 1
+        if found.group(1) and found.group(1) != tag:
+            print(f"[FAIL] docs/index.html latest asset link expected {tag}, found {url}")
+            return False
+
+    if not pinned:
+        print(f"[FAIL] docs/index.html pinned latest asset links expected {tag}, found missing")
+        return False
+
+    entries = re.findall(r'"([^"]+)"\s*:\s*\{\s*title:\s*"([^"]*)"', app_js)
+    latest = [(key, title) for key, title in entries if "(Latest)" in title]
+    if len(latest) != 1:
+        print(f"[FAIL] docs/app.js release notes expected exactly one (Latest) entry, found {len(latest)}")
+        return False
+    key, title = latest[0]
+    expected_title = f"{tag} (Latest)"
+    if key != tag or title != expected_title:
+        print(f"[FAIL] docs/app.js release notes expected '{expected_title}', found '{key}: {title}'")
+        return False
+
+    return True
+
+
 def check_docs_portal() -> bool:
     docs_dir = os.path.join(BASE_DIR, "docs")
     required = ["index.html", "guide.html", "contribute.html", "styles.css", "app.js"]
@@ -60,6 +114,18 @@ def check_docs_portal() -> bool:
     index_html = open(os.path.join(docs_dir, "index.html"), "r", encoding="utf-8").read()
     guide_html = open(os.path.join(docs_dir, "guide.html"), "r", encoding="utf-8").read()
     styles_css = open(os.path.join(docs_dir, "styles.css"), "r", encoding="utf-8").read()
+    with open(os.path.join(docs_dir, "app.js"), "r", encoding="utf-8") as f:
+        app_js = f.read()
+
+    version_path = os.path.join(BASE_DIR, "VERSION")
+    if not os.path.isfile(version_path) or os.path.getsize(version_path) == 0:
+        print(f"[FAIL] Missing or empty VERSION file: {version_path}")
+        return False
+    with open(version_path, "r", encoding="utf-8") as f:
+        version = f.read()
+
+    if not check_release_version(version, index_html, app_js):
+        return False
 
     if not re.search(r"/releases/(latest/download|download/v[0-9.]+)/VoiceAuth-Setup\.exe", index_html):
         print("[FAIL] docs/index.html missing direct VoiceAuth-Setup.exe binary download link")
