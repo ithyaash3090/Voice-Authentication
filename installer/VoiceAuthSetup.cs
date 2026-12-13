@@ -393,11 +393,45 @@ namespace VoiceAuth.Installer
             catch { }
         }
 
+        private static void StopRunningService()
+        {
+            try
+            {
+                using (Process scStop = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "sc.exe",
+                    Arguments = "stop VoiceAuthService",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                }))
+                {
+                    if (scStop != null) scStop.WaitForExit(5000);
+                }
+            }
+            catch { }
+            try
+            {
+                using (Process tk = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "taskkill.exe",
+                    Arguments = "/F /IM VoiceAuthService.exe",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                }))
+                {
+                    if (tk != null) tk.WaitForExit(4000);
+                }
+            }
+            catch { }
+            System.Threading.Thread.Sleep(400);
+        }
+
         private void RunInstall()
         {
             try
             {
-                SetState(10, "Closing any active VoiceAuth tray window before updating...");
+                SetState(10, "Stopping active VoiceAuth service and tray app before updating...");
+                StopRunningService();
                 StopRunningTrayApp();
                 SetState(15, "Extracting VoiceAuth files to " + _installDir + "...");
                 Directory.CreateDirectory(_installDir);
