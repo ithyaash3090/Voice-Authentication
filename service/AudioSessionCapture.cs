@@ -621,6 +621,11 @@ namespace VoiceAuth.Service
             Log(string.Format("WASAPI capture active: {0}Hz, {1}ch, {2}-bit {3} -> Resampling to 16000Hz 16-bit Mono PCM",
                 _nativeSampleRate, _nativeChannels, _nativeBitsPerSample, _nativeIsFloat ? "Float" : "PCM"));
 
+            System.Diagnostics.Stopwatch silentWatch = System.Diagnostics.Stopwatch.StartNew();
+            int totalPackets = 0;
+            float maxAbsSeen = 0.0f;
+            bool switchToWinMm = false;
+
             while (IsCapturing && !_cts.IsCancellationRequested)
             {
                 uint packetLength = 0;
@@ -639,10 +644,23 @@ namespace VoiceAuth.Service
 
                     if (numFramesToRead > 0 && pData != IntPtr.Zero)
                     {
+                        totalPackets++;
                         byte[] cleanPcm = ConvertAndResampleTo16kMono(pData, (int)numFramesToRead, flags);
-                        if (cleanPcm != null && cleanPcm.Length > 0 && OnAudioDataAvailable != null)
+                        if (cleanPcm != null && cleanPcm.Length > 0)
                         {
-                            OnAudioDataAvailable(cleanPcm);
+                            if (maxAbsSeen < 1e-5f)
+                            {
+                                for (int i = 0; i + 1 < cleanPcm.Length; i += 2)
+                                {
+                                    short s = (short)(cleanPcm[i] | (cleanPcm[i + 1] << 8));
+                                    float v = Math.Abs(s / 32768.0f);
+                                    if (v > maxAbsSeen) maxAbsSeen = v;
+                                }
+                            }
+                            if (OnAudioDataAvailable != null)
+                            {
+                                OnAudioDataAvailable(cleanPcm);
+                            }
                         }
                     }
 
@@ -651,10 +669,22 @@ namespace VoiceAuth.Service
                     if (hr != 0) break;
                 }
 
+                if (totalPackets >= 10 && silentWatch.ElapsedMilliseconds >= 600 && maxAbsSeen < 1e-5f)
+                {
+                    Log("WASAPI delivered pure digital silence in Session 0; switching to winmm waveIn fallback.");
+                    switchToWinMm = true;
+                    break;
+                }
+
                 Thread.Sleep(15);
             }
 
             try { _audioClient.Stop(); } catch { }
+
+            if (switchToWinMm && IsCapturing && !_cts.IsCancellationRequested)
+            {
+                RunWinMmWaveInLoop();
+            }
         }
 
         private void ParseWaveFormat(IntPtr pFormat)
@@ -970,6 +1000,207 @@ namespace VoiceAuth.Service
                 if (capture != null)
                 {
                     capture.Dispose();
+                }
+            }
+        }
+
+        #endregion
+
+        #region WinMM WaveIn Fallback (Session 0 Pre-Logon)
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct WAVEINCAPS
+        {
+            public ushort wMid;
+            public ushort wPid;
+            public uint vDriverVersion;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string szPname;
+            public uint dwFormats;
+            public ushort wChannels;
+            public ushort wReserved1;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WAVEFORMATEX_WINMM
+        {
+            public ushort wFormatTag;
+            public ushort nChannels;
+            public uint nSamplesPerSec;
+            public uint nAvgBytesPerSec;
+            public ushort nBlockAlign;
+            public ushort wBitsPerSample;
+            public ushort cbSize;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WAVEHDR
+        {
+            public IntPtr lpData;
+            public uint dwBufferLength;
+            public uint dwBytesRecorded;
+            public IntPtr dwUser;
+            public uint dwFlags;
+            public uint dwLoops;
+            public IntPtr lpNext;
+            public IntPtr reserved;
+        }
+
+        [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
+        private static extern uint waveInGetNumDevs();
+
+        [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
+        private static extern uint waveInGetDevCaps(IntPtr uDeviceID, out WAVEINCAPS pwic, uint cbwic);
+
+        [DllImport("winmm.dll")]
+        private static extern uint waveInOpen(out IntPtr phwi, uint uDeviceID, ref WAVEFORMATEX_WINMM pwfx, IntPtr dwCallback, IntPtr dwInstance, uint fdwOpen);
+
+        [DllImport("winmm.dll")]
+        private static extern uint waveInPrepareHeader(IntPtr hwi, IntPtr pwh, uint cbwh);
+
+        [DllImport("winmm.dll")]
+        private static extern uint waveInUnprepareHeader(IntPtr hwi, IntPtr pwh, uint cbwh);
+
+        [DllImport("winmm.dll")]
+        private static extern uint waveInAddBuffer(IntPtr hwi, IntPtr pwh, uint cbwh);
+
+        [DllImport("winmm.dll")]
+        private static extern uint waveInStart(IntPtr hwi);
+
+        [DllImport("winmm.dll")]
+        private static extern uint waveInStop(IntPtr hwi);
+
+        [DllImport("winmm.dll")]
+        private static extern uint waveInReset(IntPtr hwi);
+
+        [DllImport("winmm.dll")]
+        private static extern uint waveInClose(IntPtr hwi);
+
+        private uint ResolveWinMmDeviceId()
+        {
+            uint count = waveInGetNumDevs();
+            if (count == 0) return unchecked((uint)-1);
+
+            string target = ActiveDeviceName ?? "";
+            for (uint i = 0; i < count; i++)
+            {
+                WAVEINCAPS caps;
+                if (waveInGetDevCaps((IntPtr)i, out caps, (uint)Marshal.SizeOf(typeof(WAVEINCAPS))) == 0)
+                {
+                    string pname = (caps.szPname ?? "").Trim();
+                    if (!string.IsNullOrEmpty(pname) && target.IndexOf(pname, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return i;
+                    }
+                }
+            }
+            return 0;
+        }
+
+        private void RunWinMmWaveInLoop()
+        {
+            const uint WHDR_DONE = 0x00000001;
+            const int BufferCount = 4;
+            const int BufferBytes = 1280; // 40ms @ 16kHz 16-bit mono
+
+            IntPtr hWaveIn = IntPtr.Zero;
+            IntPtr[] hdrPtrs = new IntPtr[BufferCount];
+            IntPtr[] dataPtrs = new IntPtr[BufferCount];
+            int hdrSize = Marshal.SizeOf(typeof(WAVEHDR));
+
+            try
+            {
+                WAVEFORMATEX_WINMM fmt = new WAVEFORMATEX_WINMM
+                {
+                    wFormatTag = 1, // PCM
+                    nChannels = 1,
+                    nSamplesPerSec = 16000,
+                    wBitsPerSample = 16,
+                    nBlockAlign = 2,
+                    nAvgBytesPerSec = 32000,
+                    cbSize = 0
+                };
+
+                uint devId = ResolveWinMmDeviceId();
+                uint res = waveInOpen(out hWaveIn, devId, ref fmt, IntPtr.Zero, IntPtr.Zero, 0);
+                if (res != 0 || hWaveIn == IntPtr.Zero)
+                {
+                    Log(string.Format("winmm waveInOpen failed with code {0}", res));
+                    RunSyntheticSession0Loop();
+                    return;
+                }
+
+                for (int i = 0; i < BufferCount; i++)
+                {
+                    dataPtrs[i] = Marshal.AllocHGlobal(BufferBytes);
+                    hdrPtrs[i] = Marshal.AllocHGlobal(hdrSize);
+                    WAVEHDR hdr = new WAVEHDR
+                    {
+                        lpData = dataPtrs[i],
+                        dwBufferLength = BufferBytes,
+                        dwFlags = 0
+                    };
+                    Marshal.StructureToPtr(hdr, hdrPtrs[i], false);
+                    waveInPrepareHeader(hWaveIn, hdrPtrs[i], (uint)hdrSize);
+                    waveInAddBuffer(hWaveIn, hdrPtrs[i], (uint)hdrSize);
+                }
+
+                waveInStart(hWaveIn);
+                Log(string.Format("winmm waveIn fallback active on device [{0}] @ 16000Hz 16-bit Mono PCM", devId));
+
+                while (IsCapturing && !_cts.IsCancellationRequested)
+                {
+                    bool anyReady = false;
+                    for (int i = 0; i < BufferCount; i++)
+                    {
+                        WAVEHDR hdr = (WAVEHDR)Marshal.PtrToStructure(hdrPtrs[i], typeof(WAVEHDR));
+                        if ((hdr.dwFlags & WHDR_DONE) != 0)
+                        {
+                            anyReady = true;
+                            int recorded = (int)hdr.dwBytesRecorded;
+                            if (recorded > 0 && OnAudioDataAvailable != null)
+                            {
+                                byte[] pcm = new byte[recorded];
+                                Marshal.Copy(dataPtrs[i], pcm, 0, recorded);
+                                OnAudioDataAvailable(pcm);
+                            }
+
+                            hdr.dwFlags &= ~WHDR_DONE;
+                            hdr.dwBytesRecorded = 0;
+                            Marshal.StructureToPtr(hdr, hdrPtrs[i], false);
+                            waveInAddBuffer(hWaveIn, hdrPtrs[i], (uint)hdrSize);
+                        }
+                    }
+
+                    if (!anyReady)
+                    {
+                        Thread.Sleep(10);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("winmm waveIn fallback error: " + ex.Message);
+            }
+            finally
+            {
+                if (hWaveIn != IntPtr.Zero)
+                {
+                    try { waveInStop(hWaveIn); } catch { }
+                    try { waveInReset(hWaveIn); } catch { }
+                    for (int i = 0; i < BufferCount; i++)
+                    {
+                        if (hdrPtrs[i] != IntPtr.Zero)
+                        {
+                            try { waveInUnprepareHeader(hWaveIn, hdrPtrs[i], (uint)hdrSize); } catch { }
+                            Marshal.FreeHGlobal(hdrPtrs[i]);
+                        }
+                        if (dataPtrs[i] != IntPtr.Zero)
+                        {
+                            Marshal.FreeHGlobal(dataPtrs[i]);
+                        }
+                    }
+                    try { waveInClose(hWaveIn); } catch { }
                 }
             }
         }
