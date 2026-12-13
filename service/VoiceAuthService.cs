@@ -477,7 +477,7 @@ namespace VoiceAuth.Service
                         {
                             pcmStream.Write(chunk, 0, chunk.Length);
                         }
-                        if (rms >= 0.003)
+                        if (rms >= 0.0012)
                         {
                             long tick = Environment.TickCount & 0x7FFFFFFF;
                             if (!speechDetected)

@@ -276,6 +276,20 @@ class AudioCaptureEngine:
         """
         trimmed_pcm, speech_detected = self.vad_segmenter.strip_silence(raw_pcm)
 
+        # Pre-logon / Session 0 laptop mics often capture quiet speech before user-session AGC loads.
+        # If raw audio has real non-zero signal, boost gain before retrying VAD so quiet speech is not dropped.
+        if not speech_detected and len(raw_pcm) >= 3200:
+            raw_float = self.preprocessor.pcm16_to_float32(raw_pcm)
+            raw_peak = float(np.max(np.abs(raw_float))) if len(raw_float) > 0 else 0.0
+            raw_rms = float(np.sqrt(np.mean(raw_float ** 2))) if len(raw_float) > 0 else 0.0
+            if raw_peak >= 0.001 and raw_rms >= 0.00025:
+                gain = min(self.config.target_peak / raw_peak, 40.0)
+                boosted_pcm = self.preprocessor.float32_to_pcm16(np.clip(raw_float * gain, -1.0, 1.0))
+                boosted_trimmed, boosted_speech = self.vad_segmenter.strip_silence(boosted_pcm)
+                if boosted_speech and len(boosted_trimmed) > 0:
+                    trimmed_pcm = boosted_trimmed
+                    speech_detected = True
+
         # If speech was detected and trimmed, use trimmed PCM; otherwise fallback to full PCM
         work_pcm = trimmed_pcm if (speech_detected and len(trimmed_pcm) > 0) else raw_pcm
 
