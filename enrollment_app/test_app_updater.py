@@ -179,8 +179,7 @@ class TestAppUpdater(unittest.TestCase):
             )
             self.assertTrue(ok, msg)
             self.assertEqual(len(launched), 1)
-            with open(os.path.join(base, "VERSION_META.json"), encoding="utf-8") as mf:
-                meta = json.load(mf)
+            meta = json.load(open(os.path.join(base, "VERSION_META.json"), encoding="utf-8"))
             self.assertEqual(meta["digest"], "sha256:new")
 
     def test_same_version_timestamp_fallback_without_version_meta(self):
