@@ -49,12 +49,20 @@ if %ERRORLEVEL% equ 0 (
     timeout /t 1 /nobreak >nul 2>&1
 )
 
-rem Compile service to ensure latest binary is active
-echo [INFO] Compiling VoiceAuthService.exe via service\build.bat...
-call "%BASE_DIR%service\build.bat"
-if %ERRORLEVEL% neq 0 (
-    echo [ERROR] Failed to compile VoiceAuthService.exe.
-    exit /b %ERRORLEVEL%
+rem Compile service only if source & build.bat exist (dev repo); prebuilt releases ship VoiceAuthService.exe directly
+if exist "%BASE_DIR%service\build.bat" (
+    if exist "%BASE_DIR%service\VoiceAuthService.cs" (
+        echo [INFO] Compiling VoiceAuthService.exe via service\build.bat...
+        call "%BASE_DIR%service\build.bat"
+        if !ERRORLEVEL! neq 0 (
+            echo [ERROR] Failed to compile VoiceAuthService.exe.
+            exit /b !ERRORLEVEL!
+        )
+    )
+)
+if not exist "%SERVICE_EXE%" (
+    echo [ERROR] VoiceAuthService.exe not found at "%SERVICE_EXE%".
+    exit /b 1
 )
 
 rem Persist active Python executable path for LocalSystem Session 0 worker
