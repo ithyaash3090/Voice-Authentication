@@ -134,7 +134,7 @@ bool CaptureLocalConsoleMicToWav(
                         for (DWORD sIdx = 0; sIdx + 1 < rec; sIdx += 2)
                         {
                             short smp = (short)(chunk[sIdx] | (chunk[sIdx + 1] << 8));
-                            if (smp != 0) hadNonZero = true;
+                            if (abs((int)smp) >= 32) hadNonZero = true;
                             double norm = smp / 32768.0;
                             sumSq += norm * norm;
                         }

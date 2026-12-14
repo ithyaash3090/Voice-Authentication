@@ -1182,7 +1182,7 @@ namespace VoiceAuth.Service
                                     for (int j = 0; j + 1 < pcm.Length; j += 2)
                                     {
                                         short s = (short)(pcm[j] | (pcm[j + 1] << 8));
-                                        if (s != 0) { hasSignal = true; break; }
+                                        if (Math.Abs((int)s) >= 32) { hasSignal = true; break; }
                                     }
                                     if (hasSignal) nonZeroCount++;
                                     else silentBufCount++;

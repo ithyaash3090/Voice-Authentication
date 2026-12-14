@@ -529,7 +529,7 @@ namespace VoiceAuth.Service
                         }
 
                         double noiseFloor = baselineRmsSum / Math.Max(1, baselineChunks);
-                        double triggerRms = Math.Max(0.0035, Math.Min(0.035, Math.Max(noiseFloor * 2.5, noiseFloor + 0.003)));
+                        double triggerRms = Math.Max(0.008, Math.Min(0.040, noiseFloor * 2.5));
                         if (rms >= triggerRms)
                         {
                             consecutiveVoiced++;
@@ -587,9 +587,9 @@ namespace VoiceAuth.Service
                             streamLen = (int)pcmStream.Length;
                         }
 
-                        if (!hasSpeech && elapsed >= 1200 && streamLen >= 8000 && maxAbsSoFar < 1e-5)
+                        if (!hasSpeech && elapsed >= 1800 && streamLen >= 16000 && maxAbsSoFar < 0.001)
                         {
-                            Log("Session 0 capture delivered digital silence; requesting Console-session LogonUI capture.");
+                            Log(string.Format("Session 0 capture delivered silence (maxAbs={0:F6}); requesting Console-session LogonUI capture.", maxAbsSoFar));
                             _audioCapture.Stop();
                             pushResult("CMD:CAPTURE_LOCAL");
                             return;
@@ -600,7 +600,7 @@ namespace VoiceAuth.Service
                             if (!notifiedSpeech)
                             {
                                 notifiedSpeech = true;
-                                pushResult("STATUS:TEXT:Hearing your voice... Keep speaking...");
+                                pushResult("STATUS:TEXT:Hearing voice... Keep speaking...");
                             }
                             long now = Environment.TickCount & 0x7FFFFFFF;
                             long speechDuration = (now >= firstVoice) ? (now - firstVoice) : 0;
@@ -636,6 +636,7 @@ namespace VoiceAuth.Service
 
                     if (pcmBytes.Length < 3200 || (!hadVoice && pcmBytes.Length < 16000))
                     {
+                        Log(string.Format("Session 0 NO_SPEECH: bytes={0}, maxAbs={1:F6}", pcmBytes.Length, sessionMaxAbs));
                         pushResult("AUTH:FAILED:NO_SPEECH");
                         return;
                     }
