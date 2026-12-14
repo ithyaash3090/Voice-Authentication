@@ -640,7 +640,9 @@ void NamedPipeClient::ListenerLoop()
         pCallback->OnStatusChanged(L"Connecting to voice service...");
     }
 
-    if (!Connect(300))
+    // Allow up to 6s on cold boot/restart while VoiceAuthService binds \\.\pipe\VoiceAuthPipe
+    // (exits immediately if _hStopEvent is signaled when switching to PIN/Password).
+    if (!Connect(6000))
     {
         if (_bListening && pCallback)
         {

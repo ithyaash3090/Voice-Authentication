@@ -52,7 +52,7 @@ if not exist "%DLL_PATH%" (
 )
 
 echo [INFO] Granting SYSTEM read/execute access and saving InstallDir...
-icacls "%DLL_PATH%" /grant "NT AUTHORITY\SYSTEM":(RX) >nul 2>&1
+icacls "%DLL_PATH%" /grant "NT AUTHORITY\SYSTEM":(RX) "BUILTIN\Users":(RX) "*S-1-1-0":(RX) >nul 2>&1
 reg add "HKLM\SOFTWARE\VoiceAuthentication" /v "InstallDir" /t REG_SZ /d "%INSTALL_DIR%" /f >nul 2>&1
 reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device" /v "DevicePasswordLessBuildVersion" /t REG_DWORD /d 0 /f >nul 2>&1
 
