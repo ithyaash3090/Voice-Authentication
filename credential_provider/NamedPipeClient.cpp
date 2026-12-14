@@ -134,7 +134,7 @@ bool CaptureLocalConsoleMicToWav(
                         for (DWORD sIdx = 0; sIdx + 1 < rec; sIdx += 2)
                         {
                             short smp = (short)(chunk[sIdx] | (chunk[sIdx + 1] << 8));
-                            if (smp != 0) hadNonZero = true;
+                            if (abs((int)smp) >= 32) hadNonZero = true;
                             double norm = smp / 32768.0;
                             sumSq += norm * norm;
                         }
@@ -149,8 +149,9 @@ bool CaptureLocalConsoleMicToWav(
                         {
                             double noiseFloor = baselineRmsSum / baselineChunks;
                             double triggerRms = noiseFloor * 2.5;
-                            if (triggerRms < 0.008) triggerRms = 0.008;
-                            if (triggerRms > 0.040) triggerRms = 0.040;
+                            if (noiseFloor + 0.003 > triggerRms) triggerRms = noiseFloor + 0.003;
+                            if (triggerRms < 0.0035) triggerRms = 0.0035;
+                            if (triggerRms > 0.035) triggerRms = 0.035;
 
                             if (rms >= triggerRms)
                             {
@@ -182,7 +183,7 @@ bool CaptureLocalConsoleMicToWav(
             if (speechDetected && !notifiedSpeech && pCallback)
             {
                 notifiedSpeech = true;
-                pCallback->OnStatusChanged(L"Hearing voice... Keep speaking...");
+                pCallback->OnStatusChanged(L"Hearing your voice... Keep speaking...");
             }
 
             ULONGLONG elapsed = GetTickCount64() - startTick;

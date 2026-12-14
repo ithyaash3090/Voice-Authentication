@@ -98,16 +98,6 @@ class SecurityVaultView(ctk.CTkFrame):
         )
         self.vault_badge.pack(fill="x", padx=22, pady=(18, 14))
 
-        ctk.CTkLabel(card, text="Credential Type", font=font(13, "bold"), text_color=PALETTE["text_primary"], anchor="w").pack(fill="x", padx=22)
-        self.cred_type_seg = ctk.CTkSegmentedButton(
-            card,
-            values=["Windows Password", "Windows Hello PIN"],
-            font=font(12, "bold"),
-            command=self._on_cred_type_changed,
-        )
-        self.cred_type_seg.set("Windows Password")
-        self.cred_type_seg.pack(fill="x", padx=22, pady=(4, 14))
-
         ctk.CTkLabel(card, text="Windows Username", font=font(13, "bold"), text_color=PALETTE["text_primary"], anchor="w").pack(fill="x", padx=22)
         self.username_entry = ctk.CTkEntry(card, height=38, font=font(13))
         self.username_entry.insert(0, detect_default_username(BASE_DIR))
@@ -170,27 +160,7 @@ class SecurityVaultView(ctk.CTkFrame):
             self.on_next()
 
     def _cred_mode(self) -> str:
-        return "pin" if self.cred_type_seg.get() == "Windows Hello PIN" else "password"
-
-    def _on_cred_type_changed(self, value: str):
-        if value == "Windows Hello PIN":
-            self.pass_label.configure(text="Windows Hello PIN (4+ digits or alphanumeric)")
-            self.confirm_label.configure(text="Confirm Windows Hello PIN")
-            self.pass_entry.configure(placeholder_text="Enter your Windows Hello PIN")
-            self.confirm_entry.configure(placeholder_text="Re-enter your Windows Hello PIN")
-            self.feedback_label.configure(
-                text="PIN mode saves your PIN in DPAPI. Note: Windows LSA may require your account password on Microsoft Account logins.",
-                text_color=PALETTE["text_muted"],
-            )
-        else:
-            self.pass_label.configure(text="Windows / Microsoft Account Password")
-            self.confirm_label.configure(text="Confirm Windows Password")
-            self.pass_entry.configure(placeholder_text="Enter your Windows / Microsoft Account password")
-            self.confirm_entry.configure(placeholder_text="Re-enter your Windows login password")
-            self.feedback_label.configure(
-                text="Encrypted locally via Windows CryptProtectData (DPAPI). Never stored in plaintext.",
-                text_color=PALETTE["text_muted"],
-            )
+        return "password"
 
     def _toggle_mask(self):
         ch = "" if self.show_var.get() else "*"

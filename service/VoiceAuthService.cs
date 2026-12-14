@@ -587,9 +587,9 @@ namespace VoiceAuth.Service
                             streamLen = (int)pcmStream.Length;
                         }
 
-                        if (!hasSpeech && elapsed >= 1500 && streamLen >= 16000 && maxAbsSoFar < 1e-5)
+                        if (!hasSpeech && elapsed >= 1800 && streamLen >= 16000 && maxAbsSoFar < 0.001)
                         {
-                            Log("Session 0 capture delivered digital silence; requesting Console-session LogonUI capture.");
+                            Log(string.Format("Session 0 capture delivered silence (maxAbs={0:F6}); requesting Console-session LogonUI capture.", maxAbsSoFar));
                             _audioCapture.Stop();
                             pushResult("CMD:CAPTURE_LOCAL");
                             return;
@@ -636,6 +636,7 @@ namespace VoiceAuth.Service
 
                     if (pcmBytes.Length < 3200 || (!hadVoice && pcmBytes.Length < 16000))
                     {
+                        Log(string.Format("Session 0 NO_SPEECH: bytes={0}, maxAbs={1:F6}", pcmBytes.Length, sessionMaxAbs));
                         pushResult("AUTH:FAILED:NO_SPEECH");
                         return;
                     }
