@@ -529,7 +529,7 @@ namespace VoiceAuth.Service
                         }
 
                         double noiseFloor = baselineRmsSum / Math.Max(1, baselineChunks);
-                        double triggerRms = Math.Max(0.008, Math.Min(0.040, noiseFloor * 2.5));
+                        double triggerRms = Math.Max(0.0035, Math.Min(0.035, Math.Max(noiseFloor * 2.5, noiseFloor + 0.003)));
                         if (rms >= triggerRms)
                         {
                             consecutiveVoiced++;
@@ -587,7 +587,7 @@ namespace VoiceAuth.Service
                             streamLen = (int)pcmStream.Length;
                         }
 
-                        if (!hasSpeech && elapsed >= 1500 && streamLen >= 16000 && maxAbsSoFar < 1e-5)
+                        if (!hasSpeech && elapsed >= 1200 && streamLen >= 8000 && maxAbsSoFar < 1e-5)
                         {
                             Log("Session 0 capture delivered digital silence; requesting Console-session LogonUI capture.");
                             _audioCapture.Stop();
@@ -600,7 +600,7 @@ namespace VoiceAuth.Service
                             if (!notifiedSpeech)
                             {
                                 notifiedSpeech = true;
-                                pushResult("STATUS:TEXT:Hearing voice... Keep speaking...");
+                                pushResult("STATUS:TEXT:Hearing your voice... Keep speaking...");
                             }
                             long now = Environment.TickCount & 0x7FFFFFFF;
                             long speechDuration = (now >= firstVoice) ? (now - firstVoice) : 0;
