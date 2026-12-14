@@ -29,18 +29,14 @@ def validate_vault_inputs(
     username: str,
     password: str,
     confirm: str,
-    credential_type: str = "password",
 ) -> tuple[bool, str]:
-    """Validate username and matching password or Windows Hello PIN fields before DPAPI encryption."""
+    """Validate username and matching password fields before DPAPI encryption."""
     if not (username or "").strip():
         return False, "Please enter your Windows account username."
-    is_pin = str(credential_type or "password").strip().lower() == "pin"
     if not password:
-        return False, "Please enter your Windows Hello PIN." if is_pin else "Please enter your Windows account password."
-    if is_pin and len(password.strip()) < 4:
-        return False, "Windows Hello PIN must be at least 4 characters."
+        return False, "Please enter your Windows account password."
     if password != confirm:
-        return False, "PIN and confirmation do not match." if is_pin else "Password and confirmation do not match."
+        return False, "Password and confirmation do not match."
     return True, "Valid"
 
 
@@ -159,9 +155,6 @@ class SecurityVaultView(ctk.CTkFrame):
         if self.on_next:
             self.on_next()
 
-    def _cred_mode(self) -> str:
-        return "password"
-
     def _toggle_mask(self):
         ch = "" if self.show_var.get() else "*"
         self.pass_entry.configure(show=ch)
@@ -171,9 +164,8 @@ class SecurityVaultView(ctk.CTkFrame):
         username = self.username_entry.get()
         password = self.pass_entry.get()
         confirm = self.confirm_entry.get()
-        cred_mode = self._cred_mode()
 
-        valid, msg = validate_vault_inputs(username, password, confirm, credential_type=cred_mode)
+        valid, msg = validate_vault_inputs(username, password, confirm)
         if not valid:
             self.feedback_label.configure(text=msg, text_color=PALETTE["danger"])
             return
@@ -185,7 +177,7 @@ class SecurityVaultView(ctk.CTkFrame):
                 username,
                 password,
                 base_dir=BASE_DIR,
-                verify_password=(cred_mode == "password"),
+                verify_password=True,
             )
 
             def _ui():
