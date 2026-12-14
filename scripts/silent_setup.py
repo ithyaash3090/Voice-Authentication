@@ -148,6 +148,7 @@ def install_service_silent(
             "sc", "create", SERVICE_NAME,
             "binPath=", service_exe,
             "start=", "auto",
+            "depend=", "AudioSrv/AudioEndpointBuilder",
             "DisplayName=", DISPLAY_NAME,
             "obj=", "LocalSystem",
         ],
@@ -159,6 +160,11 @@ def install_service_silent(
         _emit(progress_cb, 4, total, msg, is_error=True)
         return False, msg
 
+    run_silent(
+        ["sc", "config", SERVICE_NAME, "start=", "auto", "depend=", "AudioSrv/AudioEndpointBuilder"],
+        cwd=base_dir,
+        runner=runner,
+    )
     run_silent(
         ["sc", "failure", SERVICE_NAME, "reset=", "86400", "actions=", "restart/5000/restart/10000/restart/30000"],
         cwd=base_dir,
