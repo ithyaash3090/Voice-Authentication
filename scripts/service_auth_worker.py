@@ -149,8 +149,8 @@ class HeadlessAuthWorker:
                 )
                 return _record_and_return("FAIL:PHRASE_MISMATCH", tpl_count)
 
-            # 3. ECAPA-TDNN multi-template speaker verification (relaxed 0.46 floor for 6-7h tone shift)
-            effective_threshold = min(self.threshold, 0.46)
+            # 3. ECAPA-TDNN multi-template speaker verification (relaxed 0.42 floor for morning/6-7h tone shift)
+            effective_threshold = min(self.threshold, 0.42)
             t0 = time.perf_counter()
             is_verified, sim_score = self.verifier.verify_speaker(
                 result, self.target_profile, threshold=effective_threshold

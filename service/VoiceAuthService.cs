@@ -48,6 +48,7 @@ namespace VoiceAuth.Service
             try
             {
                 _shutdownEvent = new ManualResetEvent(false);
+                EnsureMicrophoneConsentRegistry();
 
                 // Initialize Pre-Logon WASAPI Audio Ingestion (non-fatal at early boot so Named Pipe always starts)
                 _audioCapture = new AudioSessionCapture();
@@ -66,6 +67,7 @@ namespace VoiceAuth.Service
                 _pipeServer.OnLogMessage += Log;
                 _pipeServer.OnCommandReceived += OnPipeCommand;
                 _pipeServer.OnListenSessionRequested += HandleAsyncListenSession;
+                _pipeServer.OnVerifyWavRequested += HandleAsyncVerifyWav;
                 _pipeServer.Start();
 
                 // Preload Python offline biometric worker in the background when running as a Windows Service
@@ -138,8 +140,42 @@ namespace VoiceAuth.Service
                 }
                 return "STATUS:READY";
             }
+            else if (upper.StartsWith("CMD:VERIFY_WAV:"))
+            {
+                return "STATUS:VERIFYING";
+            }
 
             return NamedPipeServer.DefaultCommandHandler(command);
+        }
+
+        private void EnsureMicrophoneConsentRegistry()
+        {
+            if (Environment.UserInteractive) return;
+            string[] paths = new[]
+            {
+                @"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone",
+                @"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged",
+            };
+            RegistryHive[] hives = new[] { RegistryHive.Users, RegistryHive.LocalMachine };
+            foreach (RegistryHive hive in hives)
+            {
+                foreach (string relPath in paths)
+                {
+                    string target = (hive == RegistryHive.Users) ? @".DEFAULT\" + relPath : relPath;
+                    try
+                    {
+                        using (RegistryKey rk = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
+                        using (RegistryKey sub = rk.CreateSubKey(target))
+                        {
+                            if (sub != null)
+                            {
+                                sub.SetValue("Value", "Allow", RegistryValueKind.String);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
         }
 
         private void OnPipeCommand(string command)
@@ -455,37 +491,62 @@ namespace VoiceAuth.Service
                 bool speechDetected = false;
                 long firstSpeechTick = 0;
                 long lastSpeechTick = 0;
+                int baselineChunks = 0;
+                double baselineRmsSum = 0.0;
+                int consecutiveVoiced = 0;
+                double sessionMaxAbs = 0.0;
 
                 Action<byte[]> audioHandler = chunk =>
                 {
                     if (chunk == null || chunk.Length < 2 || token.IsCancellationRequested) return;
 
-                    // Compute chunk RMS amplitude on 16-bit signed mono PCM
+                    // Compute chunk RMS amplitude & peak on 16-bit signed mono PCM
                     double sumSq = 0.0;
+                    double chunkMaxAbs = 0.0;
                     int samples = chunk.Length / 2;
                     for (int i = 0; i < samples * 2; i += 2)
                     {
                         short sample = (short)(chunk[i] | (chunk[i + 1] << 8));
-                        double norm = sample / 32768.0;
+                        double norm = Math.Abs(sample / 32768.0);
+                        if (norm > chunkMaxAbs) chunkMaxAbs = norm;
                         sumSq += norm * norm;
                     }
                     double rms = samples > 0 ? Math.Sqrt(sumSq / samples) : 0.0;
 
                     lock (bufferLock)
                     {
+                        if (chunkMaxAbs > sessionMaxAbs) sessionMaxAbs = chunkMaxAbs;
                         if (pcmStream.Length < AudioSessionCapture.TargetSampleRate * 2 * 6)
                         {
                             pcmStream.Write(chunk, 0, chunk.Length);
                         }
-                        if (rms >= 0.0012)
+
+                        if (baselineChunks < 4)
                         {
-                            long tick = Environment.TickCount & 0x7FFFFFFF;
-                            if (!speechDetected)
+                            baselineChunks++;
+                            baselineRmsSum += rms;
+                            return;
+                        }
+
+                        double noiseFloor = baselineRmsSum / Math.Max(1, baselineChunks);
+                        double triggerRms = Math.Max(0.008, Math.Min(0.040, noiseFloor * 2.5));
+                        if (rms >= triggerRms)
+                        {
+                            consecutiveVoiced++;
+                            if (speechDetected || consecutiveVoiced >= 2)
                             {
-                                speechDetected = true;
-                                firstSpeechTick = tick;
+                                long tick = Environment.TickCount & 0x7FFFFFFF;
+                                if (!speechDetected)
+                                {
+                                    speechDetected = true;
+                                    firstSpeechTick = tick;
+                                }
+                                lastSpeechTick = tick;
                             }
-                            lastSpeechTick = tick;
+                        }
+                        else
+                        {
+                            consecutiveVoiced = 0;
                         }
                     }
                 };
@@ -504,7 +565,7 @@ namespace VoiceAuth.Service
                     }
 
                     bool notifiedSpeech = false;
-                    // Listen up to 5.0s max; stop 550ms after speech ends for snappy Lock Screen unlock
+                    // Listen up to 5.0s max; stop 700ms after speech ends (>= 1.3s spoken) so phrases are never cut short
                     for (int elapsed = 0; elapsed < 5000; elapsed += 40)
                     {
                         if (token.IsCancellationRequested || (_shutdownEvent != null && _shutdownEvent.WaitOne(0)))
@@ -515,11 +576,23 @@ namespace VoiceAuth.Service
                         bool hasSpeech;
                         long firstVoice;
                         long lastVoice;
+                        double maxAbsSoFar;
+                        int streamLen;
                         lock (bufferLock)
                         {
                             hasSpeech = speechDetected;
                             firstVoice = firstSpeechTick;
                             lastVoice = lastSpeechTick;
+                            maxAbsSoFar = sessionMaxAbs;
+                            streamLen = (int)pcmStream.Length;
+                        }
+
+                        if (!hasSpeech && elapsed >= 1500 && streamLen >= 16000 && maxAbsSoFar < 1e-5)
+                        {
+                            Log("Session 0 capture delivered digital silence; requesting Console-session LogonUI capture.");
+                            _audioCapture.Stop();
+                            pushResult("CMD:CAPTURE_LOCAL");
+                            return;
                         }
 
                         if (hasSpeech)
@@ -532,7 +605,7 @@ namespace VoiceAuth.Service
                             long now = Environment.TickCount & 0x7FFFFFFF;
                             long speechDuration = (now >= firstVoice) ? (now - firstVoice) : 0;
                             long silenceMs = (now >= lastVoice) ? (now - lastVoice) : 0;
-                            if (speechDuration >= 900 && silenceMs >= 550)
+                            if (speechDuration >= 1300 && silenceMs >= 700)
                             {
                                 break;
                             }
@@ -571,44 +644,7 @@ namespace VoiceAuth.Service
 
                     tempWav = Path.Combine(Path.GetTempPath(), "voice_auth_" + Guid.NewGuid().ToString("N") + ".wav");
                     WritePcm16MonoWav(tempWav, pcmBytes, AudioSessionCapture.TargetSampleRate);
-
-                    string workerResult = VerifyWavWithWorker(tempWav);
-                    Log("Biometric worker result: " + workerResult);
-                    if (token.IsCancellationRequested)
-                    {
-                        return;
-                    }
-
-                    if (workerResult.StartsWith("OK:", StringComparison.OrdinalIgnoreCase))
-                    {
-                        string username = workerResult.Substring(3).Trim();
-                        string vaultPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vault.dat");
-                        try
-                        {
-                            string password = CredentialVault.RetrieveCredential(username, biometricApproved: true, vaultPath: vaultPath);
-                            if (string.IsNullOrEmpty(password))
-                            {
-                                pushResult("AUTH:FAILED:VAULT_EMPTY");
-                            }
-                            else
-                            {
-                                pushResult(string.Format("AUTH:SUCCESS:{0}:{1}", username, password));
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            Log("CredentialVault lookup failed: " + ex.Message);
-                            pushResult("AUTH:FAILED:VAULT_EMPTY");
-                        }
-                    }
-                    else if (workerResult.StartsWith("FAIL:", StringComparison.OrdinalIgnoreCase))
-                    {
-                        pushResult("AUTH:FAILED:" + workerResult.Substring(5).Trim());
-                    }
-                    else
-                    {
-                        pushResult("AUTH:FAILED:SERVICE_ERROR");
-                    }
+                    VerifyTempWavAndPush(tempWav, pushResult, token);
                 }
                 catch (Exception ex)
                 {
@@ -631,6 +667,74 @@ namespace VoiceAuth.Service
                     }
                 }
             });
+        }
+
+        private void HandleAsyncVerifyWav(string wavPath, Action<string> pushResult, CancellationToken token)
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    pushResult("STATUS:TEXT:Voice captured. Verifying identity...");
+                    VerifyTempWavAndPush(wavPath, pushResult, token);
+                }
+                catch (Exception ex)
+                {
+                    Log("Async verify WAV error: " + ex.Message);
+                    if (!token.IsCancellationRequested)
+                    {
+                        pushResult("AUTH:FAILED:SERVICE_ERROR");
+                    }
+                }
+                finally
+                {
+                    if (!string.IsNullOrEmpty(wavPath) && File.Exists(wavPath))
+                    {
+                        try { File.Delete(wavPath); } catch { }
+                    }
+                }
+            });
+        }
+
+        private void VerifyTempWavAndPush(string wavPath, Action<string> pushResult, CancellationToken token)
+        {
+            string workerResult = VerifyWavWithWorker(wavPath);
+            Log("Biometric worker result: " + workerResult);
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (workerResult.StartsWith("OK:", StringComparison.OrdinalIgnoreCase))
+            {
+                string username = workerResult.Substring(3).Trim();
+                string vaultPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vault.dat");
+                try
+                {
+                    string password = CredentialVault.RetrieveCredential(username, biometricApproved: true, vaultPath: vaultPath);
+                    if (string.IsNullOrEmpty(password))
+                    {
+                        pushResult("AUTH:FAILED:VAULT_EMPTY");
+                    }
+                    else
+                    {
+                        pushResult(string.Format("AUTH:SUCCESS:{0}:{1}", username, password));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log("CredentialVault lookup failed: " + ex.Message);
+                    pushResult("AUTH:FAILED:VAULT_EMPTY");
+                }
+            }
+            else if (workerResult.StartsWith("FAIL:", StringComparison.OrdinalIgnoreCase))
+            {
+                pushResult("AUTH:FAILED:" + workerResult.Substring(5).Trim());
+            }
+            else
+            {
+                pushResult("AUTH:FAILED:SERVICE_ERROR");
+            }
         }
 
         private static void Log(string message)

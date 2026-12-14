@@ -32,6 +32,7 @@ namespace VoiceAuth.Service
         public event Action<string> OnLogMessage;
         public event Action<string> OnCommandReceived;
         public event Action<Action<string>, CancellationToken> OnListenSessionRequested;
+        public event Action<string, Action<string>, CancellationToken> OnVerifyWavRequested;
 
         public NamedPipeServer(string pipeName = DefaultPipeName, CommandHandler commandHandler = null)
         {
@@ -274,6 +275,24 @@ namespace VoiceAuth.Service
                                     }
                                 };
                                 OnListenSessionRequested(sessionPush, sessionToken);
+                            }
+                            else if (upper.StartsWith("CMD:VERIFY_WAV:") && OnVerifyWavRequested != null)
+                            {
+                                if (sessionCts != null)
+                                {
+                                    try { sessionCts.Cancel(); sessionCts.Dispose(); } catch { }
+                                }
+                                sessionCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                                CancellationToken sessionToken = sessionCts.Token;
+                                string wavPath = commandLine.Substring("CMD:VERIFY_WAV:".Length).Trim();
+                                Action<string> sessionPush = line =>
+                                {
+                                    if (!sessionToken.IsCancellationRequested)
+                                    {
+                                        safeWriteLine(line);
+                                    }
+                                };
+                                OnVerifyWavRequested(wavPath, sessionPush, sessionToken);
                             }
                         }
                     }
